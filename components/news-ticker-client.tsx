@@ -68,16 +68,19 @@ export function NewsTickerClient({ items: initialItems }: { items: TickerItem[] 
 
   // Poll while the tab is visible; catch up immediately when it becomes visible
   useEffect(() => {
+    // An empty server snapshot (a cold cache that failed) fills on mount, not a minute later.
+    const first = initialItems.length === 0 ? window.setTimeout(refresh, 0) : undefined;
     const id = setInterval(refresh, POLL_INTERVAL_MS);
     const onVisible = () => {
       if (document.visibilityState === "visible") refresh();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      window.clearTimeout(first);
       clearInterval(id);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refresh]);
+  }, [refresh, initialItems.length]);
 
   if (items.length === 0) return null;
 

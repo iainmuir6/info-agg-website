@@ -17,6 +17,8 @@ import "../back-menu.css";
 import {
   normalizeSportsRows,
   type SportsTickerItem,
+  SPORTS_TICKER_SELECT,
+  sportsTickerWindow,
 } from "@/components/sports-ticker-client";
 import {
   normalizeTickerRows,
@@ -61,11 +63,12 @@ const getSportsTickerItems = unstable_cache(
   async (): Promise<SportsTickerItem[]> => {
     try {
       const supabase = createStaticClient();
+      const { from, to } = sportsTickerWindow();
       const { data } = await supabase
         .from("sports_scores")
-        .select("id, home_team, away_team, home_abbrev, away_abbrev, home_score, away_score, status, status_detail, game_date, leagues(league)")
-        .gte("game_date", new Date(Date.now() - 36 * 3600 * 1000).toISOString())
-        .lte("game_date", new Date(Date.now() + 24 * 3600 * 1000).toISOString())
+        .select(SPORTS_TICKER_SELECT)
+        .gte("game_date", from)
+        .lte("game_date", to)
         .order("game_date", { ascending: false })
         .limit(30);
       return normalizeSportsRows(data ?? []);
@@ -73,7 +76,7 @@ const getSportsTickerItems = unstable_cache(
       return [];
     }
   },
-  ["sports-ticker-items"],
+  ["sports-ticker-items-v2"],
   { tags: ["etl-data"], revalidate: 120 },
 );
 

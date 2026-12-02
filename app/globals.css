@@ -321,6 +321,9 @@ html { overscroll-behavior: none; }
 @media (max-width: 639.98px) {
   [data-site-header] { transition: transform 280ms cubic-bezier(0.2, 0, 0, 1); }
   :root[data-scroll-dir="down"] [data-site-header] { transform: translateY(calc(-1 * var(--site-masthead-h, 0px))); }
+  /* The ticker footer leaves the same way, down off the bottom, and comes back with the masthead. */
+  [data-site-footer] { transition: transform 280ms cubic-bezier(0.2, 0, 0, 1); }
+  :root[data-scroll-dir="down"] [data-site-footer] { transform: translateY(100%); }
   :root[data-scroll-dir="down"] {
     --site-header-visible: calc(var(--site-header-h, 0px) - var(--site-masthead-h, 0px));
   }
@@ -332,5 +335,6 @@ html { overscroll-behavior: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-site-header],
+  [data-site-footer],
   [data-site-header] [data-scroll-hide] { transition: none; }
 }

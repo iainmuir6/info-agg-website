@@ -4,6 +4,7 @@
 export type LeagueMeta = {
   slug: string;      // URL + DB slug
   label: string;     // display label
+  short?: string;    // a tag for tight spots (the footer ticker); falls back to label
   sport: string;     // DB sport
   espn: string;      // ESPN URL path segment
   accent: string;
@@ -32,11 +33,12 @@ export const LEAGUES: LeagueMeta[] = [
   {
     slug: "college-baseball",
     label: "NCAA Baseball",
+    short: "NCAABB",
     sport: "baseball",
     espn: "college-baseball",
     accent: "hsl(200 70% 45%)",
   },
-  { slug: "eng.1", label: "Premier League", sport: "soccer", espn: "eng.1", accent: "hsl(142 65% 42%)" },
+  { slug: "eng.1", label: "Premier League", short: "EPL", sport: "soccer", espn: "eng.1", accent: "hsl(142 65% 42%)" },
 ];
 
 export function leagueBySlug(slug: string): LeagueMeta | undefined {
@@ -50,6 +52,12 @@ export function leagueBySlug(slug: string): LeagueMeta | undefined {
  *  uppercased slug for any league not in LEAGUES. */
 export function leagueLabel(slug: string): string {
   return leagueBySlug(slug)?.label ?? slug.toUpperCase();
+}
+
+/** The shortest tag for a league ("eng.1" -> "EPL"), for the ticker. */
+export function leagueShort(slug: string): string {
+  const meta = leagueBySlug(slug);
+  return meta?.short ?? meta?.label ?? slug.toUpperCase();
 }
 
 /** ESPN gamecast URL for a game in this league. */

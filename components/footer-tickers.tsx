@@ -18,6 +18,9 @@ import { SportsTickerClient, type SportsTickerItem } from "@/components/sports-t
  * out here instead would unmount the pollers and leave the bar gone until the
  * next successful server render.
  *
+ * On a phone it rides the scroll like the masthead (app/globals.css "Scroll chrome"): there at the top, sliding down
+ * out of view while scrolling down, back on any scroll up (Iain, 2026-12-02).
+ *
  * The spacer is measured from the bar rather than hardcoded, so an empty bar
  * collapses to nothing instead of reserving a blank strip.
  */
@@ -53,6 +56,7 @@ export function FooterTickers({
       <div aria-hidden className="shrink-0" style={{ height: barHeight }} />
       <footer
         ref={barRef}
+        data-site-footer=""
         className="fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-background"
       >
         {tickers}
