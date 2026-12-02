@@ -129,8 +129,8 @@ export default async function StockDetailPage({
 
   return (
     <div className="px-3 sm:px-6 py-3 sm:py-4 space-y-3">
-      {/* Back navigation */}
-      <div className="flex items-center gap-2">
+      {/* Back navigation (phones use the masthead's glass Back; the h1 names the ticker) */}
+      <div className="hidden sm:flex items-center gap-2">
         <Link
           href="/markets"
           className="text-[10px] font-mono text-muted-foreground hover:text-foreground transition-colors tracking-wider uppercase"

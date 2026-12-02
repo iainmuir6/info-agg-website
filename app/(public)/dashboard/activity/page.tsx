@@ -282,7 +282,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Sea
             </nav>
             <Link
               href="/dashboard"
-              className="shrink-0 text-[10px] font-mono tracking-widest uppercase border border-border px-3 py-1.5 hover:border-foreground transition-colors"
+              className="max-sm:hidden shrink-0 text-[10px] font-mono tracking-widest uppercase border border-border px-3 py-1.5 hover:border-foreground transition-colors"
             >
               ← Dashboard
             </Link>

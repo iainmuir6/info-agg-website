@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -58,6 +59,22 @@ export function SectionFilterProvider({ children }: { children: React.ReactNode 
 
   const setActive = useCallback((domain: string | null) => {
     setActiveRaw((current) => (current === domain ? null : domain));
+  }, []);
+
+  // Home means the whole dashboard (Iain, 2026-12-02: "why doesn't clicking the home button take you to the base
+  // page"): any link to "/" (the masthead mark, a Back row) clears the filter. On "/" already, Next does not
+  // navigate, so the link alone changed nothing; it also takes the reader back to the top.
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
+      if (!a || new URL(a.getAttribute("href")!, location.href).pathname !== "/" || a.getAttribute("target") === "_blank") return;
+      setActiveRaw(null);
+      if (location.pathname === "/") window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    // Capture: Next's <Link> marks the click handled (preventDefault) before it would bubble here.
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
   }, []);
 
   // Derived rather than cleared on resize: the filter only ever applies on a

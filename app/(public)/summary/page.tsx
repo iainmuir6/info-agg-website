@@ -41,7 +41,7 @@ export default async function SummaryPage() {
           </h2>
           <Link
             href="/"
-            className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors shrink-0"
+            className="max-sm:hidden text-[10px] font-mono uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors shrink-0"
           >
             ← Command Center
           </Link>

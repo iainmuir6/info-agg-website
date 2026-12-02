@@ -66,7 +66,7 @@ export function CommandCenterCards({
   if (active && domain && matching.length > 0) {
     return (
       <>
-        <div className="sticky top-0 z-20 -mx-3 mb-2 flex items-center gap-2 border-b border-border bg-background/95 px-3 py-1 backdrop-blur">
+        <div className="sticky top-[var(--site-header-visible,0px)] transition-[top] duration-300 z-20 -mx-3 mb-2 flex items-center gap-2 border-b border-border bg-background/95 px-3 py-1 backdrop-blur">
           <button
             onClick={() => setActive(null)}
             className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground"
@@ -98,7 +98,7 @@ export function CommandCenterCards({
   if (active && domain) {
     return (
       <>
-        <div className="sticky top-0 z-20 -mx-3 mb-2 flex items-center gap-2 border-b border-border bg-background/95 px-3 py-1 backdrop-blur">
+        <div className="sticky top-[var(--site-header-visible,0px)] transition-[top] duration-300 z-20 -mx-3 mb-2 flex items-center gap-2 border-b border-border bg-background/95 px-3 py-1 backdrop-blur">
           <button
             onClick={() => setActive(null)}
             className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground"

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ChevronRight } from "lucide-react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isSuperAdmin } from "@/lib/rbac";
@@ -235,17 +236,16 @@ export default async function ProfilePage() {
                   </span>
                   <EtlTriggerButton />
                 </div>
-                <div className="px-3 py-2 flex items-center justify-between gap-3 border-t border-border sm:border-t-0">
+                {/* The row is the dashboard's link, a chevron at its end (the thing is the link; Iain, 2026-12-02). */}
+                <Link
+                  href="/dashboard"
+                  className="group px-3 py-2 min-h-11 flex items-center justify-between gap-3 border-t border-border sm:border-t-0 transition-colors hover:bg-foreground/[0.04] active:bg-foreground/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                >
                   <span className="text-[11px] font-mono text-muted-foreground">
                     Per-domain sync status and row counts
                   </span>
-                  <Link
-                    href="/dashboard"
-                    className="shrink-0 text-[10px] font-mono tracking-widest uppercase border border-border px-3 py-1.5 hover:border-foreground transition-colors"
-                  >
-                    Dashboard →
-                  </Link>
-                </div>
+                  <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
+                </Link>
               </div>
             </SectionCard>
           )}
