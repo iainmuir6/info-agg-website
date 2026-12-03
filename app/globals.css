@@ -333,6 +333,15 @@ html { overscroll-behavior: none; }
     pointer-events: none;
   }
 }
+/* Masthead fit (Iain: no text squeezed, clipped or overlapping beside bar controls). The logo slot takes the row's
+   leftover width as a size container; on a phone, when it is too narrow for a line, that line drops instead of
+   wrapping: the short date first, then INFO HUB, leaving the mark. Thresholds are the mark (28px) + gap (8px) + the
+   line's own width with a little room: the short date runs ~112-120px ("WED, SEP 30, 2026"), INFO HUB ~93px. */
+[data-masthead-mark] { container-type: inline-size; flex: 1 1 0%; min-width: 0; }
+@media (max-width: 639.98px) {
+  @container (max-width: 157.98px) { [data-masthead-date] { display: none; } }
+  @container (max-width: 131.98px) { [data-masthead-wordmark] { display: none; } }
+}
 @media (prefers-reduced-motion: reduce) {
   [data-site-header],
   [data-site-footer],

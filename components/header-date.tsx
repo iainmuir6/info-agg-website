@@ -63,7 +63,7 @@ export function HeaderDate({
   );
 
   return (
-    <span className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase">
+    <span data-masthead-date="" className="whitespace-nowrap text-[10px] font-mono tracking-widest text-muted-foreground uppercase">
       <span className="hidden sm:inline">{longLabel}</span>
       <span className="sm:hidden">{shortLabel}</span>
     </span>

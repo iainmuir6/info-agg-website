@@ -189,7 +189,10 @@ export default async function PublicLayout({ children }: { children: React.React
         <div data-masthead="" className="px-4 sm:px-6 py-3 flex items-center justify-between gap-3 border-b border-border">
           {/* Phones show the glass Back here on a page with a way up (MastheadMark); the logo otherwise. */}
           <MastheadMark>
-            <Link href="/" className="flex items-center gap-2 sm:gap-2.5 group min-w-0">
+            {/* Takes the row's leftover width, so a narrow phone drops the short date, then INFO HUB, rather than
+                wrapping or clipping them beside the controls (app/globals.css "Masthead fit"). */}
+            <div data-masthead-mark="">
+            <Link href="/" className="flex w-fit items-center gap-2 sm:gap-2.5 group">
               {/* The mark the installed app uses, so the masthead and the
                   home-screen icon agree. Decorative: the wordmark beside it
                   already names the site. */}
@@ -203,7 +206,8 @@ export default async function PublicLayout({ children }: { children: React.React
               />
               <span className="flex flex-col min-w-0">
                 <span
-                  className="text-lg sm:text-xl font-black tracking-tighter leading-none group-hover:opacity-80 transition-opacity"
+                  data-masthead-wordmark=""
+                  className="whitespace-nowrap text-lg sm:text-xl font-black tracking-tighter leading-none group-hover:opacity-80 transition-opacity"
                   style={{ fontFamily: "Georgia, serif" }}
                 >
                   INFO HUB
@@ -211,6 +215,7 @@ export default async function PublicLayout({ children }: { children: React.React
                 <HeaderDate initialLong={dateStr} initialShort={dateStrShort} />
               </span>
             </Link>
+            </div>
           </MastheadMark>
 
           <div className="flex items-center gap-2.5 sm:gap-4 shrink-0" data-scroll-hide="">
