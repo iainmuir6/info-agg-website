@@ -7,7 +7,7 @@ name: Intraday Refresh
 #
 #   Tier A — Finnhub quotes (stocks/ETFs/crypto), ESPN scoreboards, Finnhub
 #     market news. Consumes no daily API budget. 9 slots/day.
-#   Tier B — adds NYT top stories, ESPN news, Frankfurter forex and FMP
+#   Tier B — adds NYT headlines (RSS), ESPN news, Frankfurter forex and FMP
 #     commodity quotes. 6 slots/day x 3 FMP calls = 18, + the daily run's 11 =
 #     29 of the 250/day cap. Three of the six sit at 10/11/12 UTC so the 7-9am ET window always
 #     has a fresh Tier B behind it under both EDT and EST.
@@ -44,9 +44,6 @@ jobs:
     env:
       NEXT_PUBLIC_SUPABASE_URL:  ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-      NYT_API_KEY_1:             ${{ secrets.NYT_API_KEY_1 }}
-      NYT_API_KEY_2:             ${{ secrets.NYT_API_KEY_2 }}
-      NYT_API_KEY_3:             ${{ secrets.NYT_API_KEY_3 }}
       FINNHUB_API_KEY_1:         ${{ secrets.FINNHUB_API_KEY_1 }}
       FINNHUB_API_KEY_2:         ${{ secrets.FINNHUB_API_KEY_2 }}
       FINNHUB_API_KEY_3:         ${{ secrets.FINNHUB_API_KEY_3 }}
@@ -68,7 +65,7 @@ jobs:
       - name: Run quick refresh
         # Exits 1 only on run status `failed`, which is what makes GitHub email
         # about this workflow. A lost upstream (ESPN 403ing the runner, a
-        # Finnhub/NYT 429) lands on `partial` and exits 0 until it persists
+        # Finnhub 429, NYT RSS down) lands on `partial` and exits 0 until it persists
         # across several runs — see src/api/docs/RUNBOOK.md, "Run Status".
         run: python src/api/run_quick_refresh.py --tier "$TIER" --triggered-by "$TRIGGERED_BY"
         env:

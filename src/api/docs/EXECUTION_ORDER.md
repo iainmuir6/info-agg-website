@@ -53,17 +53,16 @@ Each league: fetch ESPN news → insert → fetch ESPN scores → insert
 
 ---
 
-## NEWS (~10–20s, sequential)
+## NEWS (~8–10s, sequential)
 
 ```
-Step 1 — NYT top stories (sequential, 9 sections):
-  `run_etl.py` default sections:
-  us → world → opinion → business → insider → realestate → science → technology → arts
-  Minimum pacing: `time.sleep(1.1)` between section calls.
+Step 1 — NYT MostViewed RSS (1 feed): section from each URL path (/YYYY/MM/DD/{section}/)
+Step 2 — NYT section RSS feeds (sequential, 8 feeds, `nyt.NYT_SECTIONS`):
+  us → world → opinion → business → realestate → science → technology → arts
+  Minimum pacing: `MinInterval(1.0)` between NYT calls; `run_deadline` checked before each feed.
+Step 3 — upsert MostViewed rows, then section rows (section rows win the slug + timestamp)
 
-Step 2 — NYT most popular (1 call, after sections): uses `NYT_API_KEY_2` (daily: calls 5–10)
-
-Total: ~10s+ (network + JSON parsing dependent)
+Total: ~8s measured 2026-12-08 (9 feeds at 1s spacing)
 ```
 
 ---

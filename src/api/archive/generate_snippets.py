@@ -75,51 +75,8 @@ def save_snippet(domain: str, name: str, endpoint: str, raw_sample, stored_shape
 # NEWS
 # ---------------------------------------------------------------------------
 
-def snippet_nyt_top_stories():
-    from nyt import fetch_nyt_top_stories
-    result = fetch_nyt_top_stories(section='technology')
-    if not result:
-        return None, "fetch returned None"
-    articles = result.get('articles', [])
-    raw_sample = result.copy()
-    raw_sample['articles'] = articles[:2]
-    # stored_shape mirrors news_db_helper insert_data
-    stored_shapes = []
-    for a in articles[:2]:
-        stored_shapes.append({
-            'title': a.get('title'),
-            'abstract': a.get('abstract'),
-            'url': a.get('url'),
-            'byline': a.get('byline'),
-            'section': a.get('section'),
-            'published_date': a.get('published_date'),
-            'image_url': a.get('multimedia', [{}])[0].get('url') if a.get('multimedia') else None,
-            'source': 'NYT',
-        })
-    return save_snippet(
-        'news', 'nyt_top_stories',
-        'GET https://api.nytimes.com/svc/topstories/v2/technology.json',
-        raw_sample, stored_shapes
-    ), None
-
-
-def snippet_nyt_archive():
-    """Sample from the NYT Archive API for Feb 2025 (since Feb 1)."""
-    from nyt import fetch_nyt_archive, NYT_SECTIONS
-    articles = fetch_nyt_archive(
-        year=2025, month=2,
-        sections=NYT_SECTIONS,
-        # since_date='2025-02-01',
-        max_per_section_per_day=5,
-    )
-    if not articles:
-        return None, "fetch returned empty list"
-    stored_shapes = articles[:2]  # already DB-shaped
-    return save_snippet(
-        'news', 'nyt_archive_feb2025',
-        'GET https://api.nytimes.com/svc/archive/v1/2026/2.json',
-        articles[:2], stored_shapes
-    ), None
+# The NYT snippets (Top Stories, Archive) were removed with the NYT developer
+# APIs; news/nyt.py now reads RSS.
 
 
 # ---------------------------------------------------------------------------
@@ -575,8 +532,6 @@ def snippet_misc_useless_fact():
 # ---------------------------------------------------------------------------
 
 SNIPPETS = [
-    ('news',    'nyt_top_stories',        snippet_nyt_top_stories),
-    ('news',    'nyt_archive_feb2025',    snippet_nyt_archive),
     ('sports',  'espn_news',              snippet_espn_news),
     ('sports',  'espn_scoreboard',        snippet_espn_scoreboard),
     ('markets', 'finnhub_quote',          snippet_finnhub_quote),

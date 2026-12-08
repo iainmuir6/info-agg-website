@@ -117,11 +117,17 @@ See [Note 2](#note-2--sports-scores-state-transitions).
 | Dedup key | `url` |
 | UNIQUE constraint | `UNIQUE (url)` (`02_tables.sql`) |
 | `on_conflict` | `'url'` |
-| Behavior on conflict | Update title, abstract, section, published_date |
+| Behavior on conflict | Section feeds update title, abstract, byline, section, image_url (never published_at); MostViewed skips |
 | DB helper | `sync_nyt_data()` → `insert_nyt_articles()` — `news/news_db_helper.py` |
 
-Both the NYT Top Stories API and the NYT Archive API write to this table using the same
-`on_conflict='url'` upsert — no risk of cross-source duplication.
+NYT RSS writes here with `on_conflict='url'`. `fetch_nyt_rss` strips the query string and fragment
+from each link so the key stays stable, and RSS links match the URLs the old Top Stories API
+stored, so the cutover updated existing rows rather than duplicating them. A URL in several feeds
+is de-duplicated within each batch (first wins). MostViewed is written first and insert-only, the
+section feeds second, so a story in both keeps the section feed's slug, and MostViewed never relabels
+a stored row. `published_at` is written on insert only, because RSS `pubDate` is the last-update
+time and moves forward whenever a live story changes; the parser also holds it to the URL's
+YYYY/MM/DD dateline.
 
 ---
 

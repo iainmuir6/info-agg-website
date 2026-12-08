@@ -27,11 +27,11 @@ python src/api/run_etl.py --summary-only --force-summary    # Regenerate both br
 python src/api/summary/summary_db_helper.py --dry-run       # Print the numbered briefing context, source map and schema; no Gemini, no write
 python src/api/test_summary_citations.py                    # Offline tests for the citation resolver
 python src/api/run_etl.py --cleanup --season-schedules      # What the daily cron runs (+ retention cleanup)
-python src/api/run_etl.py --test                            # Dry-run: one sample call per Finnhub/FMP/Frankfurter/FRED/ESPN/NYT endpoint (src/api/run_test.py, 15 cases), no DB writes
+python src/api/run_etl.py --test                            # Dry-run: one sample call per Finnhub/FMP/Frankfurter/FRED/ESPN endpoint + 2 NYT RSS feeds (src/api/run_test.py, 16 cases), no DB writes
 
 # Tiered intraday refresh (the frequent counterpart to the daily run — no backfill, budget-aware)
 python src/api/run_quick_refresh.py --tier a                 # 9 slots/day: quotes + scoreboards + market news
-python src/api/run_quick_refresh.py --tier b                 # 6 slots/day: tier A + NYT top stories + ESPN news + FX/commodities
+python src/api/run_quick_refresh.py --tier b                 # 6 slots/day: tier A + NYT RSS headlines + ESPN news + FX/commodities
 
 # Historical score backfill (one-off / recovery — safe to re-run, upserts by event)
 python src/api/backfill_scores.py --season current           # Current season, all leagues
@@ -39,17 +39,18 @@ python src/api/backfill_scores.py --leagues wnba --season 2026
 python src/api/backfill_scores.py --leagues nfl,nba --season 2023,2024,2025
 python src/api/backfill_scores.py --start 2026-04-01 --end 2026-07-29
 python src/api/backfill_scores.py --season current --dry-run # Show the plan, write nothing
+python src/api/test_nyt_rss.py                              # Offline tests for the NYT RSS parser and news sync
 
-# *Requires Archive API product enabled at developer.nytimes.com/my-apps
 # See src/api/docs/RUNBOOK.md for the full daily-run guide
 ```
 
 > `run_db_seed.py` (initial seed / historical OHLCV+news+sports backfill) was moved to
-> `src/api/archive/` and is currently **broken** — it calls `run_sports_etl()`/`run_news_etl()`
-> with a `backfill_days` kwarg those functions no longer accept. There is presently no working
-> initial-seed path; `src/api/docs/RUNBOOK.md`'s "Initial Seed" section documents the old
-> (now non-functional) design for reference only. Score history has a working equivalent —
-> `backfill_scores.py`, above — quote/news history does not yet.
+> `src/api/archive/` and is currently **broken** — it calls `run_sports_etl()` with a
+> `backfill_days` kwarg it no longer accepts (its NYT Archive phase was deleted with the NYT APIs).
+> There is presently no working initial-seed path; `src/api/docs/RUNBOOK.md`'s "Initial Seed"
+> section documents the old (now non-functional) design for reference only. Score history has a
+> working equivalent — `backfill_scores.py`, above — quote history does not yet, and news history
+> never will (RSS has no archive).
 
 ## ETL Scheduling
 
@@ -94,7 +95,7 @@ See [`src/api/docs/RATE_LIMITS.md`](src/api/docs/RATE_LIMITS.md) for per-API lim
 
 `etl_runs.status` is `success` | `partial` | `failed`, and both orchestrators exit **1 only on
 `failed`** — which is what makes GitHub email about a run. The intraday tiers deliberately absorb a
-lost upstream (ESPN 403ing the runner, Finnhub/NYT 429s) as `partial`/exit 0 and only fail once the
+lost upstream (ESPN 403ing the runner, Finnhub 429s, NYT RSS down) as `partial`/exit 0 and only fail once the
 outage persists across several runs; the daily run stays strict. Before changing what fails a run —
 or adding alerting on top of it — read
 [`src/api/docs/RUNBOOK.md`](src/api/docs/RUNBOOK.md#run-status-what-counts-as-a-failure)'s
@@ -110,7 +111,8 @@ is ours (always fails).
 - `SUPABASE_SERVICE_ROLE_KEY` — Service role key (ETL writes, `POST /api/auth/invite`)
 
 **Supabase Auth → URL configuration:** Add redirect URLs for the auth callback route, e.g. `http://localhost:3000/auth/callback` and `${NEXT_PUBLIC_SITE_URL}/auth/callback`.
-- API keys for fetchers: `NYT_API_KEY_1/_2/_3`, `FINNHUB_API_KEY_1/_2/_3`, `FMP_API_KEY`. Each fetcher rotates over the distinct non-empty values, so unset or repeated slots are harmless. **The Finnhub keys are also needed on Vercel** (Production + Preview): `lib/finnhub.ts` uses them for the tracked-stock search and add (free tier, no per-use cost). `.env.example` lists every name.
+- API keys for fetchers: `FINNHUB_API_KEY_1/_2/_3`, `FMP_API_KEY`. Each fetcher rotates over the distinct non-empty values, so unset or repeated slots are harmless. **The Finnhub keys are also needed on Vercel** (Production + Preview): `lib/finnhub.ts` uses them for the tracked-stock search and add (free tier, no per-use cost). `.env.example` lists every name.
+- NYT headlines need no key: `news/nyt.py` reads NYT's public RSS (NYT closed its developer APIs; keys die from 2027-01-04). `NEWS_SOURCE` (default `nyt`) picks the news adapter in `news_db_helper.NEWS_ADAPTERS`; only `nyt` exists. See `docs/nyt-api-replacement-plan.md`.
 - `ETL_LOG_LEVEL` — optional Python log level for the ETL (default `INFO`).
 - `WEATHER_API_KEY` — Visual Crossing timeline API. Powers the weather cards. Billed per *day of data*, so cost is `WEATHER_LOCATIONS` × `FORECAST_DAYS` (currently **6 cities × 5 days = 30 records/run**) against 1,000/day.
 - `CALENDAR_API_KEY` — Calendarific. Powers the upcoming-holidays card. 500/month free; the daily run uses ~30.
@@ -293,7 +295,7 @@ not the briefing movers; the home Stocks panel adds only the viewer's own favori
 
 ### Python ETL (`src/api/`)
 
-Orchestrator: `src/api/run_etl.py` — runs the five fetch-domain ETL pipelines (sports, markets, news, media, misc) **in parallel** (`ThreadPoolExecutor`), which is what the <60s requirement above depends on. `run_quick_refresh.py` is the tiered intraday counterpart (Tier A and Tier B, dispatched from `vercel.json` slots — no backfill, no daily API budget spent on Tier A); `run_test.py` dry-run-tests one sample call per Finnhub/FMP/Frankfurter/FRED/ESPN/NYT endpoint with no DB writes; `backfill_scores.py` is the standalone recovery tool for historical ESPN scores. The sixth
+Orchestrator: `src/api/run_etl.py` — runs the five fetch-domain ETL pipelines (sports, markets, news, media, misc) **in parallel** (`ThreadPoolExecutor`), which is what the <60s requirement above depends on. `run_quick_refresh.py` is the tiered intraday counterpart (Tier A and Tier B, dispatched from `vercel.json` slots — no backfill, no daily API budget spent on Tier A); `run_test.py` dry-run-tests one sample call per Finnhub/FMP/Frankfurter/FRED/ESPN endpoint and two NYT RSS feeds with no DB writes; `backfill_scores.py` is the standalone recovery tool for historical ESPN scores. The sixth
 domain, `summary/`, runs sequentially after the parallel block because it reads what the others wrote.
 
 Each domain follows the same pattern:
@@ -304,7 +306,7 @@ Each domain follows the same pattern:
 **Domain → data sources:**
 - `sports/` → ESPN API (scores + news for NFL, NBA, NHL, MLB, EPL, etc.)
 - `markets/` → Finnhub API (daily quotes, company news, market news) + FMP API (commodity quotes, treasury/econ) + **FRED** (real GDP, series `GDPC1` — keyless CSV export; FMP stopped serving `realGDP`) + **Frankfurter** (forex — keyless ECB reference rates, all 10 pairs in one request; replaced 10 FMP calls per intraday Tier B run, cutting Tier B's FMP use from 78 to 18 calls/day. Trade-off: ECB publishes once per business day, so forex no longer moves intraday)
-- `news/` → NYT Top Stories + Most Popular API (NewsAPI is not used anywhere in this codebase, despite what an earlier version of this doc claimed)
+- `news/` → NYT public RSS: 8 section feeds (`us, world, opinion, business, realestate, science, technology, arts`; no `insider`, which has no feed) plus `MostViewed`, keyless, one `nyt:rss` breaker, written MostViewed first and insert-only so section feeds set the slug and MostViewed never relabels a row. MostViewed items take their section from the URL path. `published_at` is written on insert only and held to the URL's dateline (RSS `pubDate` is the last-update time). RSS terms allow personal, non-commercial news-reader use; NYT can revoke them, and BBC RSS is the standby (`docs/nyt-api-replacement-plan.md`). NewsAPI is not used anywhere in this codebase
 - `media/` → YouTube Data API (trending videos). Spotify (playlists, Top Podcasts) is live-embedded on the frontend with no fetcher. Reddit was removed.
 - `misc/` → six feeds behind one domain (all single-call except weather, which is one call per city): Visual Crossing (weather, 6 cities — one call each), Calendarific (US holidays), REST Countries v5 (country of the day, rotating), Wikipedia REST (random summary + On This Day), Merriam-Webster RSS (word of the day), uselessfacts. All land in `misc_content` as JSONB; each source degrades independently, and the domain never fails the run
 - `summary/` → Google Gemini (AI briefings: "Summary of the Day" and "Summary of the Week"). The only

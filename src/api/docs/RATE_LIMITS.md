@@ -6,7 +6,7 @@
 | Sports  | ESPN (unofficial) | —                                           | 0    | Unknown      | Unknown               | No limiter; 1 call/sport/league per run (+1 more per league for standings, daily-only via `--season-schedules`) | `GET /apis/site/v2/sports/{sport}/{league}/news` · `/scoreboard` · `GET /apis/v2/sports/{sport}/{league}/standings`                          |
 | Markets | Finnhub           | `FINNHUB_API_KEY_1` `FINNHUB_API_KEY_2` (`_3` optional) | 2    | 60/key       | None                  | Per-key sliding-window `_fh_rate_limit(key)` only (no global minimum gap); round-robin key selection with `max_workers=2`. The Next.js app (`lib/finnhub.ts`) uses the same keys for tracked-stock search and add | `GET /quote` · `/stock/profile2` · `/company-news` · `/news` · `/search` (app only)                                                          |
 | Markets | FMP               | `FMP_API_KEY`                               | 1    | None         | **250**               | Daily counter `_fmp_rate_check()` (thread-safe) + module-level `>=1s` minimum between requests | `GET /stable/quote` (commodities) · `/treasury-rates` · `/economic-indicators`                                              |
-| News    | NYT               | `NYT_API_KEY_1` `NYT_API_KEY_2`            | 2    | 5/key        | 500                   | Daily run switches keys after 5 requests: first 5 top-stories calls on key1, next 5 calls on key2; `>=1s` minimum between NYT HTTP calls; batch upsert after all sections | `GET /topstories/v2/{section}.json` (9 sections) · `/mostpopular/v2/viewed/{period}.json`                                                   |
+| News    | NYT RSS           | —                                           | 0    | None         | None (terms: personal, non-commercial use) | Keyless; `>=1s` minimum between NYT calls (`MinInterval`); 9 feeds a run, sequential; one `nyt:rss` breaker; two batch upserts (MostViewed, then sections) | `GET rss.nytimes.com/services/xml/rss/nyt/{Feed}.xml` (8 sections) · `MostViewed.xml` |
 | Media   | YouTube Data v3   | `YOUTUBE_API_KEY`                           | 1    | None         | **10,000 units**      | No limiter needed; 1 call/run, 1 unit cost                                                                | `GET /youtube/v3/videos?chart=mostPopular`                                                                                                   |
 | Markets | Frankfurter       | —                                           | 0    | None         | None                  | Keyless (ECB reference rates). **One request covers all 10 pairs** — replaced 10 FMP `/quote` calls per Tier B run. Published once per business day, so forex no longer moves intraday | `GET /v1/{start}..{end}?base=USD&symbols=…`                                                                                                  |
 | Markets | FRED              | —                                           | 0    | None         | None                  | Keyless public CSV export; 1 call/run, daily only. Real GDP (`GDPC1`, stored as `realGDP`) moved here when FMP's `/economic-indicators` started returning `[]` for it | `GET https://fred.stlouisfed.org/graph/fredgraph.csv?id=GDPC1` |
@@ -28,7 +28,7 @@ equivalent.
 Spotify (playlists, Top Podcasts) and Reddit (removed) are not in this table — Spotify is live-embedded via `<iframe>` on the frontend with no backend fetch or rate limit to manage.
 
 `MinInterval` (`etl_lib.py`) is the shared slot-reservation primitive behind the "global gap"
-rows above (FMP, NYT, and ESPN's 1s scoreboard / 0.2s standings pacing; Finnhub has none,
+rows above (FMP, NYT RSS, and ESPN's 1s scoreboard / 0.2s standings pacing; Finnhub has none,
 only its per-key window): it reserves the next allowed timestamp under a lock, then
 releases the lock *before* sleeping — the historical ETL hang was a global limiter that slept
 while still holding its lock, serializing every parallel worker behind it (see the ETL
@@ -39,19 +39,22 @@ Performance Requirement in the repo root `CLAUDE.md`).
 further calls to it for the rest of the run, independent of the rate limiter. Wired into
 Finnhub, NYT, ESPN, and FMP.
 
-NYT top stories registers under a **per-key** endpoint id (`nyt:topstories:key1/key2`). Its
-sections are split across keys and worked by one thread each, so a single shared counter let
-three unrelated blips spread over *both* workers trip the endpoint and skip every remaining
-section — one tier-B run wrote 0 articles that way.
+NYT RSS registers under **one** endpoint id for the host, `nyt:rss` (the API era used per-key
+ids, `nyt:topstories:keyN`; with no keys there is nothing to scope by). The feeds run sequentially
+in one thread. Any failure counts, including 403/404/410 and a 200 that is not XML, because a
+404 on every feed is what an RSS shutdown looks like. After 3 the remaining feeds are skipped,
+and `run_deadline` stops new feeds once the run budget is spent (a refused host costs about 18s an
+attempt through the session's connect retries).
 
 ESPN scoreboards register under **two** ids and check both: the shared `espn:scoreboard` carries
 host-level faults (connection errors, timeouts, 5xx, 429 — `etl_lib.is_host_fault()`), so a real
 ESPN outage still costs one timeout rather than one per league; `espn:scoreboard:{sport}/{league}`
 carries that league's own 4xx, which says nothing about the other eight and must not skip them.
 
-**NYT transient 404s.** `topstories/v2/{section}.json` intermittently returns 404 for a section
-that exists and answers 200 seconds later (observed live for `insider`). The shared HTTP session
-deliberately does not retry 404, so `fetch_nyt_top_stories` retries that status once itself.
+**NYT transient 404s.** The old API gateway intermittently 404'd a section that existed and
+answered 200 seconds later (observed live for `insider`). The shared HTTP session deliberately
+does not retry 404, so `fetch_nyt_rss` still retries that status once itself. Whether the RSS host
+ever does this is unknown; drop the retry once the logs show it never fires.
 
 **Secret redaction.** `requests` puts the full request URL — query string and API key included —
 into its exception strings, and every fetcher prints those. `etl_lib.install_secret_redaction()`
@@ -67,7 +70,7 @@ matches the whole value). `finish_etl_run` redacts the same patterns out of `etl
 | API           | Keys | Budget      | Daily ETL usage                                               | Headroom |
 | ------------- | ---- | ----------- | ------------------------------------------------------------- | -------- |
 | FMP           | 1    | 250 req/day | 28 (6 Tier B × 3 commodity quotes + the daily's 10: 3 commodities + treasury + 6 macro) | +222 |
-| NYT           | 2    | 500 req/day | 10 (9 top-stories sections + most-popular)                               | +490     |
+| NYT RSS       | —    | None        | 9 feeds/run (8 sections + MostViewed) × 7 runs/day ≈ 63           | —        |
 | Finnhub       | 2    | 60/min per key | Daily: 57 + 2N (41 quotes + 13 company news + 3 market news, + quote and company news per tracked stock). Tier A/B: 44 + N | Per key: ~29 of 60 today; ~39 at N=10 |
 | ESPN          | —    | Unknown     | 18 calls/run (9 leagues × news + scores), +9 on `--season-schedules` (standings) | —        |
 | YouTube       | —    | 10,000/day  | 1 call/run                                                    | +9,999   |

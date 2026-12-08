@@ -10,7 +10,7 @@
 #
 #   Tier A (9 slots): Finnhub quotes for stocks/ETFs/crypto, ESPN
 #       scoreboards, Finnhub market news. Consumes no daily API budget.
-#   Tier B (6 slots): tier A + NYT top stories, ESPN news, Frankfurter forex
+#   Tier B (6 slots): tier A + NYT headlines (RSS), ESPN news, Frankfurter forex
 #       and FMP commodity quotes (3 FMP calls/run against the 250/day cap).
 #
 #   Economic indicators (FMP + FRED) and retention cleanup are
@@ -321,7 +321,7 @@ def run_quick_refresh(tier: str, triggered_by: str = 'manual') -> Dict[str, Any]
     # A domain that failed only because its upstream went dark is reported but
     # does not fail the run. These fetchers sit behind APIs that intermittently
     # 403 or 429 a datacenter IP (ESPN's site.api does it to GitHub Actions
-    # runners; Finnhub and NYT rate-limit) and clear by themselves minutes
+    # runners; Finnhub rate-limits; NYT RSS can blip) and clear by themselves minutes
     # later — that is noise, not an incident: the next refresh is about an
     # hour out and the daily run backfills regardless. Failing here
     # costs a red build and a GitHub failure email for something that fixed

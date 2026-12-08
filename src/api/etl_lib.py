@@ -129,9 +129,8 @@ def get_http_session() -> requests.Session:
 
     429 is deliberately NOT retried here. Every rate-limited API in this
     pipeline handles quota itself and far better than a blind retry can:
-    Finnhub rotates to the next key, NYT disables the
-    offending key for the run, FMP trips a circuit breaker for the whole
-    run. Retrying inside the session ran 0s/2s/4s of backoff — or whatever
+    Finnhub rotates to the next key, FMP trips a circuit breaker for the
+    whole run. Retrying inside the session ran 0s/2s/4s of backoff — or whatever
     Retry-After asked for, unbounded — *before* any of that logic saw the
     429, delaying the very handoff it exists to trigger and spending
     seconds against the <60s run budget (CLAUDE.md). Let 429 through to the
@@ -514,10 +513,6 @@ def preflight_env() -> Tuple[List[str], List[str]]:
         warnings_.append('No FINNHUB_API_KEY_* — markets quotes/news will fail')
     elif len(fh) < 2:
         warnings_.append('Only 1 distinct Finnhub key — half the expected rate budget')
-
-    nyt = distinct_env_values('NYT_API_KEY_1', 'NYT_API_KEY_2', 'NYT_API_KEY_3')
-    if not nyt:
-        warnings_.append('No NYT_API_KEY_* — news domain will fail')
 
     if not os.getenv('FMP_API_KEY'):
         warnings_.append('No FMP_API_KEY — forex/commodity quotes and economic indicators will fail')

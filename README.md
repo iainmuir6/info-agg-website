@@ -8,7 +8,7 @@ A dashboard that pulls together news, sports scores, market data, and media into
 
 ## Features
 
-- **News** — NYT top stories across 9 sections
+- **News** — NYT headlines from its public RSS feeds: 8 sections plus Most Viewed
 - **Sports** — Live scores and headlines for NFL, NBA, NHL, MLB, EPL, and more (via ESPN)
 - **Markets** — Quotes and company news for a curated watchlist of stocks, ETFs, crypto, forex, and commodities, plus economic indicators; signed-in users can add up to 10 more US tickers from their Favorites
 - **Media** — Trending YouTube videos, live Spotify playlists, and Top Podcasts
@@ -25,7 +25,7 @@ A dashboard that pulls together news, sports scores, market data, and media into
 | UI | shadcn/ui, Tailwind CSS |
 | Auth | Supabase Auth (PKCE flow) |
 | Database | Supabase (PostgreSQL, `info_agg` schema) |
-| Data sources | ESPN · NYT · Finnhub · FMP · Frankfurter · FRED · YouTube · Spotify (embedded) · Visual Crossing · Calendarific · REST Countries · Wikipedia |
+| Data sources | ESPN · NYT (RSS) · Finnhub · FMP · Frankfurter · FRED · YouTube · Spotify (embedded) · Visual Crossing · Calendarific · REST Countries · Wikipedia |
 | AI | Google Gemini (Flash Lite) for the daily/weekly briefings |
 | ETL | Python on GitHub Actions, scheduled by Vercel Cron |
 | Deployment | Vercel |

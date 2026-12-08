@@ -15,7 +15,7 @@ source _agg_venv/bin/activate
 src/api/
 ├── run_etl.py              # Daily orchestrator: 5 fetch domains in parallel, then summary
 ├── run_quick_refresh.py    # Intraday Tier A / Tier B refresh — no backfill
-├── run_test.py             # Dry-run: one sample call per Finnhub/FMP/Frankfurter/FRED/ESPN/NYT endpoint (15 cases), no DB writes
+├── run_test.py             # Dry-run: one sample call per Finnhub/FMP/Frankfurter/FRED/ESPN endpoint + 2 NYT RSS feeds (16 cases), no DB writes
 ├── backfill_scores.py      # Standalone recovery tool for historical ESPN scores
 ├── etl_lib.py              # Shared plumbing: logging + secret redaction, HTTP session, MinInterval,
 │                           # EndpointBreaker, chunked_upsert, env preflight, etl_runs bookkeeping
@@ -32,7 +32,7 @@ src/api/
 │   ├── espn.py             # Scoreboards (scores + schedules), news, standings
 │   └── sports_db_helper.py
 ├── news/
-│   ├── nyt.py              # Top Stories + Most Popular
+│   ├── nyt.py              # NYT RSS: 8 section feeds + MostViewed, keyless
 │   └── news_db_helper.py
 ├── media/
 │   ├── youtube.py          # Trending videos
@@ -71,8 +71,7 @@ fetcher or table. Python dependencies: `requirements.txt` at the repo root.
    FINNHUB_API_KEY_1=<key>          # _2, _3 optional, rotated
    FMP_API_KEY=<key>
 
-   # News
-   NYT_API_KEY_1=<key>              # _2, _3 optional, rotated
+   # News: NYT RSS needs no key. NEWS_SOURCE (default nyt) picks the adapter.
 
    # Media
    YOUTUBE_API_KEY=<key>
@@ -184,7 +183,7 @@ Scheduling" in the root `CLAUDE.md` for why the schedule left GitHub's `schedule
 
 | Flag | Default | Effect |
 |------|---------|--------|
-| `--tier {a,b}` | `a` | Tier A: Finnhub quotes (no forex/commodities), ESPN scoreboards, Finnhub market news — no daily API budget. Tier B: Tier A + NYT top stories, ESPN news, forex (Frankfurter) and commodity (FMP, 3 calls) quotes |
+| `--tier {a,b}` | `a` | Tier A: Finnhub quotes (no forex/commodities), ESPN scoreboards, Finnhub market news — no daily API budget. Tier B: Tier A + NYT RSS headlines, ESPN news, forex (Frankfurter) and commodity (FMP, 3 calls) quotes |
 | `--triggered-by {manual,cron,dispatch}` | `manual` | Recorded in `etl_runs` |
 
 Economic indicators (FMP + FRED), misc, the AI briefings and retention cleanup are
@@ -206,7 +205,7 @@ FMP treasury-rates + economic-indicators (6 names) ─────────�
 FRED GDPC1 (realGDP, keyless CSV) ─────────────────────────────► economic_indicators
 
 ESPN news, scoreboard, standings ──────────────────────────────► sports_news, sports_scores, sports_standings
-NYT topstories, mostpopular ───────────────────────────────────► news_articles
+NYT RSS (8 section feeds + MostViewed) ────────────────────────► news_articles
 YouTube videos?chart=mostPopular ──────────────────────────────► youtube_videos
 Visual Crossing, Calendarific, REST Countries,
   Wikipedia, Merriam-Webster, uselessfacts ────────────────────► misc_content

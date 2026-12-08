@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Trimmed sample of an NYT RSS feed (structure saved from
+     rss.nytimes.com/services/xml/rss/nyt/Technology.xml on 2026-12-08; item
+     text replaced with placeholders). Used by src/api/test_nyt_rss.py. -->
+<rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:nyt="http://www.nytimes.com/namespaces/rss/2.0" version="2.0">
+  <channel>
+    <title>NYT &gt; Technology</title>
+    <link>https://www.nytimes.com/section/technology</link>
+    <atom:link href="https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml" rel="self" type="application/rss+xml"></atom:link>
+    <description></description>
+    <language>en-us</language>
+    <copyright>Copyright 2026 The New York Times Company</copyright>
+    <lastBuildDate>Tue, 08 Dec 2026 23:20:28 +0000</lastBuildDate>
+    <pubDate>Tue, 08 Dec 2026 21:56:29 +0000</pubDate>
+    <image>
+      <title>NYT &gt; Technology</title>
+      <url>https://static01.nyt.com/images/misc/NYT_logo_rss_250x40.png</url>
+      <link>https://www.nytimes.com/section/technology</link>
+    </image>
+    <item>
+      <title>Story One</title>
+      <link>https://www.nytimes.com/2026/12/08/us/politics/story-one.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/12/08/us/politics/story-one.html</guid>
+      <atom:link href="https://www.nytimes.com/2026/12/08/us/politics/story-one.html" rel="standout"></atom:link>
+      <description>Abstract one.</description>
+      <dc:creator>Writer A and Writer B</dc:creator>
+      <pubDate>Tue, 08 Dec 2026 20:01:34 +0000</pubDate>
+      <category domain="http://www.nytimes.com/namespaces/keywords/des">Artificial Intelligence</category>
+      <media:content height="1800" medium="video" url="https://static01.nyt.com/video/story-one.mp4" width="1800"></media:content>
+      <media:content height="1800" medium="image" url="https://static01.nyt.com/images/2026/12/08/story-one-mediumSquareAt3X.jpg" width="1800"></media:content>
+      <media:content height="1800" medium="image" url="https://static01.nyt.com/images/2026/12/08/story-one-second.jpg" width="1800"></media:content>
+      <media:credit>Photographer</media:credit>
+    </item>
+    <item>
+      <title>Story Two</title>
+      <link>https://www.nytimes.com/2026/12/07/Technology/story-two.html?smid=nytcore-ios-share&amp;referringSource=articleShare#comments</link>
+      <guid isPermaLink="true">https://www.nytimes.com/2026/12/07/Technology/story-two.html</guid>
+      <description>Abstract two.</description>
+      <dc:creator>Writer C</dc:creator>
+      <pubDate>Mon, 07 Dec 2026 10:00:00 -0500</pubDate>
+    </item>
+    <item>
+      <title>Story Three</title>
+      <link>https://www.nytimes.com/interactive/2026/12/06/technology/story-three.html</link>
+      <guid isPermaLink="true">https://www.nytimes.com/interactive/2026/12/06/technology/story-three.html</guid>
+      <description></description>
+      <pubDate>not a date</pubDate>
+    </item>
+    <item>
+      <title></title>
+      <link>https://www.nytimes.com/2026/12/05/world/untitled.html</link>
+    </item>
+  </channel>
+</rss>

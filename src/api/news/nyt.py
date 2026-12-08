@@ -3,389 +3,301 @@
 # Author: IM
 # Company: Scouts Consulting Group
 # Date: 2026-03-09
-# Description: Fetches news data from the New York Times API
-#       ---> Supports top stories by section and most-popular articles
+# Description: Fetches New York Times headlines from NYT's public RSS feeds
+#       ---> One feed per section plus MostViewed. No API key.
+#
+# NYT shut down its developer APIs (keys deleted from 2027-01-04), so this
+# module reads rss.nytimes.com instead of api.nytimes.com. See
+# docs/nyt-api-replacement-plan.md for the decision and its risks.
 
-from typing import Dict, List, Optional, Any
-from datetime import datetime, timedelta
+from typing import Dict, List, Optional, Any, Union
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
+from email.utils import parsedate_to_datetime
+from urllib.parse import urlsplit, urlunsplit
+import xml.etree.ElementTree as ET
+import re
 import requests
-import threading
 import os
 import sys
-
-# Load Environment Variables
-from dotenv import load_dotenv
-load_dotenv()
 
 _PARENT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PARENT not in sys.path:
     sys.path.insert(0, _PARENT)
 from etl_lib import (
     get_http_session, MinInterval,
-    breaker, EndpointUnavailable, HTTP_TIMEOUT,
+    breaker, EndpointUnavailable, HTTP_TIMEOUT, is_host_fault,
 )
 
-ROOT_DIR = os.getenv('ROOT_DIR')
+NYT_RSS_BASE_URL = "https://rss.nytimes.com/services/xml/rss/nyt"
 
-# API base URLs
-NYT_BASE_URL = "https://api.nytimes.com/svc"
-# NYT Top Stories sections
-ALL_NYT_SECTIONS = [
-    'arts', 'automobiles', 'books', 'business', 'fashion', 'food',
-    'health', 'home', 'insider', 'magazine', 'movies', 'nyregion',
-    'obituaries', 'opinion', 'politics', 'realestate', 'science',
-    'sports', 'sundayreview', 'technology', 'theater', 't-magazine',
-    'travel', 'upshot', 'us', 'world'
-]
-NYT_SECTIONS = [
-    'us', 'world', 'opinion', 'business', 'insider',
-    'realestate', 'science', 'technology', 'arts',
-    # 'sports', 'politics', 'movies', 'nyregion', 
-]
+# Section slug (what `news_articles.section` stores and the home cards key on)
+# -> RSS feed name. `insider` has no RSS feed and was dropped (Iain, 2026-12-08).
+NYT_SECTION_FEEDS: Dict[str, str] = {
+    'us': 'US',
+    'world': 'World',
+    'opinion': 'Opinion',
+    'business': 'Business',
+    'realestate': 'RealEstate',
+    'science': 'Science',
+    'technology': 'Technology',
+    'arts': 'Arts',
+}
+NYT_SECTIONS: List[str] = list(NYT_SECTION_FEEDS)
 
-# NYT Most Popular types
-NYT_POPULAR_TYPES = ['viewed', 'shared', 'emailed']
+# The `nyt_more` card's popularity source. A current snapshot, no period.
+NYT_MOST_VIEWED_FEED = 'MostViewed'
 
-# Enforce a simple >=1s minimum between any NYT HTTP calls in this module.
-# This satisfies the “no endpoint burst in loops” requirement even when callers
-# don't explicitly sleep. MinInterval sleeps outside its lock so concurrent
-# callers are paced without being serialized.
+# One breaker id for the whole host: with no keys there is nothing to scope
+# it by, and a dead host should stop costing timeouts after 3 tries. Only host
+# faults count (etl_lib.is_host_fault): a 403/404/410 on one feed says nothing
+# about the other eight, and a total RSS shutdown already reads as an outage
+# through `articles_pending == 0`.
+NYT_RSS_ENDPOINT = 'nyt:rss'
+
+# Plain, generic User-Agent. Carries nothing that identifies the site or owner.
+NYT_RSS_HEADERS = {
+    'User-Agent': 'Mozilla/5.0 (compatible; RSS reader)',
+    'Accept': 'application/rss+xml, application/xml;q=0.9, */*;q=0.8',
+}
+
+_NS = {
+    'dc': 'http://purl.org/dc/elements/1.1/',
+    'media': 'http://search.yahoo.com/mrss/',
+}
+
+# /YYYY/MM/DD/{section}/... — the first segment after the date is the desk.
+_URL_SECTION_RE = re.compile(r'^/\d{4}/\d{2}/\d{2}/([A-Za-z0-9-]+)/')
+# The story's dateline anywhere in the path (also /interactive/YYYY/MM/DD/...).
+_URL_DATE_RE = re.compile(r'/(\d{4})/(\d{2})/(\d{2})/')
+# NYT datelines are New York calendar days.
+_NYT_TZ = ZoneInfo('America/New_York')
+
+# Enforce a >=1s minimum between NYT HTTP calls. Polite for keyless traffic.
+# MinInterval sleeps outside its lock, so it never serializes other workers.
 _NYT_MIN_INTERVAL_S = 1.0
-_NYT_LOCK = threading.Lock()  # guards the disabled-keys set and key labels
 _nyt_pacer = MinInterval(_NYT_MIN_INTERVAL_S)
-
-# If NYT returns 429 for a specific key, we stop using that key for the
-# remainder of the current ETL run.
-_NYT_DISABLED_KEYS: set[str] = set()
-
-
-# Stable, non-revealing label per key for breaker/endpoint ids: the id shows up
-# in log messages, so it must never carry any part of the key itself.
-_NYT_KEY_LABELS: Dict[str, str] = {}
-
-
-def _nyt_key_label(api_key: str) -> str:
-    with _NYT_LOCK:
-        if api_key not in _NYT_KEY_LABELS:
-            _NYT_KEY_LABELS[api_key] = f"key{len(_NYT_KEY_LABELS) + 1}"
-        return _NYT_KEY_LABELS[api_key]
 
 
 def _nyt_min_interval() -> None:
     _nyt_pacer.wait()
 
 
-def _nyt_is_key_disabled(api_key: str) -> bool:
-    with _NYT_LOCK:
-        return api_key in _NYT_DISABLED_KEYS
+def feed_url(feed: str) -> str:
+    return f"{NYT_RSS_BASE_URL}/{feed}.xml"
 
 
-def _nyt_disable_key(api_key: str) -> None:
-    with _NYT_LOCK:
-        _NYT_DISABLED_KEYS.add(api_key)
+def clean_url(url: Optional[str]) -> Optional[str]:
+    """Strip query string and fragment so the `url` upsert key stays stable."""
+    if not url:
+        return None
+    url = url.strip()
+    if not url:
+        return None
+    parts = urlsplit(url)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, '', ''))
 
 
-# Public helpers for callers that want to react to key lockouts.
-def is_nyt_key_disabled(api_key: str) -> bool:
-    return _nyt_is_key_disabled(api_key)
+def is_video_url(url: Optional[str]) -> bool:
+    """True for an NYT video page (`https://www.nytimes.com/video/...`)."""
+    return bool(url) and urlsplit(url).path.startswith('/video/')
 
 
-def get_nyt_api_key() -> str:
+def section_from_url(url: Optional[str]) -> Optional[str]:
+    """Lowercased first path segment after the date, or None.
+
+    `/2026/12/06/us/politics/x.html` -> `us`, matching the slugs the section
+    feeds write. `/interactive/...` and `/live/...` URLs give None.
     """
-    Get New York Times API key from environment variables
+    if not url:
+        return None
+    match = _URL_SECTION_RE.match(urlsplit(url).path)
+    return match.group(1).lower() if match else None
 
-    Returns:
-        API key string
+
+def url_date(url: Optional[str]) -> Optional[date]:
+    """The YYYY/MM/DD dateline in an article URL's path, or None."""
+    if not url:
+        return None
+    match = _URL_DATE_RE.search(urlsplit(url).path)
+    if not match:
+        return None
+    try:
+        return date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
+    except ValueError:
+        return None
+
+
+def _text(el: Optional[ET.Element]) -> Optional[str]:
+    if el is None or el.text is None:
+        return None
+    value = el.text.strip()
+    return value or None
+
+
+def _published_at(raw: Optional[str], url: Optional[str] = None) -> Optional[str]:
+    """`pubDate` as ISO 8601, held to the story's URL dateline.
+
+    RSS `pubDate` is the time a story was last *updated*, not first
+    published (live stories run hours to days ahead of the API's
+    `published_date`). When it falls on a later New York day than the URL's
+    YYYY/MM/DD, the URL date (00:00 New York) is used instead, so an old story
+    that was updated today does not sort or summarise as today's news.
     """
-    # Default to key 1 for daily switching/Archive backfill.
-    api_key = os.getenv('NYT_API_KEY_1') or os.getenv('NYT_API_KEY')
-    if not api_key:
-        raise ValueError("NYT_API_KEY_1 not found in environment variables")
-    return api_key
+    if not raw:
+        return None
+    try:
+        dt = parsedate_to_datetime(raw)
+    except (TypeError, ValueError):
+        return None
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    dateline = url_date(url)
+    if dateline is not None and dt.astimezone(_NYT_TZ).date() > dateline:
+        dt = datetime(dateline.year, dateline.month, dateline.day, tzinfo=_NYT_TZ)
+    return dt.isoformat()
 
 
-# ============================================================================
-# NEW YORK TIMES API FUNCTIONS
-# ============================================================================
-def fetch_nyt_top_stories(
-    section: str = 'home',
-    api_key: Optional[str] = None,
+def _byline(raw: Optional[str]) -> Optional[str]:
+    """`dc:creator` in the API's 'By X' form, which /news shows as is."""
+    if not raw:
+        return None
+    return raw if raw.lower().startswith('by ') else f'By {raw}'
+
+
+def _image_url(item: ET.Element) -> Optional[str]:
+    for media in item.findall('media:content', _NS):
+        if media.get('medium') == 'image' and media.get('url'):
+            return media.get('url')
+    return None
+
+
+def parse_nyt_rss(xml_doc: Union[bytes, str], section: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Parse one NYT RSS document into article dicts.
+
+    Reads `channel/item` only: the channel carries its own `<link>` elements
+    (`https://www.nytimes.com`, `/section/technology`) that a loose `.//link`
+    search would take for articles.
+
+    `section` is the slug to stamp on every item (a section feed). Without it
+    (MostViewed) each item's section comes from its URL path.
+
+    Pass the raw response bytes, so the document's own encoding declaration
+    decides the decoding (rss.nytimes.com sends no charset header).
+
+    Raises ET.ParseError on a document that is not XML.
+    """
+    root = ET.fromstring(xml_doc)
+    channel = root.find('channel')
+    if channel is None:
+        return []
+
+    articles: List[Dict[str, Any]] = []
+    for item in channel.findall('item'):
+        url = clean_url(_text(item.find('link')))
+        title = _text(item.find('title'))
+        if not url or not title:
+            continue
+        # Video pages carry no image in the feed and read as bare cards (Iain, 2026-12-08: skip them).
+        if is_video_url(url):
+            continue
+        articles.append({
+            'section': section if section is not None else section_from_url(url),
+            'title': title,
+            'url': url,
+            'abstract': _text(item.find('description')),
+            'byline': _byline(_text(item.find('dc:creator', _NS))),
+            'image_url': _image_url(item),
+            'published_at': _published_at(_text(item.find('pubDate')), url),
+        })
+    return articles
+
+
+def fetch_nyt_rss(
+    feed: str,
+    section: Optional[str] = None,
     errors: Optional[List[str]] = None,
-) -> Optional[Dict[str, Any]]:
-    """
-    Fetch top stories from New York Times by section
+) -> Optional[List[Dict[str, Any]]]:
+    """Fetch and parse one NYT RSS feed.
 
     Args:
-        section: Section name (home, arts, business, technology, science, health, sports, world, etc.)
-        api_key: Optional API key
-        errors: Optional list the failure reason is appended to. Without it a
-                failure is only printed, so the caller sees `None` and cannot
-                tell "NYT is down" from "this section had no stories" — which
-                is how a run that wrote 0 articles reached etl_runs with an
-                empty `errors` array.
+        feed: RSS feed name, e.g. 'Technology' or 'MostViewed'.
+        section: slug stamped on every item; None derives it from each URL.
+        errors: list every failure is appended to. Without it a failure is
+                only printed, so the caller cannot tell "NYT is down" from
+                "this feed had no stories", which is how a run that wrote 0
+                articles once reached etl_runs with an empty `errors` array.
 
     Returns:
-        Dictionary with top stories data
+        The articles, an empty list when a 200 carried no items (also
+        recorded in `errors`), or None on failure.
     """
     def _fail(msg: str) -> None:
         print(msg)
         if errors is not None:
             errors.append(msg)
 
-    if api_key is None:
-        api_key = get_nyt_api_key()
-
-    url = f"{NYT_BASE_URL}/topstories/v2/{section}.json"
-    params = {
-        'api-key': api_key
-    }
-
-    endpoint = f'nyt:topstories:{_nyt_key_label(api_key)}'
+    url = feed_url(feed)
+    session = get_http_session()
 
     try:
-        breaker.check(endpoint)
+        breaker.check(NYT_RSS_ENDPOINT)
         _nyt_min_interval()
-        response = get_http_session().get(url, params=params, timeout=HTTP_TIMEOUT)
+        response = session.get(url, headers=NYT_RSS_HEADERS, timeout=HTTP_TIMEOUT)
         if response.status_code == 404:
-            # NYT's gateway intermittently 404s a section that exists and
-            # answers 200 seconds later (observed live: `insider` 404'd inside
-            # a run and returned 200 on three spaced retries right after). The
-            # shared session does not retry 404 — normally correct, since a 404
-            # is permanent — so retry once here, then let it fail for real.
+            # Carried over from the API era, whose gateway 404'd live sections
+            # intermittently. Unknown whether the RSS host does; drop this once
+            # the logs show it never fires.
             _nyt_min_interval()
-            response = get_http_session().get(url, params=params, timeout=HTTP_TIMEOUT)
-        if response.status_code == 429:
-            # Handled by key rotation, not an endpoint fault — do not trip.
-            _nyt_disable_key(api_key)
-            _fail(f"NYT rate-limited (429) on top stories for {section}; "
-                  f"key disabled for the rest of this run")
-            return None
+            response = session.get(url, headers=NYT_RSS_HEADERS, timeout=HTTP_TIMEOUT)
+        # 403/404/410 raise here and land in `errors` as failures, not
+        # "empty". Only host faults trip the breaker (below). 5xx was already
+        # retried by the session.
         response.raise_for_status()
-        breaker.record_success(endpoint)
-        data = response.json()
-
-        # Check for API error
-        if data.get('fault'):
-            _fail(f"NYT API error for section {section}: "
-                  f"{data.get('fault', {}).get('faultstring', 'Unknown error')}")
-            return None
-
-        articles = []
-        results = data.get('results') or []
-
-        for article in results:
-            # Extract multimedia images
-            images = []
-            for media in article.get('multimedia') or []:
-                images.append({
-                    'url': media.get('url'),
-                    'format': media.get('format'),
-                    'height': media.get('height'),
-                    'width': media.get('width'),
-                    'type': media.get('type'),
-                    'subtype': media.get('subtype'),
-                    'caption': media.get('caption'),
-                    'copyright': media.get('copyright')
-                })
-
-            articles.append({
-                'section': section,
-                'title': article.get('title'),
-                'abstract': article.get('abstract'),
-                'url': article.get('url'),
-                'byline': article.get('byline'),
-                'item_type': article.get('item_type'),
-                'updated_date': article.get('updated_date'),
-                'created_date': article.get('created_date'),
-                'published_date': article.get('published_date'),
-                'material_type_facet': article.get('material_type_facet'),
-                'kicker': article.get('kicker'),
-                'des_facet': article.get('des_facet', []),
-                'org_facet': article.get('org_facet', []),
-                'per_facet': article.get('per_facet', []),
-                'geo_facet': article.get('geo_facet', []),
-                'multimedia': images,
-                'short_url': article.get('short_url'),
-                'fetched_at': datetime.now().isoformat()
-            })
-
-        return {
-            'section': section,
-            'status': data.get('status'),
-            'copyright': data.get('copyright'),
-            'section_title': data.get('section'),
-            'last_updated': data.get('last_updated'),
-            'num_results': data.get('num_results'),
-            'articles': articles,
-            'fetched_at': datetime.now().isoformat()
-        }
-
+        articles = parse_nyt_rss(response.content, section=section)
+        breaker.record_success(NYT_RSS_ENDPOINT)
     except EndpointUnavailable as e:
-        _fail(f"NYT top stories skipped for {section}: {e}")
+        _fail(f"NYT feed {feed} skipped: {e}")
         return None
     except requests.exceptions.RequestException as e:
-        # Scoped per key: the sections are split across keys and worked by one
-        # thread each, so a shared 'nyt:topstories' counter let three unlucky
-        # blips spread over *both* workers trip the endpoint and skip every
-        # remaining section — which is exactly how one run wrote 0 articles.
-        breaker.record_failure(endpoint, e)
-        _fail(f"Error fetching NYT top stories for section {section}: {e}")
+        if is_host_fault(e):
+            breaker.record_failure(NYT_RSS_ENDPOINT, e)
+        _fail(f"Error fetching NYT feed {feed}: {e}")
+        return None
+    except ET.ParseError as e:
+        # A 200 that is not XML (a block page, a captcha) is a host fault too.
+        breaker.record_failure(NYT_RSS_ENDPOINT, e)
+        _fail(f"Error parsing NYT feed {feed}: {e}")
         return None
     except Exception as e:
-        _fail(f"Error parsing NYT top stories for section {section}: {e}")
+        _fail(f"Error parsing NYT feed {feed}: {e}")
         return None
 
-
-def fetch_nyt_most_popular(
-    type: str = 'viewed',
-    period: int = 1,
-    api_key: Optional[str] = None,
-    errors: Optional[List[str]] = None,
-) -> Optional[Dict[str, Any]]:
-    """
-    Fetch most popular articles from New York Times
-
-    Args:
-        type: Type of popularity (viewed, shared, emailed)
-        period: Time period in days (1, 7, 30)
-        api_key: Optional API key
-        errors: Optional list the failure reason is appended to (see
-                fetch_nyt_top_stories — same reason).
-
-    Returns:
-        Dictionary with most popular articles
-    """
-    def _fail(msg: str) -> None:
-        print(msg)
-        if errors is not None:
-            errors.append(msg)
-
-    if api_key is None:
-        api_key = get_nyt_api_key()
-
-    if type not in NYT_POPULAR_TYPES:
-        raise ValueError(f"Type must be one of {NYT_POPULAR_TYPES}")
-
-    url = f"{NYT_BASE_URL}/mostpopular/v2/{type}/{period}.json"
-    params = {
-        'api-key': api_key
-    }
-
-    try:
-        _nyt_min_interval()
-        response = get_http_session().get(url, params=params, timeout=HTTP_TIMEOUT)
-        if response.status_code == 429:
-            _nyt_disable_key(api_key)
-            _fail(f"NYT rate-limited (429) on most popular ({type}); "
-                  f"key disabled for the rest of this run")
-            return None
-        response.raise_for_status()
-        data = response.json()
-
-        # Check for API error
-        if data.get('fault'):
-            _fail(f"NYT API error for most popular ({type}): "
-                  f"{data.get('fault', {}).get('faultstring', 'Unknown error')}")
-            return None
-
-        articles = []
-        results = data.get('results', [])
-
-        for article in results:
-            # Extract media
-            media = []
-            for media_item in article.get('media', []):
-                media_metadata = media_item.get('media-metadata', [])
-                media_images = []
-                for img in media_metadata:
-                    media_images.append({
-                        'url': img.get('url'),
-                        'format': img.get('format'),
-                        'height': img.get('height'),
-                        'width': img.get('width')
-                    })
-
-                media.append({
-                    'type': media_item.get('type'),
-                    'subtype': media_item.get('subtype'),
-                    'caption': media_item.get('caption'),
-                    'copyright': media_item.get('copyright'),
-                    'approved_for_syndication': media_item.get('approved_for_syndication'),
-                    'media_metadata': media_images
-                })
-
-            articles.append({
-                'url': article.get('url'),
-                'adx_keywords': article.get('adx_keywords'),
-                'column': article.get('column'),
-                'section': article.get('section'),
-                'byline': article.get('byline'),
-                'type': article.get('type'),
-                'title': article.get('title'),
-                'abstract': article.get('abstract'),
-                'published_date': article.get('published_date'),
-                'source': article.get('source'),
-                'id': article.get('id'),
-                'asset_id': article.get('asset_id'),
-                'views': article.get('views', 0) if type == 'viewed' else None,
-                'des_facet': article.get('des_facet', []),
-                'org_facet': article.get('org_facet', []),
-                'per_facet': article.get('per_facet', []),
-                'geo_facet': article.get('geo_facet', []),
-                'media': media,
-                'uri': article.get('uri'),
-                'fetched_at': datetime.now().isoformat()
-            })
-
-        return {
-            'type': type,
-            'period': period,
-            'status': data.get('status'),
-            'copyright': data.get('copyright'),
-            'num_results': data.get('num_results'),
-            'articles': articles,
-            'fetched_at': datetime.now().isoformat()
-        }
-
-    except requests.exceptions.RequestException as e:
-        _fail(f"Error fetching NYT most popular ({type}): {e}")
-        return None
-    except Exception as e:
-        _fail(f"Error parsing NYT most popular ({type}): {e}")
-        return None
+    if not articles:
+        _fail(f"NYT feed {feed} returned no articles")
+    return articles
 
 
 if __name__ == "__main__":
     print("=" * 60)
-    print("Fetching news data from New York Times API...")
+    print("Fetching NYT RSS feeds...")
     print("=" * 60)
 
-    try:
-        nyt_key = get_nyt_api_key()
-
-        # Test fetching top stories
-        print("\n--- Testing Top Stories (NYT) ---")
-        top_stories = fetch_nyt_top_stories('technology', nyt_key)
-        if top_stories:
-            print(f"Section: {top_stories.get('section')}")
-            print(f"Number of articles: {top_stories.get('num_results')}")
-            for article in top_stories.get('articles', [])[:3]:  # Show first 3
-                print(f"  - {article.get('title')}")
-                print(f"    Published: {article.get('published_date')}")
-
-        # Test fetching most popular
-        print("\n--- Testing Most Popular (NYT) ---")
-        popular = fetch_nyt_most_popular('viewed', period=1, api_key=nyt_key)
-        if popular:
-            print(f"Type: {popular.get('type')}")
-            print(f"Period: {popular.get('period')} day(s)")
-            print(f"Number of articles: {popular.get('num_results')}")
-            for article in popular.get('articles', [])[:3]:  # Show first 3
-                print(f"  - {article.get('title')}")
-                if article.get('views'):
-                    print(f"    Views: {article.get('views')}")
-                    
-    except ValueError as e:
-        print(f"Configuration error: {e}")
-    except Exception as e:
-        print(f"Error: {e}")
+    errs: List[str] = []
+    for slug, name in [('technology', 'Technology'), (None, NYT_MOST_VIEWED_FEED)]:
+        items = fetch_nyt_rss(name, section=slug, errors=errs)
+        print(f"\n--- {name} ---")
+        if items is None:
+            print("  failed")
+            continue
+        with_image = sum(1 for a in items if a.get('image_url'))
+        print(f"  {len(items)} articles, {with_image} with an image")
+        for article in items[:3]:
+            print(f"  - [{article.get('section')}] {article.get('title')}")
+            print(f"    {article.get('published_at')}  {article.get('url')}")
+    if errs:
+        print("\nErrors:")
+        for e in errs:
+            print(f"  - {e}")

@@ -42,6 +42,7 @@ from markets.markets_db_helper import (
     upsert_daily_stock_quotes_batch,
 )
 from news.news_db_helper import sync_nyt_data
+from news.nyt import NYT_SECTIONS
 from media.media_db_helper import sync_youtube_data
 from misc.misc_db_helper import sync_misc_data
 from summary.summary_db_helper import sync_summaries
@@ -66,11 +67,9 @@ TRACKED_STOCKS_CAP = 10
 # forex/commodities go through FMP/Frankfurter, so those stay basket-only.
 TRACKABLE_ASSET_TYPES = {'stock', 'etf'}
 
-DEFAULT_NYT_SECTIONS = [
-    'us', 'world', 'opinion', 'business', 'insider',
-    'realestate', 'science', 'technology', 'arts',
-    # 'sports', 'politics', 'movies', 'nyregion', 
-]
+# The NYT RSS section feeds (no `insider`: it has no feed). The list lives in
+# news/nyt.py next to the slug -> feed map.
+DEFAULT_NYT_SECTIONS = list(NYT_SECTIONS)
 
 MARKET_NEWS_CATEGORIES = [
     'general', 'forex', 'crypto',
@@ -441,7 +440,7 @@ def run_markets_etl(
 
 
 def run_news_etl(supabase: Client, sections: Optional[List[str]] = None) -> Dict[str, Any]:
-    """Run news ETL: NYT top stories."""
+    """Run news ETL: NYT RSS (section feeds + MostViewed)."""
     if sections is None:
         sections = DEFAULT_NYT_SECTIONS
     try:

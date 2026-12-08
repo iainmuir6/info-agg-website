@@ -16,7 +16,7 @@
 #     2   FMP + AV ETF     stock profiles (FMP) + ETF holdings (AV ETF_PROFILE)
 #     3   Sports           ESPN backfill + current news     (~60s elapsed → AV resets)
 #     4   AV backfill      tickers [10:20]
-#     5   News             NYT Archive backfill              (~60s elapsed → AV resets)
+#     5   (removed)        was NYT Archive backfill; NYT closed its APIs (keys die 2027-01-04)
 #     6   AV backfill      tickers [20:30]
 #     7   Media            YouTube                          (~60s elapsed → AV resets)
 #     8   AV backfill      remaining tickers + sentiment (all 10 topics)
@@ -24,7 +24,7 @@
 #     10  Economic         FMP treasury rates + 7 macro indicators (full history)
 #
 # Usage:
-#   python src/api/run_db_seed.py [--backfill-quotes DAYS] [--backfill-news DAYS] [--backfill-sports DAYS]
+#   python src/api/run_db_seed.py [--backfill-quotes DAYS] [--backfill-sports DAYS]
 
 import os
 import sys
@@ -42,7 +42,7 @@ if _API_DIR not in sys.path:
     sys.path.insert(0, _API_DIR)
 
 from run_etl import (
-    run_sports_etl, run_news_etl, run_media_etl, run_fmp_etl,
+    run_sports_etl, run_media_etl, run_fmp_etl,
     load_baskets, classify_tickers, get_supabase_client,
     MARKET_NEWS_CATEGORIES, SENTIMENT_TOPICS_ALL,
 )
@@ -110,7 +110,6 @@ def _run_av_batch(
 
 def run_seed(
     backfill_quotes_days: int = 30,
-    backfill_news_days: int = 30,
     backfill_sports_days: int = 30,
 ) -> Dict[str, Any]:
     start_time = datetime.now()
@@ -118,7 +117,6 @@ def run_seed(
     print("INFO AGGREGATOR — INITIAL SEED")
     print(f"Started:  {start_time.strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"Quotes:   {backfill_quotes_days}d  |  "
-          f"News: {backfill_news_days}d  |  "
           f"Sports: {backfill_sports_days}d")
     print("=" * 60)
 
@@ -201,10 +199,9 @@ def run_seed(
         r = _run_av_batch(supabase, av_chunks[1], asset_type_map, backfill_quotes_days)
         total_quotes += r['quotes_inserted']
 
-    # ── Phase 5: News ─────────────────────────────────────────────────────────
-    # ~60s+ elapsed since Phase 4 → AV window reset.
-    _phase_header(5, f"News — NYT Archive backfill ({backfill_news_days}d)")
-    run_news_etl(supabase, backfill_days=backfill_news_days)
+    # ── Phase 5: removed ─────────────────────────────────────────────────────
+    # Was the NYT Archive backfill. NYT shut its developer APIs down and RSS
+    # has no archive, so there is no news backfill path.
 
     # ── Phase 6: AV backfill — batch 2 ───────────────────────────────────────
     if len(av_chunks) > 2:
@@ -300,8 +297,6 @@ AV budget (3 keys × 25 req/day = 75 total):
     )
     parser.add_argument('--backfill-quotes', type=int, default=30, metavar='DAYS',
                         help='Days of OHLCV history to backfill via AV (default: 30)')
-    parser.add_argument('--backfill-news', type=int, default=30, metavar='DAYS',
-                        help='Days of NYT articles to backfill via Archive API (default: 30)')
     parser.add_argument('--backfill-sports', type=int, default=30, metavar='DAYS',
                         help='Days of ESPN scores to backfill (default: 30)')
     parser.add_argument('--economic-indicators-only', action='store_true',
@@ -325,7 +320,6 @@ AV budget (3 keys × 25 req/day = 75 total):
 
     results = run_seed(
         backfill_quotes_days=args.backfill_quotes,
-        backfill_news_days=args.backfill_news,
         backfill_sports_days=args.backfill_sports,
     )
 

@@ -9,9 +9,8 @@ Seed path is currently broken; see the notice under that heading before reading 
 ## Initial Seed — ARCHIVED, currently broken (reference only)
 
 > `run_db_seed.py` was moved to `src/api/archive/` and no longer runs: it calls
-> `run_sports_etl(supabase, backfill_days=...)` and `run_news_etl(supabase, backfill_days=...)`,
-> but the current `run_etl.py` versions of those functions don't accept a `backfill_days`
-> kwarg — it would raise `TypeError` immediately. There is presently no working path to
+> `run_sports_etl(supabase, backfill_days=...)`, but the current `run_etl.py` version of that
+> function doesn't accept a `backfill_days` kwarg — it would raise `TypeError` immediately. There is presently no working path to
 > backfill historical quotes or news. `backfill_scores.py` (documented in the repo root
 > `CLAUDE.md` and `src/api/README.md`) is the one backfill tool that still works, and it only
 > covers ESPN scores. Everything below describes the old design as it was intended to work,
@@ -28,14 +27,14 @@ python src/api/run_db_seed.py
 Custom backfill depth (defaults: 30 days each):
 
 ```bash
-python src/api/run_db_seed.py --backfill-quotes 90 --backfill-news 30 --backfill-sports 30
+python src/api/run_db_seed.py --backfill-quotes 90 --backfill-sports 30
 ```
 
 ### What `run_db_seed.py` does
 
 `run_db_seed.py` is a dedicated seed orchestrator that **interleaves** Alpha Vantage backfill
 batches with other domain ETL. This ensures the AV 5 req/min window resets naturally during
-domain work (ESPN, NYT, YouTube) rather than burning a `sleep()` call.
+domain work (ESPN, YouTube) rather than burning a `sleep()` call.
 
 #### Phase layout (36-ticker basket)
 
@@ -46,7 +45,7 @@ domain work (ESPN, NYT, YouTube) rather than burning a `sleep()` call.
 | 2 | FMP — company profiles + ETF info; AV ETF_PROFILE — ETF holdings | — |
 | 3 | Sports — ESPN backfill + current news | >60s → AV window reset ✓ |
 | 4 | AV backfill — tickers 11–20 | — |
-| 5 | News — NYT Archive backfill | >60s → AV window reset ✓ |
+| 5 | (removed: was the NYT Archive backfill; NYT closed its APIs) | — |
 | 6 | AV backfill — tickers 21–30 | — |
 | 7 | Media — YouTube | >60s → AV window reset ✓ |
 | 8 | AV backfill — remaining tickers + sentiment (all 10 topics) | — |
@@ -79,7 +78,7 @@ key exhausts its daily cap mid-run. Phase 0 prints a live budget breakdown befor
 | 2 | FMP: 33 profiles (~30s); AV ETF_PROFILE: 23 calls (~1.5 min) | ~2 min |
 | 3 | ESPN: 30d × ~10 leagues + news | ~1–2 min |
 | 4 | 10 AV calls (window reset by Phase 3) | ~1 min |
-| 5 | NYT Archive (1–2 months) + Top Stories (9 sections; >=1s between calls) | ~2 min |
+| 5 | (removed) | — |
 | 6 | 10 AV calls (window reset by Phase 5) | ~1 min |
 | 7 | YouTube (1 call) | ~1–2s |
 | 8 | 6 AV ticker calls + 10 sentiment calls | ~1 min |
@@ -121,16 +120,11 @@ Leagues: NFL, NBA, NHL, MLB, EPL, WNBA, college football/basketball.
 
 | Action | Source | Table |
 |--------|--------|-------|
-| Backfill N days via Archive API* | NYT `/archive/v1/{year}/{month}.json` | `news_articles` |
-| Fetch current top stories (9 sections) + most-popular (1 call) | NYT `/topstories/v2/{section}` + `/mostpopular/v2/viewed/{period}` | `news_articles` |
+| Fetch current headlines (8 section feeds + MostViewed) | NYT RSS `rss.nytimes.com/services/xml/rss/nyt/{Feed}.xml` | `news_articles` |
 
-Archive results are filtered to the 10 configured sections, articles since the cutoff date,
-and capped at **5 articles per section per day**.
-
-> **Archive API prerequisite:** The "Archive API" product must be enabled at
-> [developer.nytimes.com/my-apps](https://developer.nytimes.com/my-apps) for your
-> `NYT_API_KEY_1` (default key for Archive backfill). If not enabled, `--backfill-news` is silently skipped and only
-> current top stories are fetched.
+There is no news backfill. NYT closed its developer APIs (keys deleted from 2027-01-04), and RSS
+has no archive, so `news_articles` only fills going forward and its 30-day retention window is
+full again 30 days after the RSS cutover. See `docs/nyt-api-replacement-plan.md`.
 
 **Media**
 
@@ -267,7 +261,7 @@ domain fell over.
 |---------|-----------------------------------------------------|-----------------------------------------------------------|
 | sports  | every league failed, or rows fetched but none written | individual league errors; a quiet night with no games; on the intraday tiers, an isolated ESPN outage (see below) |
 | markets | 0 quote rows                                        | market news / econ writing 0 rows; on the intraday tiers, an isolated Finnhub outage |
-| news    | 0 articles                                          | per-section errors; sections skipped after a breaker trip; on the intraday tiers, an isolated NYT outage |
+| news    | 0 articles                                          | per-feed errors; feeds skipped after a `nyt:rss` breaker trip; on the intraday tiers, an isolated NYT RSS outage |
 | media   | never                                               | 0 videos → domain state `WARN`, run status `partial`       |
 | misc    | never                                               | each of the six feeds degrades on its own; a missing key is a note, not an error |
 | summary | never                                               | a Gemini outage or a spent budget → `WARN`/`partial`; the card keeps serving the previous briefing |
@@ -282,7 +276,7 @@ Before this, tier A's rule was `rows > 0 or not include_news`, which is uncondit
 
 These fetchers sit behind APIs that intermittently refuse a datacenter IP and clear by themselves
 minutes later. ESPN's `site.api` 403s GitHub Actions runners — every league fails at once while the
-same run from a residential IP succeeds; Finnhub and NYT 429. On the intraday cadence that is
+same run from a residential IP succeeds; Finnhub 429s; NYT RSS can fail the same way. On the intraday cadence that is
 noise, not an incident: the next intraday refresh is about an hour away (`vercel.json` has one
 per hour slot from 10 to 23 UTC, plus 01 UTC) and the daily run backfills regardless. Failing there costs a red build and a GitHub failure email for something that
 fixed itself before anyone read it.
@@ -351,7 +345,7 @@ Missed some ESPN score history (outage, late backfill)?
 
 Need faster-than-daily updates between full runs?
   └─ python src/api/run_quick_refresh.py --tier a   (9 vercel.json slots/day, no daily budget spent)
-  └─ python src/api/run_quick_refresh.py --tier b   (6 slots/day, adds NYT + ESPN news + FMP commodities)
+  └─ python src/api/run_quick_refresh.py --tier b   (6 slots/day, adds NYT RSS + ESPN news + FMP commodities)
      (neither tier touches the AI briefings — those are daily-run only)
 
 Briefing card looks stale or wrong?

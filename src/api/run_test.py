@@ -78,7 +78,7 @@ def build_test_cases() -> list:
     from markets.frankfurter import fetch_forex_quote
     from markets.fred import fetch_fred_series
     from sports.espn import fetch_espn_news, fetch_espn_scores, fetch_espn_standings
-    from news.nyt import fetch_nyt_top_stories
+    from news.nyt import fetch_nyt_rss, NYT_MOST_VIEWED_FEED
 
     fh_key  = get_finnhub_api_key()
     fmp_key = get_fmp_api_key()
@@ -214,13 +214,24 @@ def build_test_cases() -> list:
                 else (False, f"empty — got {len(d) if d else 0} teams")
             ),
         ),
-        # ── NYT ──────────────────────────────────────────────────────────────
+        # ── NYT (RSS, keyless) ───────────────────────────────────────────────
         TestCase(
-            name='NYT: top stories (technology)',
-            callable=lambda: fetch_nyt_top_stories(section='technology'),
+            name='NYT: RSS section feed (technology)',
+            callable=lambda: fetch_nyt_rss('Technology', section='technology'),
             validate_fn=lambda d: (
-                (True, f"{len(d.get('articles', []))} articles")
-                if d and len(d.get('articles', [])) > 0
+                (True, f"{len(d)} articles, "
+                       f"{sum(1 for a in d if a.get('image_url'))} with image")
+                if d
+                else (False, f"empty or error — got {d}")
+            ),
+        ),
+        TestCase(
+            name='NYT: RSS MostViewed',
+            callable=lambda: fetch_nyt_rss(NYT_MOST_VIEWED_FEED),
+            validate_fn=lambda d: (
+                (True, f"{len(d)} articles, "
+                       f"{sum(1 for a in d if a.get('section'))} with section")
+                if d
                 else (False, f"empty or error — got {d}")
             ),
         ),
