@@ -513,8 +513,6 @@ function gameLook(item: GameItem, favoriteSides: { home: boolean; away: boolean 
 
 /* ── Quotes ──────────────────────────────────────────────────────────────── */
 
-const ASSET_LABEL: Record<string, string> = { stock: "Stock", etf: "ETF", crypto: "Crypto", forex: "FX", index: "Index", commodity: "Commodity" };
-const assetLabel = (t: string) => ASSET_LABEL[t] ?? (t ? t[0].toUpperCase() + t.slice(1) : "Markets");
 
 function tickerSize(ticker: string) {
   if (ticker.length <= 4) return "text-[clamp(3.5rem,19vw,6.5rem)]";
@@ -535,11 +533,13 @@ function quoteLook(item: QuoteItem, spark: SparkPoint[] | null): Look {
     bg: <Wash accent={toneAccent} />,
     content: (
       <>
-        <div className="flex shrink-0 items-center gap-3">
-          <Chip accent={accent}>{assetLabel(item.assetType)}</Chip>
-          <FavoriteStar show={item.favorite} />
-        </div>
-        <div className="mt-6 shrink-0 [@media(max-height:640px)]:mt-3">
+        {/* No asset-type pill on Markets cards (Iain, 2026-12-09: "we don't need to have the pill"). */}
+        {item.favorite && (
+          <div className="flex shrink-0 items-center">
+            <FavoriteStar show />
+          </div>
+        )}
+        <div className={cn("shrink-0", item.favorite && "mt-6 [@media(max-height:640px)]:mt-3")}>
           <p className={cn("font-mono font-bold leading-[0.9] tracking-tighter break-all", tickerSize(item.ticker))}>{item.ticker}</p>
           {name && name !== item.ticker && (
             <p className="mt-2 truncate text-xl leading-tight text-muted-foreground" style={SERIF}>
@@ -586,19 +586,20 @@ function IndexTile({ box, spark, tab }: { box: IndexBox; spark: SparkPoint[] | n
       aria-label={`${box.indexName} ${box.ticker} ${formatQuotePrice(box.price, box.assetType)} ${formatQuoteChange(box.change, box.pct, box.assetType)}`}
       className={cn(
         PANEL,
-        "flex min-h-0 min-w-0 flex-col p-3 [container-type:inline-size] transition-colors hover:bg-foreground/[0.11] sm:p-4",
+        "flex min-h-0 min-w-0 items-stretch gap-3 p-3 [container-type:inline-size] transition-colors hover:bg-foreground/[0.11] sm:gap-4 sm:p-4",
         "outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--card-accent)]",
       )}
     >
-      <p className="truncate text-[clamp(0.8rem,11cqw,1.05rem)] font-semibold leading-tight">{box.indexName}</p>
+      <div className="flex min-w-0 shrink-0 basis-[46%] flex-col justify-center">
+      <p className="truncate text-[clamp(0.85rem,4.5cqw,1.1rem)] font-semibold leading-tight">{box.indexName}</p>
       <p className="mt-0.5 font-mono text-[11px] font-semibold leading-none text-muted-foreground">{box.ticker}</p>
-      <Roll className="mt-3 font-mono text-[clamp(1rem,15cqw,2rem)] font-semibold leading-none tracking-tight tabular-nums">
+      <Roll className="mt-2 font-mono text-[clamp(1.1rem,7.5cqw,2rem)] font-semibold leading-none tracking-tight tabular-nums">
         {formatQuotePrice(box.price, box.assetType)}
       </Roll>
       {up != null && (
         <p
           className={cn(
-            "mt-1.5 flex flex-wrap gap-x-1.5 font-mono text-[clamp(0.7rem,8cqw,0.875rem)] font-bold leading-snug tabular-nums",
+            "mt-1.5 flex flex-wrap gap-x-1.5 font-mono text-[clamp(0.7rem,3.6cqw,0.875rem)] font-bold leading-snug tabular-nums",
             up ? "text-positive" : "text-negative",
           )}
         >
@@ -608,7 +609,8 @@ function IndexTile({ box, spark, tab }: { box: IndexBox; spark: SparkPoint[] | n
           <span className="whitespace-nowrap">{formatQuoteChange(null, box.pct, box.assetType)}</span>
         </p>
       )}
-      <PriceChart points={spark} format={format} className="mt-3 min-h-[36px] flex-1" />
+      </div>
+      <PriceChart points={spark} format={format} className="min-h-[48px] min-w-0 flex-1" />
     </Link>
   );
 }
@@ -617,10 +619,8 @@ function indicesContent(item: IndicesItem, sparkFor: (stockId: string) => SparkP
   const newest = item.boxes.reduce((a, b) => (Date.parse(b.quoteTimestamp) > Date.parse(a.quoteTimestamp) ? b : a));
   return (
     <>
-      <div className="flex shrink-0 items-center gap-3">
-        <Chip accent={CATEGORY_ACCENT.markets}>Indices</Chip>
-      </div>
-      <div className="mt-5 grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-2.5 sm:gap-3 [@media(max-height:640px)]:mt-3">
+      {/* Four stacked rows, no "Indices" pill (Iain, 2026-12-09: "better if they were all stacked"). */}
+      <div className="grid min-h-0 flex-1 grid-rows-4 gap-2.5 sm:gap-3">
         {item.boxes.map((b) => (
           <IndexTile key={b.ticker} box={b} spark={sparkFor(b.stockId)} tab={tab} />
         ))}
