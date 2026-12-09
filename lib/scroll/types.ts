@@ -1,0 +1,112 @@
+// /scroll's shared types. Pure, client-safe: the misc payload types are type-only imports (lib/misc-content.ts is
+// server-only, but `import type` is erased).
+import type {
+  CountryPayload,
+  FactPayload,
+  Holiday,
+  OnThisDayEvent,
+  WeatherPayload,
+  WikipediaPayload,
+  WordPayload,
+} from "@/lib/misc-content";
+import type { SportsTickerItem } from "@/lib/sports-ticker";
+
+export type Category = "news" | "games" | "markets" | "media" | "almanac";
+export const CATEGORY_ORDER: Category[] = ["news", "games", "markets", "media", "almanac"];
+export const CATEGORY_LABEL: Record<Category, string> = {
+  news: "News",
+  games: "Games",
+  markets: "Markets",
+  media: "Media",
+  almanac: "Almanac",
+};
+/** The category colours the site already uses (MISC_ACCENT in components/misc-cards.tsx for the Almanac). */
+export const CATEGORY_ACCENT: Record<Category, string> = {
+  news: "hsl(var(--news-accent))",
+  games: "hsl(var(--sports-accent))",
+  markets: "hsl(var(--markets-accent))",
+  media: "hsl(var(--media-accent))",
+  almanac: "hsl(265 70% 55%)",
+};
+
+export type AlmanacPayload =
+  | { type: "weather"; city: string; data: WeatherPayload; fetchedAt: string }
+  | { type: "holidays"; holidays: Holiday[] }
+  | { type: "country"; country: CountryPayload }
+  | { type: "word"; word: WordPayload }
+  | { type: "onthisday"; events: OnThisDayEvent[] }
+  | { type: "wikipedia"; page: WikipediaPayload }
+  | { type: "fact"; fact: FactPayload };
+
+type Base = {
+  /** Unique across every category; also the seen-state key (lib/scroll/seen.ts). */
+  key: string;
+  category: Category;
+  favorite: boolean;
+  /** Where a tap or Enter goes. Null: the card is not a link. */
+  href: string | null;
+  external: boolean;
+};
+
+export type StoryItem = Base & {
+  kind: "story";
+  id: string;
+  source: string;
+  section: string | null;
+  title: string;
+  abstract: string | null;
+  imageUrl: string | null;
+  publishedAt: string;
+  url: string;
+};
+export type GameItem = Base & { kind: "game"; id: string; game: SportsTickerItem; gameDate: string };
+export type QuoteItem = Base & {
+  kind: "quote";
+  ticker: string;
+  name: string | null;
+  assetType: string;
+  stockId: string;
+  price: number | null;
+  change: number | null;
+  pct: number | null;
+  quoteTimestamp: string;
+};
+export type MarketStoryItem = Base & {
+  kind: "marketStory";
+  id: string;
+  source: "market" | "company";
+  headline: string;
+  summary: string | null;
+  imageUrl: string | null;
+  outlet: string | null;
+  tickers: string[];
+  publishedAt: string;
+  url: string;
+};
+export type VideoItem = Base & {
+  kind: "video";
+  id: string;
+  videoId: string;
+  title: string;
+  channel: string | null;
+  thumbnailUrl: string | null;
+  viewCount: number | null;
+  duration: string | null;
+  publishedAt: string | null;
+};
+export type PodcastItem = Base & { kind: "podcast"; showId: string; name: string; imageUrl: string | null };
+export type AlmanacItem = Base & { kind: "almanac"; almanac: AlmanacPayload };
+
+export type ScrollItem = StoryItem | GameItem | QuoteItem | MarketStoryItem | VideoItem | PodcastItem | AlmanacItem;
+
+/** A keyset position: the last row's raw DB timestamp string (never re-serialised: it carries microseconds) + its id. */
+export type Cursor = { ts: string; id: string } | null;
+
+/** What the deck navigates. Paging state lives beside it in `Pager` (lib/scroll/queries.ts), not in here. */
+export type CategoryList = {
+  items: ScrollItem[];
+  hasMore: boolean;
+  status: "idle" | "loading" | "error";
+};
+
+export type Lists = Record<Category, CategoryList>;

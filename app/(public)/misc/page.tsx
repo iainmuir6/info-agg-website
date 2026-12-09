@@ -1,4 +1,5 @@
 import { getMiscContent } from "@/lib/misc-content";
+import { almanacAnchor } from "@/lib/scroll/items";
 import {
   CountryCard,
   FactCard,
@@ -15,20 +16,20 @@ export default async function MiscPage() {
 
   const cards = [
     ...misc.weather.map((w) => (
-      <WeatherCard key={`weather-${w.key}`} city={w.key} data={w.payload} />
+      <WeatherCard key={`weather-${w.key}`} id={almanacAnchor("weather", w.key)} city={w.key} data={w.payload} />
     )),
     misc.holidays.length > 0 && (
-      <HolidaysCard key="holidays" holidays={misc.holidays} />
+      <HolidaysCard key="holidays" id={almanacAnchor("holidays")} holidays={misc.holidays} />
     ),
-    misc.country && <CountryCard key="country" country={misc.country} />,
-    misc.word && <WordCard key="word" word={misc.word} />,
+    misc.country && <CountryCard key="country" id={almanacAnchor("country")} country={misc.country} />,
+    misc.word && <WordCard key="word" id={almanacAnchor("word")} word={misc.word} />,
     misc.onThisDay.length > 0 && (
-      <OnThisDayCard key="onthisday" events={misc.onThisDay} />
+      <OnThisDayCard key="onthisday" id={almanacAnchor("onthisday")} events={misc.onThisDay} />
     ),
     misc.wikipedia.length > 0 && (
-      <WikipediaCard key="wikipedia" pages={misc.wikipedia} />
+      <WikipediaCard key="wikipedia" id={almanacAnchor("wikipedia")} pages={misc.wikipedia} />
     ),
-    misc.facts.length > 0 && <FactCard key="fact" facts={misc.facts} />,
+    misc.facts.length > 0 && <FactCard key="fact" id={almanacAnchor("fact")} facts={misc.facts} />,
   ].filter(Boolean);
 
   return (

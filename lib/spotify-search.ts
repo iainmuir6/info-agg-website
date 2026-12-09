@@ -75,7 +75,9 @@ export async function searchPodcasts(query: string, limit = 10): Promise<Podcast
  *  every render. Returns {} on any failure; callers fall back to the glyph.
  */
 export async function getShowImages(
-  showIds: string[]
+  showIds: string[],
+  /** The smallest cover width worth decoding: 64 for the home card's ~24px thumb, more for a full card. */
+  minWidth = 64,
 ): Promise<Record<string, string>> {
   if (showIds.length === 0) return {};
 
@@ -97,12 +99,12 @@ export async function getShowImages(
       };
       for (const show of data.shows ?? []) {
         if (!show?.id) continue;
-        // Smallest image that is still >= the ~24px the card renders, so the
+        // Smallest image that is still >= the size the caller renders, so the
         // browser is not decoding a 640px cover for a thumbnail.
         const images = [...(show.images ?? [])].sort(
           (a, b) => (a.width ?? 0) - (b.width ?? 0)
         );
-        const pick = images.find((im) => (im.width ?? 0) >= 64) ?? images[images.length - 1];
+        const pick = images.find((im) => (im.width ?? 0) >= minWidth) ?? images[images.length - 1];
         if (pick?.url) out[show.id] = pick.url;
       }
     } catch {

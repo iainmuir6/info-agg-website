@@ -30,6 +30,8 @@ export function ThumbImage({
   fallback = null,
   alt = "",
   detectYouTubePlaceholder = false,
+  loading = "lazy",
+  draggable,
 }: {
   src: string | null | undefined;
   className?: string;
@@ -37,6 +39,9 @@ export function ThumbImage({
   alt?: string;
   /** Opt in for YouTube thumbnails only; harmless but pointless elsewhere. */
   detectYouTubePlaceholder?: boolean;
+  /** "eager" where the image must be there before it is revealed (the /scroll deck's off-screen neighbours). */
+  loading?: "lazy" | "eager";
+  draggable?: boolean;
 }) {
   const [broken, setBroken] = useState(false);
 
@@ -47,7 +52,8 @@ export function ThumbImage({
     <img
       src={src}
       alt={alt}
-      loading="lazy"
+      loading={loading}
+      draggable={draggable}
       className={className}
       onError={() => setBroken(true)}
       onLoad={

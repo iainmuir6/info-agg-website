@@ -39,6 +39,7 @@ export function isSafeAuthNextPath(path: string): boolean {
     "/watchlist",
     "/premium",
     "/dashboard",
+    "/scroll",
   ];
 
   return prefixes.some((p) =>

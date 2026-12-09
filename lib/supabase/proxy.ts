@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { hasEnvVars } from "../utils";
+import { isSafeAuthNextPath } from "../site-url";
 
 /**
  * Supabase's auth cookies, and only those.
@@ -93,7 +94,7 @@ export async function updateSession(request: NextRequest) {
 
     // Only protect explicitly private routes (e.g. /premium, /dashboard).
     // All public routes (/, /news, /sports, /markets, /media) are open.
-    const PRIVATE_PREFIXES = ["/premium", "/dashboard", "/profile", "/watchlist"];
+    const PRIVATE_PREFIXES = ["/premium", "/dashboard", "/profile", "/watchlist", "/scroll"];
     const isPrivate = PRIVATE_PREFIXES.some((p) =>
       request.nextUrl.pathname.startsWith(p)
     );
@@ -101,6 +102,12 @@ export async function updateSession(request: NextRequest) {
     if (isPrivate && !user) {
       const url = request.nextUrl.clone();
       url.pathname = "/auth/login";
+      // Back to the page that was asked for once signed in. Only the path, and only when it passes the same check
+      // the login page and POST /auth/sign-in apply; the original query string never rides along onto login.
+      url.search = "";
+      if (isSafeAuthNextPath(request.nextUrl.pathname)) {
+        url.searchParams.set("next", request.nextUrl.pathname);
+      }
       const redirect = NextResponse.redirect(url);
       // Carry over anything Supabase wrote — on this path that is the cookie
       // *clearing* it emits when a session turns out to be dead. Dropping it

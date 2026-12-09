@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { GalleryVerticalEnd } from "lucide-react";
 import { LOGO_SRC } from "@/lib/brand";
 import { unstable_cache } from "next/cache";
 import { CategoryNav } from "@/components/category-nav";
@@ -19,7 +20,7 @@ import {
   type SportsTickerItem,
   SPORTS_TICKER_SELECT,
   sportsTickerWindow,
-} from "@/components/sports-ticker-client";
+} from "@/lib/sports-ticker";
 import {
   normalizeTickerRows,
   TICKER_MAG7,
@@ -234,6 +235,14 @@ export default async function PublicLayout({ children }: { children: React.React
               </Link>
             ) : (
               <>
+                {/* Signed-in only: the full-screen card feed (/scroll). Same circle as the profile bubble beside it. */}
+                <Link
+                  href="/scroll"
+                  aria-label="Scroll"
+                  className="flex items-center justify-center w-7 h-7 rounded-full border border-border text-muted-foreground hover:text-foreground hover:border-foreground transition-colors"
+                >
+                  <GalleryVerticalEnd className="w-3.5 h-3.5" aria-hidden />
+                </Link>
                 <Link
                   href="/profile"
                   className="flex items-center justify-center w-7 h-7 rounded-full border border-border text-[10px] font-mono font-bold tracking-wider text-muted-foreground hover:text-foreground hover:border-foreground transition-colors"

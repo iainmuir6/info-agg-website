@@ -1,0 +1,207 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  afterPage,
+  appendPage,
+  MAX_STALLED_PAGES,
+  currentCard,
+  initDeck,
+  isCaughtUp,
+  jump,
+  neighbours,
+  sessionFilter,
+  shouldPrefetch,
+  step,
+  type DeckState,
+} from "@/lib/scroll/deck";
+import type { SeenMap } from "@/lib/scroll/seen";
+import type { Category, CategoryList, Lists, ScrollItem } from "@/lib/scroll/types";
+
+const item = (category: Category, key: string): ScrollItem => ({
+  kind: "podcast",
+  key,
+  category,
+  favorite: false,
+  href: null,
+  external: false,
+  showId: key,
+  name: key,
+  imageUrl: null,
+});
+
+const list = (cat: Category, keys: string[], extra: Partial<CategoryList> = {}): CategoryList => ({
+  items: keys.map((k) => item(cat, k)),
+  hasMore: false,
+  status: "idle",
+  ...extra,
+});
+
+const lists = (over: Partial<Lists> = {}): Lists => ({
+  news: list("news", ["n1", "n2", "n3"]),
+  games: list("games", ["g1", "g2"]),
+  markets: list("markets", ["m1"]),
+  media: list("media", ["v1"]),
+  almanac: list("almanac", ["a1", "a2"]),
+  ...over,
+});
+
+const at = (l: Lists, cat: Category, i: number): DeckState => ({
+  lists: l,
+  cat,
+  index: { news: 0, games: 0, markets: 0, media: 0, almanac: 0, [cat]: i },
+  caughtUp: false,
+});
+
+const key = (s: DeckState) => {
+  const c = currentCard(s);
+  return c.kind === "item" ? c.item.key : c.kind;
+};
+
+test("down and up move within a category", () => {
+  const s = at(lists(), "news", 0);
+  const d = step(s, "down", {}).state;
+  assert.equal(key(d), "n2");
+  assert.equal(key(step(d, "up", {}).state), "n1");
+});
+
+test("down at the end with more to come stays on a loading card and asks for a page", () => {
+  const l = lists({ news: list("news", ["n1", "n2"], { hasMore: true }) });
+  const r = step(at(l, "news", 1), "down", {});
+  assert.equal(currentCard(r.state).kind, "loading");
+  assert.deepEqual(r.effect, { load: "news" });
+  // Rows that arrive land where the loading card was, so the deck advances by itself.
+  const after = appendPage(r.state, "news", [item("news", "n3")], false);
+  assert.equal(key(after), "n3");
+});
+
+test("down at the end with no more wraps to the next category's first unseen item", () => {
+  const r = step(at(lists(), "news", 2), "down", { g1: 1 });
+  assert.equal(r.state.cat, "games");
+  assert.equal(key(r.state), "g2");
+});
+
+test("Almanac wraps to News", () => {
+  const r = step(at(lists(), "almanac", 1), "down", {});
+  assert.equal(r.state.cat, "news");
+  assert.equal(key(r.state), "n1");
+});
+
+test("up at the first item goes to the previous category's last item", () => {
+  const r = step(at(lists(), "games", 0), "up", {});
+  assert.equal(r.state.cat, "news");
+  assert.equal(key(r.state), "n3");
+});
+
+test("left and right are cyclic, skip empty lists and keep each category's place", () => {
+  const l = lists({ games: list("games", []) });
+  let s = at(l, "news", 1);
+  s = step(s, "right", {}).state;
+  assert.equal(s.cat, "markets");
+  s = step(s, "left", {}).state;
+  assert.equal(key(s), "n2");
+  s = step(s, "left", {}).state;
+  assert.equal(s.cat, "almanac");
+  assert.equal(step(s, "right", {}).state.cat, "news");
+  assert.equal(jump(s, "games").state.cat, "almanac");
+});
+
+test("caught up only once every list is exhausted and every key seen", () => {
+  const all: SeenMap = Object.fromEntries(["n1", "n2", "n3", "g1", "g2", "m1", "v1", "a1", "a2"].map((k) => [k, 1]));
+  const s = at(lists(), "almanac", 1);
+  assert.equal(isCaughtUp(s, all), true);
+  assert.equal(isCaughtUp(s, { ...all, n2: undefined as unknown as number }), false);
+  const more = at(lists({ news: list("news", ["n1"], { hasMore: true }) }), "almanac", 1);
+  assert.equal(isCaughtUp(more, all), false);
+  const r = step(s, "down", all);
+  assert.equal(currentCard(r.state).kind, "caughtUp");
+  // Down goes nowhere; up returns to the card it came from.
+  assert.equal(neighbours(r.state, all).down, null);
+  assert.equal(key(step(r.state, "up", all).state), "a2");
+});
+
+test("an error category blocks caught up and shows its error card", () => {
+  const all: SeenMap = Object.fromEntries(["n1", "n2", "n3", "g1", "g2", "m1", "v1", "a1", "a2"].map((k) => [k, 1]));
+  const l = lists({ markets: list("markets", [], { status: "error" }) });
+  assert.equal(isCaughtUp(at(l, "games", 1), all), false);
+  const r = step(at(l, "games", 1), "down", all);
+  assert.equal(r.state.cat, "markets");
+  assert.equal(currentCard(r.state).kind, "error");
+});
+
+test("appendPage dedupes by key and keeps order", () => {
+  const s = appendPage(at(lists(), "news", 0), "news", [item("news", "n2"), item("news", "n4")], true);
+  assert.deepEqual(s.lists.news.items.map((i) => i.key), ["n1", "n2", "n3", "n4"]);
+  assert.equal(s.lists.news.hasMore, true);
+});
+
+test("the session filter keeps items seen this session and drops older ones", () => {
+  const items = ["a", "b", "c"].map((k) => item("news", k));
+  const kept = sessionFilter(items, { a: 50, b: 150 }, 100);
+  assert.deepEqual(kept.map((i) => i.key), ["b", "c"]);
+});
+
+test("prefetch near a category's end", () => {
+  const l = lists({ news: list("news", ["1", "2", "3", "4", "5"], { hasMore: true }) });
+  assert.equal(shouldPrefetch(at(l, "news", 1)), false);
+  assert.equal(shouldPrefetch(at(l, "news", 2)), true);
+});
+
+test("neighbours show the wrap target", () => {
+  const n = neighbours(at(lists(), "news", 2), {});
+  assert.equal(n.down?.kind === "item" && n.down.item.key, "g1");
+  assert.equal(n.right?.kind === "item" && n.right.item.key, "g1");
+  assert.equal(n.up?.kind === "item" && n.up.item.key, "n2");
+});
+
+test("initDeck opens on the first unseen item, restores a saved card, and opens caught up when nothing is left", () => {
+  assert.equal(key(initDeck(lists(), { n1: 1 })), "n2");
+  assert.equal(key(initDeck(lists(), {}, { cat: "games", key: "g2" })), "g2");
+  const empty = lists({
+    news: list("news", []),
+    games: list("games", []),
+    markets: list("markets", []),
+    media: list("media", []),
+    almanac: list("almanac", []),
+  });
+  assert.equal(initDeck(empty, {}).caughtUp, true);
+});
+
+test("pages of rows seen on an earlier visit keep paging until unseen rows arrive, never a false caught up", () => {
+  const sessionStart = 1_000;
+  const seen: SeenMap = {};
+  // Seven pages of 20 seen before this session, then a page of unseen rows.
+  const pages: string[][] = [];
+  for (let p = 0; p < 7; p++) {
+    const keys = Array.from({ length: 20 }, (_, i) => `old${p}-${i}`);
+    for (const k of keys) seen[k] = 500;
+    pages.push(keys);
+  }
+  pages.push(["new1", "new2"]);
+  const empty = (c: Category) => list(c, []);
+  let s: DeckState = at(
+    { news: list("news", [], { hasMore: true }), games: empty("games"), markets: empty("markets"), media: empty("media"), almanac: empty("almanac") },
+    "news",
+    0,
+  );
+  let stalls = 0;
+  let cursor = 0;
+  while (shouldPrefetch(s) && cursor < pages.length) {
+    const raw = pages[cursor].map((k) => item("news", k));
+    cursor += 1;
+    const r = afterPage(stalls, true, cursor < pages.length);
+    stalls = r.stalls;
+    s = appendPage(s, "news", sessionFilter(raw, seen, sessionStart), r.hasMore);
+    assert.equal(isCaughtUp(s, seen), false);
+  }
+  assert.equal(cursor, pages.length);
+  assert.equal(key(s), "new1");
+});
+
+test("a pager that stands still stops paging after the cap", () => {
+  let r = { stalls: 0, hasMore: true };
+  for (let i = 0; i < MAX_STALLED_PAGES - 1; i++) r = afterPage(r.stalls, false, true);
+  assert.equal(r.hasMore, true);
+  r = afterPage(r.stalls, false, true);
+  assert.equal(r.hasMore, false);
+  assert.deepEqual(afterPage(4, true, true), { stalls: 0, hasMore: true });
+});

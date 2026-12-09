@@ -10,6 +10,7 @@ import {
 import { buildPodcastList } from "@/lib/podcast-list";
 import { FavoritePodcastButton } from "@/components/favorite-podcast-button";
 import { CollapsibleSection } from "@/components/collapsible-section";
+import { formatDuration, formatViews } from "@/lib/media-format";
 
 type YouTubeVideo = {
   id: string;
@@ -31,25 +32,6 @@ async function getMediaData(supabase: Awaited<ReturnType<typeof createClient>>) 
     .limit(30);
 
   return { videos: (data ?? []) as YouTubeVideo[] };
-}
-
-/** 1234567 → 1.2M */
-function formatCount(n: number | null) {
-  if (n == null) return null;
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`;
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return n.toString();
-}
-
-/** ISO-8601 duration (PT1H2M3S) → 1:02:03 */
-function formatDuration(iso: string | null) {
-  if (!iso) return null;
-  const m = iso.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
-  if (!m) return null;
-  const [h, mi, s] = [m[1] ? +m[1] : 0, m[2] ? +m[2] : 0, m[3] ? +m[3] : 0];
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  return h > 0 ? `${h}:${pad(mi)}:${pad(s)}` : `${mi}:${pad(s)}`;
 }
 
 export default async function MediaPage() {
@@ -110,7 +92,7 @@ export default async function MediaPage() {
             >
               <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {videos.map((v) => {
-                  const views = formatCount(v.view_count);
+                  const views = formatViews(v.view_count);
                   const dur = formatDuration(v.duration);
                   return (
                     <a

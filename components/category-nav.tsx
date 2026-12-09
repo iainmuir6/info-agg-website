@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { CategoryTabRow, CategoryTabUnderline, categoryTabClass } from "@/components/category-tabs";
 import { useSectionFilter } from "@/components/section-filter";
+import { cn } from "@/lib/utils";
 
 export type NavLink = { href: string; label: string; accent: string; domain: string };
 
@@ -21,39 +23,30 @@ export function CategoryNav({ links }: { links: NavLink[] }) {
   const filtering = isMobile && onDashboard;
 
   return (
-    <nav className="px-2 sm:px-6 flex items-center">
-      <div className="flex items-center w-full sm:w-auto sm:gap-1">
-        {links.map((item) => {
-          const isActive = filtering && active === item.domain;
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              onClick={
-                filtering
-                  ? (e) => {
-                      e.preventDefault();
-                      setActive(item.domain);
-                    }
-                  : undefined
-              }
-              aria-pressed={filtering ? isActive : undefined}
-              className={`relative flex-1 sm:flex-none text-center px-2 sm:px-4 py-2.5 text-[11px] sm:text-xs font-mono tracking-widest uppercase transition-colors group ${
-                isActive ? "font-bold" : "text-muted-foreground hover:text-foreground"
-              }`}
-              style={isActive ? { color: item.accent } : undefined}
-            >
-              {item.label}
-              <span
-                className={`absolute bottom-0 left-0 right-0 h-0.5 transition-transform origin-left ${
-                  isActive ? "scale-x-100" : "scale-x-0 group-hover:scale-x-100"
-                }`}
-                style={{ backgroundColor: item.accent }}
-              />
-            </Link>
-          );
-        })}
-      </div>
-    </nav>
+    <CategoryTabRow>
+      {links.map((item) => {
+        const isActive = filtering && active === item.domain;
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            onClick={
+              filtering
+                ? (e) => {
+                    e.preventDefault();
+                    setActive(item.domain);
+                  }
+                : undefined
+            }
+            aria-pressed={filtering ? isActive : undefined}
+            className={categoryTabClass(isActive, cn("group", !isActive && "hover:text-foreground"))}
+            style={isActive ? { color: item.accent } : undefined}
+          >
+            {item.label}
+            <CategoryTabUnderline accent={item.accent} active={isActive} className={isActive ? undefined : "group-hover:scale-x-100"} />
+          </Link>
+        );
+      })}
+    </CategoryTabRow>
   );
 }

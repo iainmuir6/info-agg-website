@@ -4,7 +4,8 @@ import Link from "next/link";
 import { StockChartPanel } from "@/components/stock-chart-panel";
 import { ViewportFillRow } from "@/components/viewport-fill-row";
 import { FavoriteStockButton } from "@/components/favorite-stock-button";
-import { formatDate, formatDateTime, easternDayKey } from "@/lib/format-date";
+import { formatDate, formatDateTime } from "@/lib/format-date";
+import { latestPerDay } from "@/lib/quotes";
 
 /** A company_news row, matching the select list in the query above. */
 type CompanyNews = {
@@ -39,25 +40,6 @@ function fmtDate(s: string | null) {
 
 function fmtDateShort(s: string) {
   return formatDate(s);
-}
-
-/** Keep only the latest quote per Eastern calendar day — the intraday tier
- *  refreshes core tickers multiple times a day, so the raw row set can have
- *  several entries for today (and any other actively-refreshed day). Without
- *  this, both the chart and the table showed repeat/near-duplicate points for
- *  the same day instead of one clean point per trading day. */
-function latestPerDay(quotes: QuoteHistory[]): QuoteHistory[] {
-  const byDay = new Map<string, QuoteHistory>();
-  for (const q of quotes) {
-    const day = easternDayKey(q.quote_timestamp);
-    const existing = byDay.get(day);
-    if (!existing || new Date(q.quote_timestamp).getTime() > new Date(existing.quote_timestamp).getTime()) {
-      byDay.set(day, q);
-    }
-  }
-  return Array.from(byDay.values()).sort(
-    (a, b) => new Date(a.quote_timestamp).getTime() - new Date(b.quote_timestamp).getTime()
-  );
 }
 
 export default async function StockDetailPage({

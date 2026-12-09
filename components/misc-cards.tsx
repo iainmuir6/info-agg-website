@@ -86,20 +86,29 @@ function Pill({ label }: { label: string }) {
   );
 }
 
+/** `id` is the card's anchor on /misc (lib/scroll/items.ts `almanacAnchor`), so /scroll's Almanac cards can link to
+ *  their section; the scroll margin clears the fixed header. */
+type CardId = { id?: string };
+
 function CardShell({
   title,
   meta,
   children,
   className,
+  id,
 }: {
   title: string;
   meta?: string | null;
   children: React.ReactNode;
   /** Grid-span overrides for cards that need more than one cell on /misc. */
   className?: string;
+  id?: string;
 }) {
   return (
-    <section className={`bg-background p-3 flex flex-col${className ? ` ${className}` : ""}`}>
+    <section
+      id={id}
+      className={`bg-background p-3 flex flex-col${id ? " scroll-mt-[calc(var(--site-header-h,105px)+12px)]" : ""}${className ? ` ${className}` : ""}`}
+    >
       <div className="flex items-baseline justify-between gap-2 mb-2">
         <h3 className="text-xs font-mono font-bold tracking-wider uppercase">
           <span style={{ color: MISC_ACCENT }}>▪</span> {title}
@@ -118,16 +127,17 @@ function CardShell({
 export function WeatherCard({
   city,
   data,
+  id,
 }: {
   city: string;
   data: WeatherPayload;
-}) {
+} & CardId) {
   const c = data.current;
   const round = (n: number | null) => (n == null ? "—" : Math.round(n));
   const label = cityLabel(city, 2);
 
   return (
-    <CardShell title={label} meta={c.conditions}>
+    <CardShell id={id} title={label} meta={c.conditions}>
       <div className="flex items-start gap-3">
         <span className="text-4xl leading-none" aria-hidden>
           {glyph(c.icon)}
@@ -192,9 +202,9 @@ function CalendarTile({ date }: { date: string }) {
   );
 }
 
-export function HolidaysCard({ holidays }: { holidays: Holiday[] }) {
+export function HolidaysCard({ holidays, id }: { holidays: Holiday[] } & CardId) {
   return (
-    <CardShell title="Upcoming Holidays" meta={`${holidays.length}`}>
+    <CardShell id={id} title="Upcoming Holidays" meta={`${holidays.length}`}>
       {/* Two columns once there is room: eight holidays as one long list left
           most of the cell empty beside the taller cards next to it. */}
       <ul className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-x-4 gap-y-1.5">
@@ -209,9 +219,9 @@ export function HolidaysCard({ holidays }: { holidays: Holiday[] }) {
   );
 }
 
-export function WikipediaCard({ pages }: { pages: WikipediaPayload[] }) {
+export function WikipediaCard({ pages, id }: { pages: WikipediaPayload[] } & CardId) {
   return (
-    <CardShell title="From Wikipedia" meta={`${pages.length} RANDOM`}>
+    <CardShell id={id} title="From Wikipedia" meta={`${pages.length} RANDOM`}>
       <div className="space-y-2">
         {pages.map((page, i) => (
           <a
@@ -252,13 +262,13 @@ export function WikipediaCard({ pages }: { pages: WikipediaPayload[] }) {
   );
 }
 
-export function OnThisDayCard({ events }: { events: OnThisDayEvent[] }) {
+export function OnThisDayCard({ events, id }: { events: OnThisDayEvent[] } & CardId) {
   const today = new Date().toLocaleDateString("en-US", {
     month: "long",
     day: "numeric",
   });
   return (
-    <CardShell title="On This Day" meta={today}>
+    <CardShell id={id} title="On This Day" meta={today}>
       <ul className="space-y-1">
         {events.map((e, i) => {
           const body = (
@@ -332,7 +342,7 @@ function Rank({ rank, of }: { rank?: number | null; of?: number | null }) {
   );
 }
 
-export function CountryCard({ country }: { country: CountryPayload }) {
+export function CountryCard({ country, id, className = "sm:col-span-2" }: { country: CountryPayload; className?: string } & CardId) {
   const fmt = (n: number | null) => (n == null ? "—" : n.toLocaleString());
   const rows: [string, React.ReactNode][] = [
     ["CAPITAL", country.capital ?? "—"],
@@ -366,7 +376,7 @@ export function CountryCard({ country }: { country: CountryPayload }) {
     // Two grid cells wide on /misc: a flag, a map and eight labelled facts do
     // not fit one cell without the map shrinking to a stamp and every fact
     // wrapping onto a second line.
-    <CardShell title="Country of the Day" meta={country.cca2} className="sm:col-span-2">
+    <CardShell id={id} title="Country of the Day" meta={country.cca2} className={className}>
       <div className="grid gap-4 sm:grid-cols-2 items-start">
       <div>
       <div className="flex items-center gap-3 mb-3">
@@ -423,9 +433,9 @@ export function CountryCard({ country }: { country: CountryPayload }) {
   );
 }
 
-export function WordCard({ word }: { word: WordPayload }) {
+export function WordCard({ word, id }: { word: WordPayload } & CardId) {
   return (
-    <CardShell title="Word of the Day" meta="MERRIAM-WEBSTER">
+    <CardShell id={id} title="Word of the Day" meta="MERRIAM-WEBSTER">
       <a
         href={word.link ?? "#"}
         target="_blank"
@@ -467,9 +477,9 @@ export function WordCard({ word }: { word: WordPayload }) {
   );
 }
 
-export function FactCard({ facts }: { facts: FactPayload[] }) {
+export function FactCard({ facts, id }: { facts: FactPayload[] } & CardId) {
   return (
-    <CardShell title="Useless Facts" meta="DID YOU KNOW">
+    <CardShell id={id} title="Useless Facts" meta="DID YOU KNOW">
       <ul className="space-y-1.5">
         {facts.map((fact, i) => (
           <li

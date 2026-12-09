@@ -26,12 +26,14 @@ import { isAllowedSameOriginMutation } from "@/lib/security";
 export async function POST(request: NextRequest) {
   const url = request.nextUrl;
 
-  const backToLogin = (message: string) => {
+  const backToLogin = (message: string, next?: string) => {
     const dest = new URL("/auth/login", url.origin);
-    // The message is the only thing put on the URL. The submitted email is
-    // deliberately NOT echoed back — it would land in browser history and
+    // The message (and a validated next, so a retry still lands where the
+    // reader was going) are the only things put on the URL. The submitted email
+    // is deliberately NOT echoed back — it would land in browser history and
     // server access logs for no benefit a password manager cannot supply.
     dest.searchParams.set("error", message.slice(0, 200));
+    if (next && next !== "/") dest.searchParams.set("next", next);
     return NextResponse.redirect(dest, 303);
   };
 
@@ -55,7 +57,7 @@ export async function POST(request: NextRequest) {
   const next = isSafeAuthNextPath(nextRaw) ? nextRaw : "/";
 
   if (!email || !password) {
-    return backToLogin("Enter your email and password.");
+    return backToLogin("Enter your email and password.", next);
   }
 
   // Collected rather than written straight onto a response: setAll can fire
@@ -82,7 +84,7 @@ export async function POST(request: NextRequest) {
   const { error } = await supabase.auth.signInWithPassword({ email, password });
 
   if (error) {
-    return backToLogin(error.message || "Sign-in failed.");
+    return backToLogin(error.message || "Sign-in failed.", next);
   }
 
   const response = NextResponse.redirect(new URL(next, url.origin), 303);

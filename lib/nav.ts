@@ -16,7 +16,7 @@ export function trailFor(pathname: string): Crumb[] {
   const [a, b, c] = parts;
   if (!a) return [];
   if (a === "markets") return b && !c ? [MARKETS, HOME] : [];
-  if (a === "summary" || a === "profile") return b ? [] : [HOME];
+  if (a === "summary" || a === "profile" || a === "scroll") return b ? [] : [HOME];
   if (a === "dashboard") {
     if (!b) return [PROFILE, HOME];
     if (b === "activity" && !c) return [DASHBOARD, PROFILE, HOME];

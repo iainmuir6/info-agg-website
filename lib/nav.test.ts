@@ -14,6 +14,8 @@ test("detail pages list every page above, nearest first", () => {
   assert.deepEqual(hrefs("/markets/AAPL"), ["Markets /markets", "Home /"]);
   assert.deepEqual(hrefs("/summary"), ["Home /"]);
   assert.deepEqual(hrefs("/profile"), ["Home /"]);
+  assert.deepEqual(hrefs("/scroll"), ["Home /"]);
+  assert.deepEqual(trailFor("/scroll/x"), []);
   assert.deepEqual(hrefs("/dashboard"), ["Profile /profile", "Home /"]);
   assert.deepEqual(hrefs("/dashboard/activity"), ["Dashboard /dashboard", "Profile /profile", "Home /"]);
   assert.deepEqual(hrefs("/dashboard/activity/"), ["Dashboard /dashboard", "Profile /profile", "Home /"]);

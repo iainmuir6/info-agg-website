@@ -1,7 +1,6 @@
 import { ThumbImage } from "@/components/thumb-image";
 import { Fragment } from "react";
-import { unstable_cache } from "next/cache";
-import { getShowImages } from "@/lib/spotify-search";
+import { getPodcastImages } from "@/lib/podcast-images";
 import { createClient } from "@/lib/supabase/server";
 import { getMiscContent } from "@/lib/misc-content";
 import { getAiSummaries } from "@/lib/ai-summary";
@@ -590,15 +589,6 @@ async function getAllNyt(
     return [];
   }
 }
-
-// Cover art for the podcast card. Spotify is not part of the ETL, so this is
-// cached here rather than stored: one call covers the whole list, and the
-// artwork changes far less often than the daily cache window.
-const getPodcastImages = unstable_cache(
-  async (ids: string[]) => getShowImages(ids),
-  ["podcast-images"],
-  { revalidate: 86400 },
-);
 
 async function getYouTubeVideos(supabase: Awaited<ReturnType<typeof createClient>>) {
   try {
