@@ -816,6 +816,8 @@ function weatherLook(a: Extract<AlmanacItem["almanac"], { type: "weather" }>): L
   const c = a.data.current;
   const days = a.data.forecast.slice(0, 5);
   const today = days[0] ? todayRange(c.temp, days[0].tempmax, days[0].tempmin) : null;
+  // Three characters (100° and up, -10° and below) step down a size so they still fit beside High and Low.
+  const tempSize = String(round(c.temp)).length >= 3 ? "text-[clamp(4rem,21vw,7.5rem)]" : "text-[clamp(5rem,28vw,9.5rem)]";
   // Only day 0 is reconciled: it is the one the current reading can contradict.
   const ranges = days.map((d, i) => (i === 0 ? todayRange(c.temp, d.tempmax, d.tempmin) : { high: d.tempmax, low: d.tempmin }));
   const lows = ranges.map((r) => r.low).filter((v): v is number => v != null);
@@ -859,17 +861,12 @@ function weatherLook(a: Extract<AlmanacItem["almanac"], { type: "weather" }>): L
           </span>
         </div>
         <div className="my-auto flex shrink-0 flex-wrap items-end justify-between gap-x-4 gap-y-2 py-4">
-          {/* Three characters (100° and up, -10° and below) step down a size so they still fit beside High and Low. */}
-          <Roll
-            className={cn(
-              "font-semibold leading-[0.85] tracking-[-0.06em] tabular-nums",
-              String(round(c.temp)).length >= 3 ? "text-[clamp(4rem,21vw,7.5rem)]" : "text-[clamp(5rem,28vw,9.5rem)]",
-            )}
-          >
-            {round(c.temp)}°
-          </Roll>
+          <Roll className={cn("font-semibold leading-[0.85] tracking-[-0.06em] tabular-nums", tempSize)}>{round(c.temp)}°</Roll>
           {today && (
-            <div className="flex gap-4 pb-2 font-mono tabular-nums">
+            // High and Low sit on the big number's baseline at any size (Iain, 2026-12-09: "still bottom aligned when its
+            // 100+"): the wrapper takes the number's font size, so its bottom padding is in the number's em (measured 0.34em).
+            <div className={cn("pb-[0.34em]", tempSize)}>
+            <div className="flex gap-4 font-mono text-base tabular-nums">
               <div>
                 <p className="text-xs font-sans text-foreground/70">High</p>
                 <p className="text-[clamp(1.5rem,7vw,2.25rem)] font-bold leading-none">{round(today.high)}°</p>
@@ -878,6 +875,7 @@ function weatherLook(a: Extract<AlmanacItem["almanac"], { type: "weather" }>): L
                 <p className="text-xs font-sans text-foreground/70">Low</p>
                 <p className="text-[clamp(1.5rem,7vw,2.25rem)] font-bold leading-none text-foreground/75">{round(today.low)}°</p>
               </div>
+            </div>
             </div>
           )}
         </div>
