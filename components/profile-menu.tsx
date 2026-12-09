@@ -29,7 +29,8 @@ export function ProfileMenu({ initials }: { initials: string }) {
         {initials}
       </Link>
       <div className="sm:hidden">
-        <DropdownMenu>
+        {/* Not modal: a modal menu locks the page and hides its scroll bar, shifting the page (Iain, 2026-12-09). */}
+        <DropdownMenu modal={false}>
           <DropdownMenuTrigger aria-label="Profile Menu" className={`${BUBBLE} outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
             {initials}
           </DropdownMenuTrigger>

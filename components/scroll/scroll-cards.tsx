@@ -173,7 +173,8 @@ function Chip({ accent, children, className }: { accent?: string; children: Reac
 /** A big number that rolls up into place as its card arrives (use-swipe.ts moves [data-roll]). */
 function Roll({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <span className={cn("inline-flex overflow-hidden py-[0.08em] -my-[0.08em]", className)}>
+    // Room on every side, so tight tracking or a trailing ° isn't clipped by the roll's mask (Iain, 2026-12-09).
+    <span className={cn("inline-flex overflow-hidden px-[0.1em] -mx-[0.1em] py-[0.08em] -my-[0.08em]", className)}>
       <span data-roll className="inline-block">
         {children}
       </span>
@@ -858,7 +859,15 @@ function weatherLook(a: Extract<AlmanacItem["almanac"], { type: "weather" }>): L
           </span>
         </div>
         <div className="my-auto flex shrink-0 flex-wrap items-end justify-between gap-x-4 gap-y-2 py-4">
-          <Roll className="text-[clamp(5rem,28vw,9.5rem)] font-semibold leading-[0.85] tracking-[-0.06em] tabular-nums">{round(c.temp)}°</Roll>
+          {/* Three characters (100° and up, -10° and below) step down a size so they still fit beside High and Low. */}
+          <Roll
+            className={cn(
+              "font-semibold leading-[0.85] tracking-[-0.06em] tabular-nums",
+              String(round(c.temp)).length >= 3 ? "text-[clamp(4rem,21vw,7.5rem)]" : "text-[clamp(5rem,28vw,9.5rem)]",
+            )}
+          >
+            {round(c.temp)}°
+          </Roll>
           {today && (
             <div className="flex gap-4 pb-2 font-mono tabular-nums">
               <div>
