@@ -25,10 +25,13 @@ import { PriceChart } from "@/components/scroll/sparkline";
 import { ThumbImage } from "@/components/thumb-image";
 import { forexPairName } from "@/lib/currencies";
 import { chartColors, type GameDetail, type GameDetailTeam } from "@/lib/espn-summary";
-import { formatDateTime } from "@/lib/format-date";
+import { easternDayKey, formatDateTime } from "@/lib/format-date";
 import { leagueBySlug } from "@/lib/leagues";
 import { formatDuration, formatViews } from "@/lib/media-format";
+import { clockLabel, countdownLabel, rangeBar } from "@/lib/scroll/almanac";
 import type { Card } from "@/lib/scroll/deck";
+import { storyFontCss, storySizes } from "@/lib/scroll/fit";
+import { episodeAge, episodeDuration } from "@/lib/scroll/episodes";
 import { formatQuoteChange, formatQuotePrice } from "@/lib/scroll/items";
 import type { SparkPoint } from "@/lib/scroll/queries";
 import {
@@ -38,6 +41,8 @@ import {
   type AlmanacItem,
   type Category,
   type GameItem,
+  type IndexBox,
+  type IndicesItem,
   type MarketStoryItem,
   type PodcastItem,
   type QuoteItem,
@@ -252,8 +257,12 @@ type Look = {
 
 /* ── Stories ─────────────────────────────────────────────────────────────── */
 
+/** A headline's size by its length, so the whole title fits and never ends in an ellipsis (Iain, 2026-12-09: "the title truncates"). */
 function headlineSize(text: string) {
-  return text.length > 110 ? "text-[clamp(1.75rem,7vw,2.6rem)]" : "text-[clamp(2rem,8.5vw,3.25rem)]";
+  if (text.length > 150) return "text-[clamp(1.35rem,5.6vw,2rem)]";
+  if (text.length > 110) return "text-[clamp(1.55rem,6.4vw,2.3rem)]";
+  if (text.length > 70) return "text-[clamp(1.8rem,7.6vw,2.8rem)]";
+  return "text-[clamp(2rem,8.5vw,3.25rem)]";
 }
 
 /** An NYT section slug as a Title Case chip ("business" reads Business, "us" U.S., "realestate" Real Estate). */
@@ -262,8 +271,19 @@ function sectionName(slug: string): string {
   return SECTION_NAMES[slug.toLowerCase()] ?? slug.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/** A news card's headline and summary styles: sized together by their combined length so both show in full (Iain,
+ *  2026-12-09: "for news show the full abstract too"; lib/scroll/fit.ts). */
+function storyFonts(title: string, body: string | null, reservePx = 0): { head: CSSProperties; body: CSSProperties } {
+  const f = storySizes(title.length, body?.length ?? 0, reservePx);
+  return {
+    head: { ...SERIF, fontSize: storyFontCss(f.head, f.head * 1.6) },
+    body: { fontSize: storyFontCss(f.body, Math.max(f.body * 1.15, 17)) },
+  };
+}
+
 function storyLook(item: StoryItem): Look {
   const accent = CATEGORY_ACCENT.news;
+  const fonts = storyFonts(item.title, item.abstract);
   return {
     tone: "dark",
     accent,
@@ -277,14 +297,16 @@ function storyLook(item: StoryItem): Look {
           <span className="shrink-0 text-xs font-medium text-foreground/75 tabular-nums">{formatDateTime(item.publishedAt)}</span>
         </div>
         <h2
-          className={cn("font-black leading-[1.03] tracking-[-0.02em] line-clamp-5 [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)]", headlineSize(item.title))}
-          style={SERIF}
+          className="font-black leading-[1.03] tracking-[-0.02em] [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)]"
+          style={fonts.head}
         >
           {item.title}
         </h2>
         {item.abstract && (
-          <div className={cn(GLASS, "px-4 py-3.5 [@media(max-height:640px)]:hidden")}>
-            <p className="text-[15px] leading-relaxed text-foreground/85 line-clamp-4">{item.abstract}</p>
+          <div className={cn(GLASS, "px-4 py-3.5")}>
+            <p className="leading-relaxed text-foreground/85 [text-wrap:pretty]" style={fonts.body}>
+              {item.abstract}
+            </p>
           </div>
         )}
       </div>
@@ -294,6 +316,8 @@ function storyLook(item: StoryItem): Look {
 
 function marketStoryLook(item: MarketStoryItem): Look {
   const accent = CATEGORY_ACCENT.markets;
+  // The ticker chips share the glass panel with the summary: one row of ~40px held back.
+  const fonts = storyFonts(item.headline, item.summary, item.tickers.length > 0 ? 40 : 0);
   return {
     tone: "dark",
     accent,
@@ -308,14 +332,18 @@ function marketStoryLook(item: MarketStoryItem): Look {
           <FavoriteStar show={item.favorite} className="ml-auto" />
         </div>
         <h2
-          className={cn("font-black leading-[1.03] tracking-[-0.02em] line-clamp-5 [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)]", headlineSize(item.headline))}
-          style={SERIF}
+          className="font-black leading-[1.03] tracking-[-0.02em] [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)]"
+          style={fonts.head}
         >
           {item.headline}
         </h2>
         {(item.summary || item.tickers.length > 0) && (
           <div className={cn(GLASS, "flex flex-col gap-3 px-4 py-3.5")}>
-            {item.summary && <p className="text-[15px] leading-relaxed text-foreground/85 line-clamp-4 [@media(max-height:640px)]:hidden">{item.summary}</p>}
+            {item.summary && (
+              <p className="leading-relaxed text-foreground/85 [text-wrap:pretty]" style={fonts.body}>
+                {item.summary}
+              </p>
+            )}
             {item.tickers.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {item.tickers.slice(0, 5).map((t) => (
@@ -542,6 +570,66 @@ function quoteLook(item: QuoteItem, spark: SparkPoint[] | null): Look {
   };
 }
 
+/* ── Indices ─────────────────────────────────────────────────────────────── */
+
+/** One index box: the index, its ticker small, the price, the day's move and a month's chart. A link to the ticker's
+ *  page; each box is its own container, so its numbers scale with the box at 320 and in the desktop window alike. */
+function IndexTile({ box, spark, tab }: { box: IndexBox; spark: SparkPoint[] | null; tab: number }) {
+  const move = box.pct ?? box.change;
+  const up = move == null ? null : move >= 0;
+  const format = (v: number) => formatQuotePrice(v, box.assetType);
+  return (
+    <Link
+      href={box.href ?? `/markets/${encodeURIComponent(box.ticker)}`}
+      draggable={false}
+      tabIndex={tab}
+      aria-label={`${box.indexName} ${box.ticker} ${formatQuotePrice(box.price, box.assetType)} ${formatQuoteChange(box.change, box.pct, box.assetType)}`}
+      className={cn(
+        PANEL,
+        "flex min-h-0 min-w-0 flex-col p-3 [container-type:inline-size] transition-colors hover:bg-foreground/[0.11] sm:p-4",
+        "outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--card-accent)]",
+      )}
+    >
+      <p className="truncate text-[clamp(0.8rem,11cqw,1.05rem)] font-semibold leading-tight">{box.indexName}</p>
+      <p className="mt-0.5 font-mono text-[11px] font-semibold leading-none text-muted-foreground">{box.ticker}</p>
+      <Roll className="mt-3 font-mono text-[clamp(1rem,15cqw,2rem)] font-semibold leading-none tracking-tight tabular-nums">
+        {formatQuotePrice(box.price, box.assetType)}
+      </Roll>
+      {up != null && (
+        <p
+          className={cn(
+            "mt-1.5 flex flex-wrap gap-x-1.5 font-mono text-[clamp(0.7rem,8cqw,0.875rem)] font-bold leading-snug tabular-nums",
+            up ? "text-positive" : "text-negative",
+          )}
+        >
+          <span className="whitespace-nowrap">
+            <span aria-hidden>{up ? "▲" : "▼"}</span> {formatQuoteChange(box.change, null, box.assetType)}
+          </span>
+          <span className="whitespace-nowrap">{formatQuoteChange(null, box.pct, box.assetType)}</span>
+        </p>
+      )}
+      <PriceChart points={spark} format={format} className="mt-3 min-h-[36px] flex-1" />
+    </Link>
+  );
+}
+
+function indicesContent(item: IndicesItem, sparkFor: (stockId: string) => SparkPoint[] | null, tab: number) {
+  const newest = item.boxes.reduce((a, b) => (Date.parse(b.quoteTimestamp) > Date.parse(a.quoteTimestamp) ? b : a));
+  return (
+    <>
+      <div className="flex shrink-0 items-center gap-3">
+        <Chip accent={CATEGORY_ACCENT.markets}>Indices</Chip>
+      </div>
+      <div className="mt-5 grid min-h-0 flex-1 grid-cols-2 grid-rows-2 gap-2.5 sm:gap-3 [@media(max-height:640px)]:mt-3">
+        {item.boxes.map((b) => (
+          <IndexTile key={b.ticker} box={b} spark={sparkFor(b.stockId)} tab={tab} />
+        ))}
+      </div>
+      <p className="mt-4 shrink-0 text-xs text-muted-foreground tabular-nums">As Of {formatDateTime(newest.quoteTimestamp)}</p>
+    </>
+  );
+}
+
 /* ── Media ───────────────────────────────────────────────────────────────── */
 
 function videoLook(item: VideoItem): Look {
@@ -579,7 +667,7 @@ function videoLook(item: VideoItem): Look {
           </div>
         </div>
         <div className="flex shrink-0 flex-col gap-3">
-          <h2 className="text-[clamp(1.75rem,7vw,2.6rem)] font-black leading-[1.05] tracking-[-0.015em] line-clamp-4 [text-wrap:balance]" style={SERIF}>
+          <h2 className={cn("font-black leading-[1.05] tracking-[-0.015em] [text-wrap:balance]", headlineSize(item.title))} style={SERIF}>
             {item.title}
           </h2>
           <p className="truncate text-sm text-foreground/75 tabular-nums">
@@ -600,6 +688,10 @@ function podcastLook(item: PodcastItem): Look {
     </span>
   );
   const blurred = <Photo src={item.imageUrl} blur fallback={<Glow accent={accent} />} />;
+  // The latest episode (Iain, 2026-12-09): the card opens it (item.href), so it says which one.
+  const ep = item.episode;
+  const age = ep ? episodeAge(ep.releaseDate, easternDayKey(new Date())) : null;
+  const length = ep ? episodeDuration(ep.durationMs) : null;
   return {
     tone: "dark",
     accent,
@@ -616,20 +708,55 @@ function podcastLook(item: PodcastItem): Look {
           <Chip accent={accent}>Podcast</Chip>
           <FavoriteStar show={item.favorite} />
         </div>
-        <div className="my-auto flex flex-col items-center gap-7 py-4 text-center">
-          <div className="relative aspect-square w-[min(68vw,18rem)] overflow-hidden rounded-[22px] bg-neutral-900 shadow-[0_30px_70px_-20px_rgba(0,0,0,0.85)] ring-1 ring-white/15 [@media(max-height:640px)]:w-[min(44vw,11rem)]">
-            <Photo src={item.imageUrl} fallback={initial} />
+        {ep ? (
+          <div className="my-auto flex min-h-0 flex-col items-center gap-5 py-4 text-center [@media(max-height:700px)]:gap-3">
+            <div className="relative aspect-square w-[min(50vw,13.5rem)] shrink-0 overflow-hidden rounded-[22px] bg-neutral-900 shadow-[0_30px_70px_-20px_rgba(0,0,0,0.85)] ring-1 ring-white/15 [@media(max-height:700px)]:w-[min(34vw,8.5rem)]">
+              <Photo src={item.imageUrl} fallback={initial} />
+            </div>
+            <h2 className="text-[clamp(1.4rem,6vw,2.1rem)] font-black leading-[1.08] tracking-[-0.015em] [text-wrap:balance]" style={SERIF}>
+              {item.name}
+            </h2>
+            <div className={cn(GLASS, "w-full p-4 text-left sm:p-5")}>
+              {(age || length) && (
+                <p className="flex flex-wrap items-center gap-2 text-xs font-semibold tabular-nums">
+                  {age && (
+                    <span
+                      className={cn("inline-flex h-6 items-center rounded-full px-2.5", age === "New" ? "text-white" : "bg-white/15")}
+                      style={age === "New" ? { backgroundColor: accent } : undefined}
+                    >
+                      {age}
+                    </span>
+                  )}
+                  {length && <span className="text-foreground/75">{length}</span>}
+                </p>
+              )}
+              <p className="mt-2 text-[clamp(1.1rem,4.6vw,1.4rem)] font-bold leading-snug [text-wrap:pretty]" style={SERIF}>
+                {ep.title}
+              </p>
+              {ep.description && <p className="mt-1.5 text-sm leading-snug text-foreground/75 line-clamp-2">{ep.description}</p>}
+            </div>
           </div>
-          <h2 className="text-[clamp(1.75rem,7.5vw,2.75rem)] font-black leading-[1.05] tracking-[-0.015em] line-clamp-3 [text-wrap:balance]" style={SERIF}>
-            {item.name}
-          </h2>
-        </div>
+        ) : (
+          <div className="my-auto flex flex-col items-center gap-7 py-4 text-center">
+            <div className="relative aspect-square w-[min(68vw,18rem)] overflow-hidden rounded-[22px] bg-neutral-900 shadow-[0_30px_70px_-20px_rgba(0,0,0,0.85)] ring-1 ring-white/15 [@media(max-height:640px)]:w-[min(44vw,11rem)]">
+              <Photo src={item.imageUrl} fallback={initial} />
+            </div>
+            <h2 className={cn("font-black leading-[1.05] tracking-[-0.015em] [text-wrap:balance]", headlineSize(item.name))} style={SERIF}>
+              {item.name}
+            </h2>
+          </div>
+        )}
       </>
     ),
   };
 }
 
 /* ── Almanac ─────────────────────────────────────────────────────────────── */
+// Each Almanac kind has its own field (Iain, 2026-12-09: "the almanac cards could be a lot better designed"), so a run of
+// them never reads as one template: weather keeps its sky, the word is set on ruled paper, a fact sits on a bold violet
+// field, holidays are calendar tiles on dot paper, On This Day is a timeline on a hatched sepia field, and Wikipedia and
+// the country run full-bleed on their own picture (blurred) when they have one. Links inside open themselves; a tap
+// anywhere else opens /misc at the card's section (ScrollCard). No motion beyond the deck's own.
 
 /** The sky behind a weather card, by Visual Crossing's icon slug. Order matters: "partly-cloudy-day" before "cloudy". */
 const SKY: [RegExp, string][] = [
@@ -646,80 +773,160 @@ const sky = (icon: string | null) => SKY.find(([re]) => icon && re.test(icon))?.
 
 const round = (n: number | null) => (n == null ? "–" : Math.round(n));
 
+/** A typographic card's field: the theme's background, two washes of its own colour and a texture drawn in the text
+ *  colour (so it reads in either theme). */
+function Field({ tint, texture, children }: { tint: string; texture?: string; children?: React.ReactNode }) {
+  return (
+    <div
+      className="absolute inset-0 bg-background text-foreground"
+      style={{
+        backgroundImage: `radial-gradient(110% 70% at 100% 0%, color-mix(in oklab, ${tint} 30%, transparent), transparent 65%), radial-gradient(90% 60% at 0% 100%, color-mix(in oklab, ${tint} 16%, transparent), transparent 70%)`,
+      }}
+    >
+      {texture && <div className="absolute inset-0" style={{ backgroundImage: texture }} />}
+      {children}
+    </div>
+  );
+}
+
+const INK = (pct: number) => `color-mix(in oklab, currentColor ${pct}%, transparent)`;
+const RULED = `repeating-linear-gradient(to bottom, transparent 0 35px, ${INK(7)} 35px 36px)`;
+const DOTS = `radial-gradient(${INK(14)} 1px, transparent 1.6px)`;
+const HATCH = `repeating-linear-gradient(135deg, transparent 0 14px, ${INK(4)} 14px 15px)`;
+
+/** The tint of each typographic field: one colour family per kind. */
+const TINT = {
+  word: "hsl(32 92% 52%)",
+  holidays: "hsl(168 72% 38%)",
+  onthisday: "hsl(12 78% 54%)",
+  wikipedia: "hsl(214 70% 52%)",
+} as const;
+
+/** The chip row every Almanac card opens with. */
+function AlmanacHead({ label, accent = ALMANAC }: { label: string; accent?: string }) {
+  return (
+    <div className="flex shrink-0 items-center gap-3">
+      <Chip accent={accent}>{label}</Chip>
+    </div>
+  );
+}
+
 function weatherLook(a: Extract<AlmanacItem["almanac"], { type: "weather" }>): Look {
   const c = a.data.current;
-  const day = a.data.forecast[0];
-  const today = day ? todayRange(c.temp, day.tempmax, day.tempmin) : null;
-  const gradient = (
-    <>
-      <div className="absolute inset-0" style={{ background: sky(c.icon) }} />
-      <div className="absolute inset-0 bg-[radial-gradient(55%_35%_at_85%_8%,rgba(255,255,255,0.32),transparent_70%)]" />
-    </>
-  );
+  const days = a.data.forecast.slice(0, 5);
+  const today = days[0] ? todayRange(c.temp, days[0].tempmax, days[0].tempmin) : null;
+  // Only day 0 is reconciled: it is the one the current reading can contradict.
+  const ranges = days.map((d, i) => (i === 0 ? todayRange(c.temp, d.tempmax, d.tempmin) : { high: d.tempmax, low: d.tempmin }));
+  const lows = ranges.map((r) => r.low).filter((v): v is number => v != null);
+  const highs = ranges.map((r) => r.high).filter((v): v is number => v != null);
+  const min = lows.length ? Math.min(...lows) : 0;
+  const max = highs.length ? Math.max(...highs) : 0;
+  const sunrise = clockLabel(c.sunrise);
+  const sunset = clockLabel(c.sunset);
   const stats: [string, string][] = [
     ["Feels", `${round(c.feelslike)}°`],
     ["Humidity", `${round(c.humidity)}%`],
-    ["Wind", `${round(c.windspeed)}`],
+    ["Wind", `${round(c.windspeed)} mph`],
+    ...(sunrise ? ([["Sunrise", sunrise]] as [string, string][]) : []),
+    ...(sunset ? ([["Sunset", sunset]] as [string, string][]) : []),
   ];
+  const field = (
+    <>
+      <div className="absolute inset-0" style={{ background: sky(c.icon) }} />
+      <div className="absolute inset-0 bg-[radial-gradient(55%_35%_at_85%_8%,rgba(255,255,255,0.35),transparent_70%)]" />
+      <div className="absolute inset-0 bg-[radial-gradient(80%_40%_at_10%_105%,rgba(255,255,255,0.14),transparent_70%)]" />
+    </>
+  );
   return {
     tone: "dark",
     accent: ALMANAC,
-    bg: gradient,
+    bg: field,
     ambient: <div className="absolute inset-0" style={{ background: sky(c.icon) }} />,
-    scrim: <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/45" />,
+    scrim: <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/50" />,
     content: (
       <>
-        <div className="flex shrink-0 items-center gap-3">
-          <Chip accent={ALMANAC}>Weather</Chip>
-        </div>
-        <div className="mt-5 shrink-0">
-          <h2 className="text-[clamp(2rem,8vw,3rem)] font-black leading-tight tracking-tight" style={SERIF}>
-            {cityLabel(a.city, 1)}
-          </h2>
-          {c.conditions && <p className="mt-1 text-base text-foreground/80">{c.conditions}</p>}
-        </div>
-        <div className="my-auto flex items-center justify-between gap-4 py-4">
-          <Roll className="text-[clamp(5.5rem,30vw,10rem)] font-semibold leading-[0.85] tracking-[-0.06em] tabular-nums">{round(c.temp)}°</Roll>
-          <div className="flex flex-col items-end gap-2 text-right">
-            <span aria-hidden className="text-6xl leading-none sm:text-7xl">
-              {glyph(c.icon)}
-            </span>
-            {today && (
-              <span className="font-mono text-sm text-foreground/80 tabular-nums">
-                {round(today.high)}° / {round(today.low)}°
-              </span>
-            )}
+        <AlmanacHead label="Weather" />
+        <div className="mt-5 flex shrink-0 items-start justify-between gap-4 [@media(max-height:640px)]:mt-3">
+          <div className="min-w-0">
+            <h2 className="truncate text-[clamp(1.75rem,8vw,2.75rem)] font-black leading-tight tracking-tight" style={SERIF}>
+              {cityLabel(a.city, 1)}
+            </h2>
+            {c.conditions && <p className="mt-0.5 truncate text-base text-foreground/80">{c.conditions}</p>}
           </div>
+          <span aria-hidden className="shrink-0 text-[clamp(3rem,14vw,4.5rem)] leading-none drop-shadow-[0_6px_18px_rgba(0,0,0,0.35)]">
+            {glyph(c.icon)}
+          </span>
+        </div>
+        <div className="my-auto flex shrink-0 flex-wrap items-end justify-between gap-x-4 gap-y-2 py-4">
+          <Roll className="text-[clamp(5rem,28vw,9.5rem)] font-semibold leading-[0.85] tracking-[-0.06em] tabular-nums">{round(c.temp)}°</Roll>
+          {today && (
+            <div className="flex gap-4 pb-2 font-mono tabular-nums">
+              <div>
+                <p className="text-xs font-sans text-foreground/70">High</p>
+                <p className="text-[clamp(1.5rem,7vw,2.25rem)] font-bold leading-none">{round(today.high)}°</p>
+              </div>
+              <div>
+                <p className="text-xs font-sans text-foreground/70">Low</p>
+                <p className="text-[clamp(1.5rem,7vw,2.25rem)] font-bold leading-none text-foreground/75">{round(today.low)}°</p>
+              </div>
+            </div>
+          )}
         </div>
         <div className="flex shrink-0 flex-col gap-2.5">
-          <div className="grid grid-cols-3 gap-2.5">
-            {stats.map(([k, v]) => (
-              <div key={k} className={cn(GLASS, "rounded-2xl px-3 py-2.5")}>
+          <div className="grid grid-cols-3 gap-2">
+            {stats.slice(0, 3).map(([k, v]) => (
+              <div key={k} className={cn(GLASS, "min-w-0 rounded-2xl px-3 py-2")}>
                 <p className="text-xs text-foreground/70">{k}</p>
-                <p className="mt-0.5 font-mono text-lg font-semibold tabular-nums">{v}</p>
+                <p className="mt-0.5 truncate font-mono text-base font-semibold tabular-nums">{v}</p>
               </div>
             ))}
           </div>
-          {a.data.forecast.length > 0 && (
-            <div className={cn(GLASS, "grid grid-cols-5 gap-1 rounded-2xl px-2 py-3 [@media(max-height:640px)]:hidden")}>
-              {a.data.forecast.slice(0, 5).map((d, di) => {
-                // Only day 0 is reconciled: it is the one the current reading can contradict.
-                const r = di === 0 ? todayRange(c.temp, d.tempmax, d.tempmin) : { high: d.tempmax, low: d.tempmin };
+          {stats.length > 3 && (
+            <div className="grid grid-cols-2 gap-2 [@media(max-height:700px)]:hidden">
+              {stats.slice(3).map(([k, v]) => (
+                <div key={k} className={cn(GLASS, "flex min-w-0 items-baseline justify-between gap-2 rounded-2xl px-3 py-2")}>
+                  <p className="text-xs text-foreground/70">{k}</p>
+                  <p className="truncate font-mono text-sm font-semibold tabular-nums">{v}</p>
+                </div>
+              ))}
+            </div>
+          )}
+          {days.length > 0 && (
+            <ul className={cn(GLASS, "flex flex-col rounded-2xl px-3 py-1.5 [@media(max-height:640px)]:hidden")}>
+              {days.map((d, i) => {
+                const r = ranges[i];
+                const bar = rangeBar(r.low, r.high, min, max);
                 return (
-                  <div key={d.date} className="flex flex-col items-center gap-1 text-center">
-                    <p className="text-xs text-foreground/70">
-                      {new Date(`${d.date}T12:00:00`).toLocaleDateString("en-US", { weekday: "short" })}
-                    </p>
-                    <p aria-hidden className="text-xl leading-none">
+                  <li
+                    key={d.date}
+                    className={cn(
+                      "grid grid-cols-[2.6rem_1.6rem_2.2rem_2rem_1fr_2rem] items-center gap-1.5 py-1.5 text-sm",
+                      i >= 3 && "[@media(max-height:760px)]:hidden",
+                    )}
+                  >
+                    <span className="text-foreground/80">
+                      {i === 0 ? "Today" : new Date(`${d.date}T12:00:00`).toLocaleDateString("en-US", { weekday: "short" })}
+                    </span>
+                    <span aria-hidden className="text-center text-lg leading-none">
                       {glyph(d.icon)}
-                    </p>
-                    <p className="font-mono text-xs tabular-nums">
-                      {round(r.high)}°<span className="text-foreground/60">/{round(r.low)}°</span>
-                    </p>
-                  </div>
+                    </span>
+                    <span className="font-mono text-[11px] font-semibold text-sky-200 tabular-nums">
+                      {d.precipprob != null && d.precipprob >= 10 ? `${Math.round(d.precipprob)}%` : ""}
+                    </span>
+                    <span className="text-right font-mono text-foreground/65 tabular-nums">{round(r.low)}°</span>
+                    <span className="relative h-1.5 rounded-full bg-white/15">
+                      {bar && (
+                        <span
+                          className="absolute inset-y-0 rounded-full bg-gradient-to-r from-sky-300 via-amber-200 to-orange-400"
+                          style={{ left: `${bar.from * 100}%`, right: `${(1 - bar.to) * 100}%` }}
+                        />
+                      )}
+                    </span>
+                    <span className="font-mono font-semibold tabular-nums">{round(r.high)}°</span>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           )}
         </div>
       </>
@@ -727,18 +934,16 @@ function weatherLook(a: Extract<AlmanacItem["almanac"], { type: "weather" }>): L
   };
 }
 
-/** A typographic Almanac card: the theme's field washed in the Almanac colour, a chip, and the content centred by auto
- *  margins (not justify-center), so content taller than the stage clips at the foot, never its heading. */
-function typeLook(chip: string, content: React.ReactNode): Look {
+/** A typographic Almanac card: its own field, a chip, and the content centred by auto margins (not justify-center), so
+ *  content taller than the stage clips at the foot, never its heading. */
+function typeLook(chip: string, bg: React.ReactNode, content: React.ReactNode, accent: string = ALMANAC): Look {
   return {
     tone: "theme",
     accent: ALMANAC,
-    bg: <Wash accent={ALMANAC} />,
+    bg,
     content: (
       <>
-        <div className="flex shrink-0 items-center gap-3">
-          <Chip accent={ALMANAC}>{chip}</Chip>
-        </div>
+        <AlmanacHead label={chip} accent={accent} />
         <div className="my-auto w-full min-h-0 py-5">{content}</div>
       </>
     ),
@@ -749,9 +954,312 @@ function typeLook(chip: string, content: React.ReactNode): Look {
 const ONTHISDAY_SHOWN = 5;
 
 function factSize(text: string) {
-  if (text.length < 110) return "text-[clamp(1.9rem,8vw,3rem)]";
-  if (text.length < 220) return "text-[clamp(1.5rem,6vw,2.25rem)]";
-  return "text-xl sm:text-2xl";
+  if (text.length < 110) return "text-[clamp(2rem,8.5vw,3.25rem)]";
+  if (text.length < 220) return "text-[clamp(1.55rem,6.4vw,2.4rem)]";
+  return "text-[clamp(1.25rem,5vw,1.75rem)]";
+}
+
+function wordSize(word: string) {
+  if (word.length <= 8) return "text-[clamp(3.5rem,17vw,6.5rem)]";
+  if (word.length <= 13) return "text-[clamp(2.6rem,12vw,5rem)]";
+  return "text-[clamp(2rem,9vw,3.75rem)]";
+}
+
+/** A small chip inside a typographic card's content. */
+function Tag({ children, className, style }: { children: React.ReactNode; className?: string; style?: CSSProperties }) {
+  return (
+    <span
+      className={cn("inline-flex h-7 max-w-full items-center rounded-full bg-foreground/[0.07] px-3 text-sm ring-1 ring-inset ring-foreground/10", className)}
+      style={style}
+    >
+      <span className="truncate">{children}</span>
+    </span>
+  );
+}
+
+function wordLook(w: Extract<AlmanacItem["almanac"], { type: "word" }>["word"]): Look {
+  const tint = TINT.word;
+  const title = (
+    <p className={cn("break-words font-black leading-[0.92] tracking-tight [hyphens:auto]", wordSize(w.title))} style={SERIF}>
+      {w.title}
+    </p>
+  );
+  return typeLook(
+    "Word Of The Day",
+    <Field tint={tint} texture={RULED} />,
+    <>
+      {w.link ? (
+        <a href={w.link} target="_blank" rel="noopener noreferrer" draggable={false} className="block decoration-2 underline-offset-8 hover:underline">
+          {title}
+        </a>
+      ) : (
+        title
+      )}
+      {(w.pronunciation || w.part_of_speech) && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {w.pronunciation && <Tag className="font-mono">\{w.pronunciation}\</Tag>}
+          {w.part_of_speech && (
+            <Tag className="italic" style={{ ...SERIF, color: tint }}>
+              {w.part_of_speech}
+            </Tag>
+          )}
+        </div>
+      )}
+      {w.definition && (
+        <p className="mt-6 text-[clamp(1.2rem,5vw,1.6rem)] leading-snug line-clamp-5 [text-wrap:pretty]" style={SERIF}>
+          {w.definition}
+        </p>
+      )}
+      {w.example && (
+        <p
+          className="mt-5 rounded-r-2xl border-l-4 bg-foreground/[0.05] py-3 pl-4 pr-3 text-base italic leading-relaxed text-muted-foreground line-clamp-4 [@media(max-height:700px)]:hidden"
+          style={{ borderColor: tint, ...SERIF }}
+        >
+          {w.example}
+        </p>
+      )}
+      {!w.definition && w.description && <p className="mt-6 text-base leading-relaxed text-muted-foreground line-clamp-6">{w.description}</p>}
+    </>,
+    tint,
+  );
+}
+
+function factLook(fact: Extract<AlmanacItem["almanac"], { type: "fact" }>["fact"]): Look {
+  const field = (
+    <div
+      className="absolute inset-0"
+      style={{
+        background:
+          "radial-gradient(70% 50% at 0% 0%, hsl(285 85% 62% / 0.9), transparent 70%), radial-gradient(80% 60% at 100% 100%, hsl(330 85% 55% / 0.75), transparent 70%), linear-gradient(160deg, hsl(262 75% 38%), hsl(250 70% 18%))",
+      }}
+    >
+      <div className="absolute inset-0 opacity-40" style={{ backgroundImage: "radial-gradient(rgba(255,255,255,0.22) 1px, transparent 1.4px)", backgroundSize: "14px 14px" }} />
+    </div>
+  );
+  const source = fact.source_url ?? fact.permalink ?? null;
+  return {
+    tone: "dark",
+    accent: ALMANAC,
+    bg: field,
+    content: (
+      <>
+        <AlmanacHead label="Fact" accent="hsl(320 90% 75%)" />
+        <div className="my-auto w-full min-h-0 py-5">
+          <span aria-hidden className="-mb-10 block text-[9rem] font-black leading-none text-white/30 sm:-mb-12 sm:text-[11rem]" style={SERIF}>
+            &ldquo;
+          </span>
+          <p className={cn("font-black leading-[1.12] tracking-[-0.015em] [text-wrap:pretty]", factSize(fact.text))} style={SERIF}>
+            {fact.text}
+          </p>
+          {fact.source && (
+            <p className="mt-6">
+              {source ? (
+                <a
+                  href={source}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  draggable={false}
+                  className="inline-flex h-8 max-w-full items-center rounded-full bg-white/15 px-3.5 text-sm font-semibold ring-1 ring-inset ring-white/20 hover:bg-white/25"
+                >
+                  <span className="truncate">{fact.source}</span>
+                </a>
+              ) : (
+                <span className="text-sm text-foreground/75">{fact.source}</span>
+              )}
+            </p>
+          )}
+        </div>
+      </>
+    ),
+  };
+}
+
+function holidaysLook(holidays: Extract<AlmanacItem["almanac"], { type: "holidays" }>["holidays"]): Look {
+  const tint = TINT.holidays;
+  const todayKey = easternDayKey(new Date());
+  return typeLook(
+    "Upcoming Holidays",
+    <Field tint={tint} texture={DOTS} />,
+    <ul className="grid grid-cols-2 gap-2.5 sm:gap-3">
+      {holidays.slice(0, 6).map((h, i) => {
+        const d = new Date(`${h.date}T12:00:00`);
+        const left = countdownLabel(h.date, todayKey);
+        return (
+          <li
+            key={`${h.date}-${h.name}`}
+            className={cn(
+              "flex min-w-0 flex-col overflow-hidden rounded-2xl bg-background/80 shadow-[0_10px_30px_-18px_rgba(0,0,0,0.6)] ring-1 ring-inset ring-foreground/10",
+              i >= 4 && "[@media(max-height:780px)]:hidden",
+            )}
+          >
+            <span className="flex h-7 items-center justify-between px-3 text-xs font-bold text-white" style={{ backgroundColor: tint }}>
+              <span>{d.toLocaleDateString("en-US", { month: "short" })}</span>
+              <span className="font-normal opacity-85">{d.toLocaleDateString("en-US", { weekday: "short" })}</span>
+            </span>
+            <span className="flex min-h-0 flex-1 flex-col px-3 pb-3 pt-2">
+              <span className="font-mono text-[clamp(2rem,10vw,2.75rem)] font-bold leading-none tabular-nums">{d.getDate()}</span>
+              <span className="mt-1.5 text-[15px] font-semibold leading-snug line-clamp-2" style={SERIF}>
+                {h.name}
+              </span>
+              {left && (
+                <span className="mt-auto pt-2 text-xs font-semibold tabular-nums" style={{ color: tint }}>
+                  {left}
+                </span>
+              )}
+            </span>
+          </li>
+        );
+      })}
+    </ul>,
+    tint,
+  );
+}
+
+function onThisDayLook(events: Extract<AlmanacItem["almanac"], { type: "onthisday" }>["events"]): Look {
+  const tint = TINT.onthisday;
+  const today = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric" });
+  return typeLook(
+    "On This Day",
+    <Field tint={tint} texture={HATCH} />,
+    <>
+      <p className="text-[clamp(2.5rem,12vw,4.25rem)] font-black leading-none tracking-tight" style={SERIF}>
+        {today}
+      </p>
+      <ol className="relative mt-6 flex flex-col gap-3.5 before:absolute before:bottom-2 before:left-[1.75rem] before:top-2 before:w-0.5 before:rounded-full before:bg-[color:var(--otd)] before:opacity-40" style={{ "--otd": tint } as CSSProperties}>
+        {events.slice(0, ONTHISDAY_SHOWN).map((e, i) => {
+          const body = (
+            <>
+              <span
+                className="relative z-10 inline-flex h-7 w-14 shrink-0 items-center justify-center rounded-full font-mono text-xs font-bold text-white tabular-nums"
+                style={{ backgroundColor: tint }}
+              >
+                {e.year ?? "–"}
+              </span>
+              <span className="min-w-0 pt-0.5 text-[15px] leading-snug line-clamp-3">{e.text}</span>
+            </>
+          );
+          return (
+            <li key={`${e.year}-${i}`} className={cn(i >= 3 && "[@media(max-height:760px)]:hidden")}>
+              {e.url ? (
+                <a href={e.url} target="_blank" rel="noopener noreferrer" draggable={false} className="flex items-start gap-3 hover:underline">
+                  {body}
+                </a>
+              ) : (
+                <div className="flex items-start gap-3">{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+    </>,
+    tint,
+  );
+}
+
+function wikipediaLook(p: Extract<AlmanacItem["almanac"], { type: "wikipedia" }>["page"]): Look {
+  const text = (
+    <>
+      <p className="text-[clamp(2.1rem,9.5vw,3.5rem)] font-black leading-[1.02] tracking-tight [text-wrap:balance] group-hover:underline" style={SERIF}>
+        {p.title}
+      </p>
+      {p.description && <p className="mt-2 text-base text-foreground/75">{p.description}</p>}
+      {p.extract && <p className="mt-4 text-base leading-relaxed line-clamp-5 [@media(max-height:700px)]:line-clamp-3">{p.extract}</p>}
+    </>
+  );
+  if (!p.thumbnail) {
+    const tint = TINT.wikipedia;
+    return typeLook(
+      "Wikipedia",
+      <Field tint={tint}>
+        <span aria-hidden className="absolute bottom-[4%] right-[8%] select-none text-[min(80vw,26rem)] font-black leading-none opacity-[0.06]" style={SERIF}>
+          W
+        </span>
+      </Field>,
+      <a href={p.url ?? undefined} target="_blank" rel="noopener noreferrer" draggable={false} className="group block">
+        {text}
+      </a>,
+      tint,
+    );
+  }
+  const glow = <Glow accent={TINT.wikipedia} />;
+  return {
+    tone: "dark",
+    accent: ALMANAC,
+    bg: <Photo src={p.thumbnail} blur fallback={glow} />,
+    ambient: <Photo src={p.thumbnail} blur fallback={glow} />,
+    scrim: <div aria-hidden className="pointer-events-none absolute inset-0 bg-black/45" />,
+    content: (
+      <>
+        <AlmanacHead label="Wikipedia" />
+        <a href={p.url ?? undefined} target="_blank" rel="noopener noreferrer" draggable={false} className="group mt-auto flex min-h-0 flex-col gap-4 pt-4">
+          <ThumbImage
+            src={p.thumbnail}
+            loading="eager"
+            draggable={false}
+            className="max-h-[34vh] w-auto max-w-full self-start rounded-2xl object-contain shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)] ring-1 ring-white/20 [@media(max-height:680px)]:hidden"
+          />
+          <div className={cn(GLASS, "p-5")}>{text}</div>
+        </a>
+      </>
+    ),
+  };
+}
+
+function countryLook(k: Extract<AlmanacItem["almanac"], { type: "country" }>["country"]): Look {
+  const fmt = (n: number | null) => (n == null ? "–" : n.toLocaleString());
+  const facts: [string, string][] = [
+    ["Capital", k.capital ?? "–"],
+    ["Region", k.subregion ?? k.region ?? "–"],
+    ["Population", fmt(k.population)],
+    ["Area", k.area_km2 ? `${fmt(k.area_km2)} km²` : "–"],
+    ["Languages", k.languages.slice(0, 2).join(", ") || "–"],
+    ["Currency", k.currencies.map((c) => c.code).filter(Boolean).join(", ") || "–"],
+  ];
+  const glow = <Glow accent={ALMANAC} />;
+  return {
+    tone: "dark",
+    accent: ALMANAC,
+    bg: <Photo src={k.flag_png} blur fallback={glow} />,
+    ambient: <Photo src={k.flag_png} blur fallback={glow} />,
+    scrim: <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/45 via-black/55 to-black/80" />,
+    content: (
+      <>
+        <AlmanacHead label="Country Of The Day" />
+        <div className="my-auto flex min-h-0 w-full flex-col py-4">
+          <div className="flex items-end gap-4">
+            <ThumbImage
+              src={k.flag_png}
+              loading="eager"
+              draggable={false}
+              className="h-[clamp(3.5rem,16vw,5rem)] w-auto rounded-lg shadow-[0_16px_40px_-14px_rgba(0,0,0,0.85)] ring-1 ring-white/25"
+              fallback={
+                <span aria-hidden className="text-[4.5rem] leading-none">
+                  {k.flag_emoji}
+                </span>
+              }
+            />
+          </div>
+          <p className="mt-4 text-[clamp(2.25rem,10vw,3.5rem)] font-black leading-[1.02] tracking-tight [text-wrap:balance]" style={SERIF}>
+            {k.name_common}
+          </p>
+          {k.name_official && k.name_official !== k.name_common && <p className="mt-1 text-sm text-foreground/75">{k.name_official}</p>}
+          {k.lat != null && k.lng != null && (
+            <div className={cn(GLASS, "mt-5 overflow-hidden rounded-2xl p-1.5 [@media(max-height:760px)]:hidden")}>
+              <CountryMap lat={k.lat} lng={k.lng} name={k.name_common} ccn3={k.ccn3} areaKm2={k.area_km2} className="h-[140px] overflow-hidden rounded-xl" />
+            </div>
+          )}
+          <dl className={cn(GLASS, "mt-3 grid grid-cols-2 gap-x-4 gap-y-3 rounded-2xl p-4")}>
+            {facts.map(([label, v]) => (
+              <div key={label} className="min-w-0">
+                <dt className="text-xs text-foreground/70">{label}</dt>
+                <dd className="truncate text-base font-semibold">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </>
+    ),
+  };
 }
 
 function almanacLook(item: AlmanacItem): Look {
@@ -759,178 +1267,18 @@ function almanacLook(item: AlmanacItem): Look {
   switch (a.type) {
     case "weather":
       return weatherLook(a);
-    case "word": {
-      const w = a.word;
-      const title = (
-        <p className="break-words text-[clamp(3rem,15vw,5.75rem)] font-black leading-[0.95] tracking-tight [hyphens:auto]" style={SERIF}>
-          {w.title}
-        </p>
-      );
-      return typeLook(
-        "Word Of The Day",
-        <>
-          {w.link ? (
-            <a href={w.link} target="_blank" rel="noopener noreferrer" draggable={false} className="block decoration-2 underline-offset-8 hover:underline">
-              {title}
-            </a>
-          ) : (
-            title
-          )}
-          {(w.pronunciation || w.part_of_speech) && (
-            <p className="mt-3 text-base text-muted-foreground">
-              {w.pronunciation && <span className="font-mono text-sm">\{w.pronunciation}\</span>}
-              {w.part_of_speech && (
-                <span className="ml-2 italic" style={{ ...SERIF, color: ALMANAC }}>
-                  {w.part_of_speech}
-                </span>
-              )}
-            </p>
-          )}
-          {w.definition && (
-            <p className="mt-6 text-xl leading-relaxed line-clamp-5 sm:text-2xl" style={SERIF}>
-              {w.definition}
-            </p>
-          )}
-          {w.example && (
-            <p className="mt-5 border-l-[3px] pl-4 text-base italic leading-relaxed text-muted-foreground line-clamp-3" style={{ borderColor: ALMANAC }}>
-              {w.example}
-            </p>
-          )}
-          {!w.definition && w.description && <p className="mt-6 text-base leading-relaxed text-muted-foreground line-clamp-6">{w.description}</p>}
-        </>,
-      );
-    }
+    case "word":
+      return wordLook(a.word);
     case "fact":
-      return typeLook(
-        "Fact",
-        <>
-          <span aria-hidden className="-mb-6 block text-[7rem] font-black leading-none sm:-mb-8 sm:text-[9rem]" style={{ ...SERIF, color: ALMANAC }}>
-            &ldquo;
-          </span>
-          <p className={cn("font-bold leading-[1.2] tracking-[-0.01em] [text-wrap:pretty]", factSize(a.fact.text))} style={SERIF}>
-            {a.fact.text}
-          </p>
-        </>,
-      );
+      return factLook(a.fact);
     case "holidays":
-      return typeLook(
-        "Upcoming Holidays",
-        <ul className="flex flex-col divide-y divide-border">
-          {a.holidays.slice(0, 6).map((h, i) => {
-            const d = new Date(`${h.date}T12:00:00`);
-            return (
-              <li key={`${h.date}-${h.name}`} className={cn("flex items-center gap-4 py-3", i >= 4 && "[@media(max-height:740px)]:hidden")}>
-                <span className="flex w-14 shrink-0 flex-col items-center leading-none">
-                  <span className="text-xs font-semibold" style={{ color: ALMANAC }}>
-                    {d.toLocaleDateString("en-US", { month: "short" })}
-                  </span>
-                  <span className="mt-1 font-mono text-3xl font-bold tabular-nums">{d.getDate()}</span>
-                </span>
-                <span className="min-w-0 text-lg leading-snug line-clamp-2 sm:text-xl" style={SERIF}>
-                  {h.name}
-                </span>
-              </li>
-            );
-          })}
-        </ul>,
-      );
-    case "onthisday": {
-      const today = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric" });
-      return typeLook(
-        "On This Day",
-        <>
-          <p className="text-[clamp(2.5rem,11vw,4rem)] font-black leading-none tracking-tight" style={SERIF}>
-            {today}
-          </p>
-          <ul className="mt-6 flex flex-col gap-4">
-            {a.events.slice(0, ONTHISDAY_SHOWN).map((e, i) => {
-              const body = (
-                <>
-                  <span className="w-14 shrink-0 font-mono text-lg font-bold tabular-nums" style={{ color: ALMANAC }}>
-                    {e.year}
-                  </span>
-                  <span className="min-w-0 text-[15px] leading-snug line-clamp-3">{e.text}</span>
-                </>
-              );
-              return (
-                <li key={`${e.year}-${i}`} className={cn(i >= 3 && "[@media(max-height:740px)]:hidden")}>
-                  {e.url ? (
-                    <a href={e.url} target="_blank" rel="noopener noreferrer" draggable={false} className="flex items-baseline gap-3 hover:underline">
-                      {body}
-                    </a>
-                  ) : (
-                    <div className="flex items-baseline gap-3">{body}</div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </>,
-      );
-    }
-    case "wikipedia": {
-      const p = a.page;
-      return typeLook(
-        "Wikipedia",
-        <a href={p.url ?? undefined} target="_blank" rel="noopener noreferrer" draggable={false} className="group block">
-          <ThumbImage
-            src={p.thumbnail}
-            loading="eager"
-            draggable={false}
-            className="mb-6 size-28 rounded-2xl object-cover shadow-lg ring-1 ring-border sm:size-32 [@media(max-height:680px)]:hidden"
-          />
-          <p className="text-[clamp(2.25rem,10vw,3.75rem)] font-black leading-[1.02] tracking-tight group-hover:underline" style={SERIF}>
-            {p.title}
-          </p>
-          {p.description && <p className="mt-3 text-base text-muted-foreground">{p.description}</p>}
-          {p.extract && <p className="mt-5 text-base leading-relaxed line-clamp-6 [@media(max-height:700px)]:line-clamp-3">{p.extract}</p>}
-        </a>,
-      );
-    }
-    case "country": {
-      const k = a.country;
-      const fmt = (n: number | null) => (n == null ? "–" : n.toLocaleString());
-      const facts: [string, string][] = [
-        ["Capital", k.capital ?? "–"],
-        ["Region", k.subregion ?? k.region ?? "–"],
-        ["Population", fmt(k.population)],
-        ["Area", k.area_km2 ? `${fmt(k.area_km2)} km²` : "–"],
-        ["Languages", k.languages.slice(0, 2).join(", ") || "–"],
-        ["Currency", k.currencies.map((c) => c.code).filter(Boolean).join(", ") || "–"],
-      ];
-      return typeLook(
-        "Country Of The Day",
-        <>
-          <div className="flex items-end gap-4">
-            <span aria-hidden className="text-[4.5rem] leading-none sm:text-[5.5rem]">
-              {k.flag_emoji}
-            </span>
-          </div>
-          <p className="mt-3 text-[clamp(2.25rem,10vw,3.5rem)] font-black leading-[1.02] tracking-tight" style={SERIF}>
-            {k.name_common}
-          </p>
-          {k.name_official && k.name_official !== k.name_common && <p className="mt-1 text-sm text-muted-foreground">{k.name_official}</p>}
-          {k.lat != null && k.lng != null && (
-            <CountryMap
-              lat={k.lat}
-              lng={k.lng}
-              name={k.name_common}
-              ccn3={k.ccn3}
-              areaKm2={k.area_km2}
-              className="mt-5 h-[150px] overflow-hidden rounded-2xl ring-1 ring-border [@media(max-height:760px)]:hidden"
-            />
-          )}
-          <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3">
-            {facts.map(([label, v]) => (
-              <div key={label} className="min-w-0">
-                <dt className="text-xs text-muted-foreground">{label}</dt>
-                <dd className="truncate text-base font-semibold">{v}</dd>
-              </div>
-            ))}
-          </dl>
-        </>,
-      );
-    }
+      return holidaysLook(a.holidays);
+    case "onthisday":
+      return onThisDayLook(a.events);
+    case "wikipedia":
+      return wikipediaLook(a.page);
+    case "country":
+      return countryLook(a.country);
   }
 }
 
@@ -1040,7 +1388,8 @@ export type CardProps = {
   /** The settled card: focusable, and the one Enter opens. */
   current: boolean;
   linkRef?: Ref<HTMLElement>;
-  spark: SparkPoint[] | null;
+  /** A quote's month of closes by stock id (null while loading or not fetched). */
+  sparkFor: (stockId: string) => SparkPoint[] | null;
   favoriteSides: (item: GameItem) => { home: boolean; away: boolean };
   /** ESPN detail for a game card (components/scroll/use-game-detail.ts), else null. */
   gameDetail: GameDetail | null;
@@ -1049,7 +1398,12 @@ export type CardProps = {
 };
 
 /** Every mounted card is on screen or one swipe away, so its images load eagerly. */
-function lookFor(item: ScrollItem, spark: SparkPoint[] | null, favoriteSides: CardProps["favoriteSides"], gameDetail: GameDetail | null): Look {
+function lookFor(
+  item: Exclude<ScrollItem, IndicesItem>,
+  sparkFor: CardProps["sparkFor"],
+  favoriteSides: CardProps["favoriteSides"],
+  gameDetail: GameDetail | null,
+): Look {
   switch (item.kind) {
     case "story":
       return storyLook(item);
@@ -1058,7 +1412,7 @@ function lookFor(item: ScrollItem, spark: SparkPoint[] | null, favoriteSides: Ca
     case "game":
       return gameLook(item, favoriteSides(item), gameDetail);
     case "quote":
-      return quoteLook(item, spark);
+      return quoteLook(item, sparkFor(item.stockId));
     case "video":
       return videoLook(item);
     case "podcast":
@@ -1068,7 +1422,7 @@ function lookFor(item: ScrollItem, spark: SparkPoint[] | null, favoriteSides: Ca
   }
 }
 
-export function ScrollCard({ card, current, linkRef, spark, favoriteSides, gameDetail, seenToday, onRetry }: CardProps) {
+export function ScrollCard({ card, current, linkRef, sparkFor, favoriteSides, gameDetail, seenToday, onRetry }: CardProps) {
   const router = useRouter();
   const tab = current ? 0 : -1;
 
@@ -1077,7 +1431,38 @@ export function ScrollCard({ card, current, linkRef, spark, favoriteSides, gameD
   if (card.kind === "caughtUp") return <CaughtUpCard count={seenToday} current={current} />;
 
   const item = card.item;
-  const look = lookFor(item, spark, favoriteSides, gameDetail);
+
+  // The Indices card has no single link: each box is its own. Enter on the card (its own keydown, or the deck's click()
+  // with no pointer behind it, detail 0) opens the first box; a pointer click between boxes does nothing.
+  if (item.kind === "indices") {
+    const first = item.href;
+    const open = () => first && router.push(first);
+    return (
+      <CardFrame tone="theme" accent={CATEGORY_ACCENT.markets} ambient={<Wash accent={CATEGORY_ACCENT.markets} />}>
+        <div
+          data-depth
+          ref={linkRef as Ref<HTMLDivElement>}
+          role="group"
+          tabIndex={tab}
+          aria-label="Indices"
+          className={cn(WINDOW, "bg-background")}
+          onClick={(e) => {
+            if (e.detail === 0 && !(e.target as HTMLElement).closest("a")) open();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && e.target === e.currentTarget) {
+              e.preventDefault();
+              open();
+            }
+          }}
+        >
+          <Layers bg={<Wash accent={CATEGORY_ACCENT.markets} />}>{indicesContent(item, sparkFor, tab)}</Layers>
+        </div>
+      </CardFrame>
+    );
+  }
+
+  const look = lookFor(item, sparkFor, favoriteSides, gameDetail);
   const label = cardLabel(item);
   const windowClass = cn(WINDOW, look.tone === "theme" ? "bg-background" : "bg-neutral-950");
   const layers = (
@@ -1163,10 +1548,12 @@ function cardLabel(item: ScrollItem): string {
       return `${item.game.away.name} at ${item.game.home.name}`;
     case "quote":
       return item.ticker;
+    case "indices":
+      return "Indices";
     case "video":
       return item.title;
     case "podcast":
-      return item.name;
+      return item.episode ? `${item.name}: ${item.episode.title}` : item.name;
     case "almanac": {
       const a = item.almanac;
       return a.type === "weather" ? a.city : a.type === "wikipedia" ? a.page.title : a.type === "word" ? a.word.title : CATEGORY_LABEL.almanac;

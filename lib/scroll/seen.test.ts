@@ -47,6 +47,8 @@ test("key builders", () => {
   assert.equal(seenKey.game("g", "final"), "game:g:final");
   // 02:00 UTC Dec 9 is still Dec 8 in New York.
   assert.equal(seenKey.quote("aapl", "2026-12-09T02:00:00Z"), "quote:AAPL:2026-12-08");
+  assert.equal(seenKey.indices("2026-12-09T02:00:00Z"), "indices:2026-12-08");
+  assert.equal(seenKey.indices("2026-12-09T21:00:00Z"), "indices:2026-12-09");
   assert.equal(seenKey.marketStory("market", "1"), "mnews:1");
   assert.equal(seenKey.marketStory("company", "1"), "cnews:1");
   assert.equal(seenKey.fact("Bananas are berries."), seenKey.fact("Bananas are berries."));

@@ -27,6 +27,7 @@ const item = (category: Category, key: string): ScrollItem => ({
   showId: key,
   name: key,
   imageUrl: null,
+  episode: null,
 });
 
 const list = (cat: Category, keys: string[], extra: Partial<CategoryList> = {}): CategoryList => ({
@@ -80,8 +81,11 @@ test("down at the end with no more wraps to the next category's first unseen ite
   assert.equal(key(r.state), "g2");
 });
 
-test("Almanac wraps to News", () => {
-  const r = step(at(lists(), "almanac", 1), "down", {});
+test("Almanac runs into Media, and Media (last, Iain 2026-12-09) wraps to News", () => {
+  const a = step(at(lists(), "almanac", 1), "down", {});
+  assert.equal(a.state.cat, "media");
+  assert.equal(key(a.state), "v1");
+  const r = step(at(lists(), "media", 0), "down", {});
   assert.equal(r.state.cat, "news");
   assert.equal(key(r.state), "n1");
 });
@@ -100,9 +104,10 @@ test("left and right are cyclic, skip empty lists and keep each category's place
   s = step(s, "left", {}).state;
   assert.equal(key(s), "n2");
   s = step(s, "left", {}).state;
-  assert.equal(s.cat, "almanac");
+  assert.equal(s.cat, "media");
+  assert.equal(step(s, "left", {}).state.cat, "almanac");
   assert.equal(step(s, "right", {}).state.cat, "news");
-  assert.equal(jump(s, "games").state.cat, "almanac");
+  assert.equal(jump(s, "games").state.cat, "media");
 });
 
 test("caught up only once every list is exhausted and every key seen", () => {

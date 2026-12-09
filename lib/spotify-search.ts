@@ -4,6 +4,8 @@ import "server-only";
 // "look up a podcast to favorite" UI. Read-only and user-triggered — not
 // part of the ETL, so it isn't subject to the ETL's rate/perf constraints.
 
+import { shapeEpisode, type PodcastEpisode } from "@/lib/scroll/episodes";
+
 type CachedToken = { token: string; expiresAt: number };
 let cachedToken: CachedToken | null = null;
 
@@ -112,4 +114,29 @@ export async function getShowImages(
     }
   }
   return out;
+}
+
+/** Each show's latest episode, keyed by show ID (Iain, 2026-12-09: /scroll's podcast cards show it). Spotify has no
+ *  batch endpoint for this, so it is one /v1/shows/{id}/episodes?limit=1 call per show, all in parallel. Failure-soft:
+ *  a show whose call fails (or that has no episode) maps to null. The caller caches it (lib/podcast-episodes.ts). */
+export async function getLatestEpisodes(showIds: string[]): Promise<Record<string, PodcastEpisode | null>> {
+  const ids = [...new Set(showIds)].filter((id) => /^[A-Za-z0-9]+$/.test(id));
+  if (ids.length === 0) return {};
+  const token = await getAccessToken();
+  if (!token) return {};
+
+  const entries = await Promise.all(
+    ids.map(async (id): Promise<[string, PodcastEpisode | null]> => {
+      try {
+        const res = await fetch(`https://api.spotify.com/v1/shows/${id}/episodes?limit=1&market=US`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) return [id, null];
+        return [id, shapeEpisode(await res.json())];
+      } catch {
+        return [id, null];
+      }
+    }),
+  );
+  return Object.fromEntries(entries);
 }

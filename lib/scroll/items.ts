@@ -3,10 +3,13 @@
 import { favoritesFirst, gameIsFavorite, teamIsFavorite, type Favorites } from "@/lib/favorites";
 import { leagueBySlug } from "@/lib/leagues";
 import type { MiscContent } from "@/lib/misc-content";
+import type { PodcastEpisode } from "@/lib/scroll/episodes";
 import { seenKey } from "@/lib/scroll/seen";
 import type {
   AlmanacItem,
   GameItem,
+  IndexBox,
+  IndicesItem,
   MarketStoryItem,
   PodcastItem,
   QuoteItem,
@@ -181,6 +184,43 @@ export function orderQuotes(items: QuoteItem[]): QuoteItem[] {
   return favoritesFirst(sorted, (q) => q.favorite);
 }
 
+/** The Indices card's boxes in order (Iain, 2026-12-09): core ETFs standing in for the indices they track. */
+export const INDEX_TICKERS = ["SPY", "QQQ", "IWM", "VXUS"] as const;
+export const INDEX_NAME: Record<(typeof INDEX_TICKERS)[number], string> = {
+  SPY: "S&P 500",
+  QQQ: "Nasdaq 100",
+  IWM: "Russell 2000",
+  VXUS: "International",
+};
+const isIndexTicker = (t: string): t is (typeof INDEX_TICKERS)[number] => (INDEX_TICKERS as readonly string[]).includes(t);
+
+/** The Indices card from the quotes on hand: the index tickers present, in INDEX_TICKERS order. Null when none are.
+ *  Its seen key is the Eastern day of the newest box's quote, so it counts as seen once per trading day. */
+export function indicesItem(quotes: QuoteItem[]): IndicesItem | null {
+  const boxes: IndexBox[] = [];
+  for (const t of INDEX_TICKERS) {
+    const q = quotes.find((x) => x.ticker === t);
+    if (q) boxes.push({ ...q, indexName: INDEX_NAME[t] });
+  }
+  if (boxes.length === 0) return null;
+  const newest = boxes.reduce((a, b) => (Date.parse(b.quoteTimestamp) > Date.parse(a.quoteTimestamp) ? b : a));
+  return {
+    kind: "indices",
+    key: seenKey.indices(newest.quoteTimestamp),
+    category: "markets",
+    favorite: false,
+    href: boxes[0].href,
+    external: false,
+    boxes,
+  };
+}
+
+/** Splits ordered quotes into the Indices card and the individual quote cards, which then skip the index tickers. */
+export function splitIndices(quotes: QuoteItem[]): { indices: IndicesItem | null; quotes: QuoteItem[] } {
+  const indices = indicesItem(quotes);
+  return { indices, quotes: indices ? quotes.filter((q) => !isIndexTicker(q.ticker)) : quotes };
+}
+
 /** "$123.45"; FX has no "$" and four places ("0.9231"). */
 export function formatQuotePrice(price: number | null, assetType: string): string {
   if (price == null) return "—";
@@ -266,18 +306,30 @@ export function videoItem(r: VideoRow): VideoItem {
   };
 }
 
-export function podcastItem(p: { showId: string; name: string; imageUrl: string | null }, favorite: boolean): PodcastItem {
+/** A show's card. With its latest episode, the card opens that episode and its seen key carries the episode's id. */
+export function podcastItem(
+  p: { showId: string; name: string; imageUrl: string | null },
+  favorite: boolean,
+  episode: PodcastEpisode | null = null,
+): PodcastItem {
   return {
     kind: "podcast",
-    key: seenKey.podcast(p.showId),
+    key: seenKey.podcast(p.showId, episode?.id),
     category: "media",
     favorite,
-    href: `https://open.spotify.com/show/${encodeURIComponent(p.showId)}`,
+    href: episode?.url ?? `https://open.spotify.com/show/${encodeURIComponent(p.showId)}`,
     external: true,
     showId: p.showId,
     name: p.name,
     imageUrl: p.imageUrl,
+    episode,
   };
+}
+
+/** Media's first page: Spotify before YouTube (Iain, 2026-12-09). Favorite podcasts, then the curated shows, then the
+ *  videos; later pages bring only videos, so every podcast stays ahead of them. */
+export function orderMedia(favoritePodcasts: PodcastItem[], curated: PodcastItem[], videos: VideoItem[]): (PodcastItem | VideoItem)[] {
+  return [...favoritesFirst([...favoritePodcasts, ...curated], (p) => p.favorite), ...videos];
 }
 
 /* ── Almanac ─────────────────────────────────────────────────────────────── */

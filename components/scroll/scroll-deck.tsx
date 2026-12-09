@@ -294,9 +294,13 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
   useEffect(() => {
     if (!deck) return;
     const cards = [current, near?.up, near?.down];
+    const ids: string[] = [];
     for (const c of cards) {
-      if (c?.kind !== "item" || c.item.kind !== "quote") continue;
-      const id = c.item.stockId;
+      if (c?.kind !== "item") continue;
+      if (c.item.kind === "quote") ids.push(c.item.stockId);
+      else if (c.item.kind === "indices") ids.push(...c.item.boxes.map((b) => b.stockId));
+    }
+    for (const id of ids) {
       if (sparkCache.has(id)) continue;
       sparkCache.set(id, []);
       fetchSparkline(supabase, id)
@@ -399,12 +403,15 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
   // eslint-disable-next-line react-hooks/purity
   const count = seenToday(seen, Date.now());
 
+  // Read at render: setSparkVersion re-renders the deck when a sparkline lands.
+  const sparkFor = (stockId: string) => sparkCache.get(stockId) ?? null;
+
   const renderCard = (card: Card, isCurrent: boolean) => (
     <ScrollCard
       card={card}
       current={isCurrent}
       linkRef={isCurrent ? (el: HTMLElement | null) => void (currentLink.current = el) : undefined}
-      spark={card.kind === "item" && card.item.kind === "quote" ? (sparkCache.get(card.item.stockId) ?? null) : null}
+      sparkFor={sparkFor}
       favoriteSides={favoriteSides}
       gameDetail={card.kind === "item" && card.item.kind === "game" ? gameDetailFor(card.item) : null}
       seenToday={count}
@@ -448,9 +455,11 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
                     type="button"
                     disabled={!enabled}
                     aria-current={active ? "true" : undefined}
-                    onClick={() => {
+                    onClick={(e) => {
                       const d = deckRef.current;
                       if (!d) return;
+                      // A tapped tab hands focus back to the deck, so the arrows that follow never ring it (Iain, 2026-12-09).
+                      if (e.detail > 0) stage.current?.focus({ preventScroll: true });
                       const r = jump({ ...d, caughtUp: false }, c);
                       fadeIn.current = reduceMotion.current;
                       commit(r.state);

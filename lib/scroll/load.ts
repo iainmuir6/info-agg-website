@@ -4,16 +4,20 @@ import "server-only";
 import { getFavorites } from "@/lib/favorites";
 import { getMiscContent } from "@/lib/misc-content";
 import { buildPodcastList } from "@/lib/podcast-list";
+import { getPodcastEpisodes } from "@/lib/podcast-episodes";
 import { getPodcastImages } from "@/lib/podcast-images";
+import type { PodcastEpisode } from "@/lib/scroll/episodes";
 import type { createClient } from "@/lib/supabase/server";
 import {
   almanacItems,
   fromFavoriteLists,
   marketStoryItem,
   orderGames,
+  orderMedia,
   orderQuotes,
   podcastItem,
   quoteItem,
+  splitIndices,
   toFavoriteLists,
   type FavoriteLists,
 } from "@/lib/scroll/items";
@@ -103,8 +107,10 @@ export async function loadInitialDeck(supabase: ServerClient, userId: string): P
       fetchQuotes(supabase, favorites.tickers),
       fetchFavoriteCompanyNews(supabase, anchor, favorites.tickers),
     ]);
-    const quotes = orderQuotes(quoteRows.map((r) => quoteItem(r, f)).filter((q): q is QuoteItem => q !== null));
-    const coreAndFavTickers = quotes.filter((q) => q.assetType === "stock").map((q) => q.ticker);
+    const allQuotes = orderQuotes(quoteRows.map((r) => quoteItem(r, f)).filter((q): q is QuoteItem => q !== null));
+    // The Indices card leads Markets, and its four tickers are not repeated as quote cards (Iain, 2026-12-09).
+    const { indices, quotes } = splitIndices(allQuotes);
+    const coreAndFavTickers = allQuotes.filter((q) => q.assetType === "stock").map((q) => q.ticker);
     const favNews = favNewsRows.map((r) => marketStoryItem(r, "company", f));
     const ctx: PageContext = { anchor, favorites, coreAndFavTickers };
     const start: Pagers["markets"] = {
@@ -117,7 +123,7 @@ export async function loadInitialDeck(supabase: ServerClient, userId: string): P
     };
     const page = await fetchMarketNewsPage(supabase, ctx, start);
     return {
-      items: [...quotes.filter((q) => q.favorite), ...favNews, ...quotes.filter((q) => !q.favorite), ...page.items],
+      items: [...(indices ? [indices] : []), ...quotes.filter((q) => q.favorite), ...favNews, ...quotes.filter((q) => !q.favorite), ...page.items],
       hasMore: page.hasMore,
       pager: page.pager,
       coreAndFavTickers,
@@ -126,15 +132,22 @@ export async function loadInitialDeck(supabase: ServerClient, userId: string): P
 
   const mediaP = guard("media", async () => {
     const curatedList = buildPodcastList(favoritePodcastRows).filter((p) => !p.favorited);
-    const [videos, images] = await Promise.all([
+    const showIds = [...favoritePodcastRows.map((r) => r.show_id), ...curatedList.map((p) => p.showId)];
+    const [videos, images, episodes] = await Promise.all([
       fetchVideosPage(supabase, anchor, null, new Set()),
       getPodcastImages(curatedList.map((p) => p.showId), PODCAST_COVER_MIN).catch(() => ({}) as Record<string, string>),
+      // Each show's latest episode; a failure leaves every card on its show (failure-soft, like the covers).
+      getPodcastEpisodes(showIds).catch(() => ({}) as Record<string, PodcastEpisode | null>),
     ]);
-    const curated = curatedPodcasts(curatedList.map((p) => ({ ...p, imageUrl: images[p.showId] ?? null })));
-    const favs = favoritePodcastRows.map((r) => podcastItem({ showId: r.show_id, name: r.name, imageUrl: r.image_url }, true));
+    const curated = curatedPodcasts(curatedList.map((p) => ({ ...p, imageUrl: images[p.showId] ?? null })), episodes);
+    const favs = favoritePodcastRows.map((r) =>
+      podcastItem({ showId: r.show_id, name: r.name, imageUrl: r.image_url }, true, episodes[r.show_id] ?? null),
+    );
     const shownVideos = videos.items.map((v) => (v.kind === "video" ? v.videoId : ""));
-    const pager: Pagers["media"] = { cursor: videos.cursor, done: videos.done, shownVideos, curated, curatedAdded: videos.done };
-    return { items: [...favs, ...videos.items, ...(videos.done ? curated : [])], hasMore: !videos.done, pager };
+    // Spotify before YouTube (Iain, 2026-12-09): every podcast (favorites, then the curated shows) leads, and the
+    // videos page in after them.
+    const pager: Pagers["media"] = { cursor: videos.cursor, done: videos.done, shownVideos };
+    return { items: orderMedia(favs, curated, videos.items), hasMore: !videos.done, pager };
   });
 
   const almanacP = guard("almanac", async () => almanacItems(await getMiscContent(supabase), new Date(anchor)));
@@ -156,7 +169,7 @@ export async function loadInitialDeck(supabase: ServerClient, userId: string): P
       cursors: { market: null, company: null },
       shownUrls: [],
     },
-    media: media?.pager ?? { cursor: null, done: false, shownVideos: [], curated: [], curatedAdded: false },
+    media: media?.pager ?? { cursor: null, done: false, shownVideos: [] },
     almanac: null,
   };
   return { anchor, lists, pagers, favorites, coreAndFavTickers: markets?.coreAndFavTickers ?? [] };

@@ -24,6 +24,7 @@ import {
   type QuoteRow,
   type VideoRow,
 } from "@/lib/scroll/items";
+import type { PodcastEpisode } from "@/lib/scroll/episodes";
 import { cursorOf, newerThan, olderThan } from "@/lib/scroll/keyset";
 import { mergeHasMore, mergeReady, sourcesToFetch, type MergeSource } from "@/lib/scroll/merge";
 import type { Category, Cursor, PodcastItem, ScrollItem } from "@/lib/scroll/types";
@@ -70,7 +71,7 @@ export type Pagers = {
     cursors: Record<MarketSourceKey, Cursor>;
     shownUrls: string[];
   };
-  media: { cursor: Cursor; done: boolean; shownVideos: string[]; curated: PodcastItem[]; curatedAdded: boolean };
+  media: { cursor: Cursor; done: boolean; shownVideos: string[] };
   almanac: null;
 };
 
@@ -160,9 +161,14 @@ export async function fetchUpcomingGames(sb: Sb, anchor: string, cursor: Cursor)
 }
 
 /** Turns ordered games into cards, each with its raw start time. */
+/** A side ESPN hasn't named yet ("TBD", "TBA", blank). */
+const unnamed = (s: { name: string; abbr: string }) => /^(tbd|tba|)$/i.test(s.name.trim()) || /^(tbd|tba)$/i.test(s.abbr.trim());
+export const isPlaceholder = (g: SportsTickerItem) => unnamed(g.home) || unnamed(g.away);
+
 export function gameCards(games: SportsTickerItem[], dates: Map<string, string>, favorites: FavoriteLists): ScrollItem[] {
   const f = fromFavoriteLists(favorites);
-  return games.map((g) => gameItem(g, dates.get(g.id) ?? new Date(g.at).toISOString(), f));
+  // A placeholder fixture (a bracket slot ESPN lists as TBD vs TBD at midnight) says nothing yet (Iain, 2026-12-09).
+  return games.filter((g) => !isPlaceholder(g)).map((g) => gameItem(g, dates.get(g.id) ?? new Date(g.at).toISOString(), f));
 }
 
 /* ── Markets ─────────────────────────────────────────────────────────────── */
@@ -287,9 +293,12 @@ export async function fetchVideosPage(sb: Sb, anchor: string, cursor: Cursor, sh
   return { items: fresh.map(videoItem), cursor: cursorOf(data, "published_at") ?? cursor, done: data.length < VIDEO_PAGE };
 }
 
-/** The curated shows, appended once the videos run out. */
-export function curatedPodcasts(curated: { showId: string; name: string; imageUrl: string | null }[]): PodcastItem[] {
-  return curated.map((p) => podcastItem(p, false));
+/** The curated shows: placed on the first page after the favorite podcasts and before every video (lib/scroll/load.ts). */
+export function curatedPodcasts(
+  curated: { showId: string; name: string; imageUrl: string | null }[],
+  episodes: Record<string, PodcastEpisode | null> = {},
+): PodcastItem[] {
+  return curated.map((p) => podcastItem(p, false, episodes[p.showId] ?? null));
 }
 
 /* ── The next page of any category (the browser's later pages) ───────────── */
@@ -323,12 +332,10 @@ export async function fetchNextPage<C extends Category>(sb: Sb, cat: C, pager: P
       const p = pager as Pagers["media"];
       const shown = new Set(p.shownVideos);
       const r = await fetchVideosPage(sb, ctx.anchor, p.cursor, shown);
-      const items: ScrollItem[] = [...r.items];
-      if (r.done && !p.curatedAdded) items.push(...p.curated);
       return {
-        items,
+        items: r.items,
         hasMore: !r.done,
-        pager: { ...p, cursor: r.cursor, done: r.done, shownVideos: [...shown], curatedAdded: p.curatedAdded || r.done },
+        pager: { ...p, cursor: r.cursor, done: r.done, shownVideos: [...shown] },
       } as Page<C>;
     }
     default:

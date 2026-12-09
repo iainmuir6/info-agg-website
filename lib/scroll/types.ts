@@ -9,10 +9,12 @@ import type {
   WikipediaPayload,
   WordPayload,
 } from "@/lib/misc-content";
+import type { PodcastEpisode } from "@/lib/scroll/episodes";
 import type { SportsTickerItem } from "@/lib/sports-ticker";
 
 export type Category = "news" | "games" | "markets" | "media" | "almanac";
-export const CATEGORY_ORDER: Category[] = ["news", "games", "markets", "media", "almanac"];
+/** Media last (Iain, 2026-12-09). */
+export const CATEGORY_ORDER: Category[] = ["news", "games", "markets", "almanac", "media"];
 export const CATEGORY_LABEL: Record<Category, string> = {
   news: "News",
   games: "Games",
@@ -78,6 +80,11 @@ export type QuoteItem = Base & {
   pct: number | null;
   quoteTimestamp: string;
 };
+/** One box of the Indices card: a core ETF's quote under the index it tracks ("S&P 500" for SPY). */
+export type IndexBox = QuoteItem & { indexName: string };
+/** Markets' first card (Iain, 2026-12-09): the four major indices in a 2x2 grid. Each box is its own link; `href` is the
+ *  first box's, which Enter opens. */
+export type IndicesItem = Base & { kind: "indices"; boxes: IndexBox[] };
 export type MarketStoryItem = Base & {
   kind: "marketStory";
   id: string;
@@ -101,10 +108,17 @@ export type VideoItem = Base & {
   duration: string | null;
   publishedAt: string | null;
 };
-export type PodcastItem = Base & { kind: "podcast"; showId: string; name: string; imageUrl: string | null };
+export type PodcastItem = Base & {
+  kind: "podcast";
+  showId: string;
+  name: string;
+  imageUrl: string | null;
+  /** The show's latest episode (Iain, 2026-12-09); null when Spotify had none or the call failed. */
+  episode: PodcastEpisode | null;
+};
 export type AlmanacItem = Base & { kind: "almanac"; almanac: AlmanacPayload };
 
-export type ScrollItem = StoryItem | GameItem | QuoteItem | MarketStoryItem | VideoItem | PodcastItem | AlmanacItem;
+export type ScrollItem = StoryItem | GameItem | QuoteItem | IndicesItem | MarketStoryItem | VideoItem | PodcastItem | AlmanacItem;
 
 /** A keyset position: the last row's raw DB timestamp string (never re-serialised: it carries microseconds) + its id. */
 export type Cursor = { ts: string; id: string } | null;

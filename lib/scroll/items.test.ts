@@ -7,9 +7,14 @@ import {
   almanacItems,
   formatQuotePrice,
   gameHref,
+  indicesItem,
   orderGames,
+  orderMedia,
+  podcastItem,
+  videoItem,
   orderQuotes,
   quoteItem,
+  splitIndices,
 } from "@/lib/scroll/items";
 import type { SportsTickerItem } from "@/lib/sports-ticker";
 
@@ -112,4 +117,42 @@ test("almanac items follow /misc's order, one per city, page and fact", () => {
   assert.equal(items[0].key, "weather:New York,NY:2026-12-09");
   assert.equal(items.at(-1)!.href, "/misc#facts");
   assert.ok(items.every((i) => !i.key.startsWith("summary")));
+});
+
+const qrowAt = (ticker: string, asset_type: string, ts: string) => ({ ...qrow(ticker, asset_type), stock_quotes: [{ ...qrow(ticker, asset_type).stock_quotes[0], quote_timestamp: ts }] });
+
+test("indices: SPY, QQQ, IWM, VXUS in that order, named, keyed by the newest quote's Eastern day", () => {
+  const quotes = orderQuotes(
+    [
+      qrowAt("VXUS", "etf", "2026-12-09T20:00:00Z"),
+      qrowAt("AAPL", "stock", "2026-12-09T20:00:00Z"),
+      qrowAt("IWM", "etf", "2026-12-09T20:00:00Z"),
+      qrowAt("SPY", "etf", "2026-12-10T02:30:00Z"), // still Dec 9 in New York
+      qrowAt("QQQ", "etf", "2026-12-09T20:00:00Z"),
+    ].map((r) => quoteItem(r, favs())!),
+  );
+  const ix = indicesItem(quotes)!;
+  assert.deepEqual(ix.boxes.map((b) => b.ticker), ["SPY", "QQQ", "IWM", "VXUS"]);
+  assert.deepEqual(ix.boxes.map((b) => b.indexName), ["S&P 500", "Nasdaq 100", "Russell 2000", "International"]);
+  assert.equal(ix.key, "indices:2026-12-09");
+  assert.equal(ix.href, "/markets/SPY");
+  assert.equal(ix.category, "markets");
+});
+
+test("indices: the four tickers leave the quote list (favorite or not); none present means no card", () => {
+  const f = favs([], ["SPY"]);
+  const quotes = orderQuotes(["SPY|etf", "MSFT|stock", "QQQ|etf", "DIA|etf"].map((s) => quoteItem(qrow(s.split("|")[0], s.split("|")[1]), f)!));
+  const { indices, quotes: rest } = splitIndices(quotes);
+  assert.deepEqual(indices!.boxes.map((b) => b.ticker), ["SPY", "QQQ"]);
+  assert.deepEqual(rest.map((q) => q.ticker), ["MSFT", "DIA"]);
+  const none = splitIndices(quotes.filter((q) => q.ticker === "MSFT"));
+  assert.equal(none.indices, null);
+  assert.deepEqual(none.quotes.map((q) => q.ticker), ["MSFT"]);
+});
+
+test("media: every podcast (favorites first) comes before the videos", () => {
+  const v = videoItem({ id: "1", video_id: "yt1", title: "T", channel_title: null, thumbnail_url: null, published_at: "2026-12-09T10:00:00Z", view_count: null, duration: null });
+  const fav = podcastItem({ showId: "fav", name: "Fav", imageUrl: null }, true);
+  const cur = podcastItem({ showId: "cur", name: "Cur", imageUrl: null }, false);
+  assert.deepEqual(orderMedia([fav], [cur], [v]).map((i) => i.key), ["podcast:fav", "podcast:cur", "video:yt1"]);
 });

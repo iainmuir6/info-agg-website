@@ -84,9 +84,12 @@ export const seenKey = {
   story: (id: string) => `news:${id}`,
   game: (id: string, state: GameState) => `game:${id}:${GAME_STATE_KEY[state]}`,
   quote: (ticker: string, quoteTimestamp: string) => `quote:${ticker.toUpperCase()}:${easternDayKey(quoteTimestamp)}`,
+  /** The Indices card: once per trading day (the Eastern day of its newest quote). */
+  indices: (quoteTimestamp: string) => `indices:${easternDayKey(quoteTimestamp)}`,
   marketStory: (source: "market" | "company", id: string) => `${source === "market" ? "mnews" : "cnews"}:${id}`,
   video: (videoId: string) => `video:${videoId}`,
-  podcast: (showId: string) => `podcast:${showId}`,
+  /** With the latest episode's id, so a new episode brings the card back. */
+  podcast: (showId: string, episodeId?: string | null) => (episodeId ? `podcast:${showId}:${episodeId}` : `podcast:${showId}`),
   weather: (city: string, fetchedAt: string) => `weather:${city}:${easternDayKey(fetchedAt)}`,
   holidays: (firstDate: string) => `holidays:${firstDate}`,
   country: (cca2: string, today: string | Date) => `country:${cca2}:${easternDayKey(today)}`,
