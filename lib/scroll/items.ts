@@ -4,6 +4,7 @@ import { favoritesFirst, gameIsFavorite, teamIsFavorite, type Favorites } from "
 import { leagueBySlug } from "@/lib/leagues";
 import type { MiscContent } from "@/lib/misc-content";
 import type { PodcastEpisode } from "@/lib/scroll/episodes";
+import type { LocalWeather } from "@/lib/weather-local";
 import { seenKey } from "@/lib/scroll/seen";
 import type {
   AlmanacItem,
@@ -379,4 +380,21 @@ export function almanacItems(misc: MiscContent, now: Date): AlmanacItem[] {
   for (const page of misc.wikipedia) out.push(almanac("wikipedia", seenKey.wikipedia(page.title), { type: "wikipedia", page }));
   for (const fact of misc.facts) out.push(almanac("fact", seenKey.fact(fact.text), { type: "fact", fact }));
   return out;
+}
+
+/** The id of the "My Location" weather card on /misc. */
+export const LOCAL_WEATHER_ANCHOR = "weather-my-location";
+
+/** The reader's own weather (Iain, 2026-12-09), fetched in the browser (components/use-local-weather.ts) and put first
+ *  in the Almanac by the deck (`prependItem` in lib/scroll/deck.ts). Seen once per Eastern day. */
+export function localWeatherItem(w: LocalWeather): AlmanacItem {
+  return {
+    kind: "almanac",
+    key: seenKey.weatherLocal(w.fetchedAt),
+    category: "almanac",
+    favorite: false,
+    href: `/misc#${LOCAL_WEATHER_ANCHOR}`,
+    external: false,
+    almanac: { type: "weather", city: w.city, data: w.data, fetchedAt: w.fetchedAt, local: true },
+  };
 }

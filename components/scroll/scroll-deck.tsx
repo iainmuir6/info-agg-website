@@ -11,6 +11,7 @@ import { categoryTabClass } from "@/components/category-tabs";
 import { BackButton } from "@/components/shell/back-button";
 import { Chrome, ScrollCard, ScrollScreen, SkeletonCard } from "@/components/scroll/scroll-cards";
 import { useGameDetail } from "@/components/scroll/use-game-detail";
+import { readCachedLocalWeather, useLocalWeather } from "@/components/use-local-weather";
 import { useSwipe } from "@/components/scroll/use-swipe";
 import { teamIsFavorite } from "@/lib/favorites";
 import { trailFor } from "@/lib/nav";
@@ -23,6 +24,7 @@ import {
   jump,
   navigable,
   neighbours,
+  prependItem,
   sessionFilter,
   setStatus,
   shouldPrefetch,
@@ -31,7 +33,7 @@ import {
   type DeckState,
   type Dir,
 } from "@/lib/scroll/deck";
-import { fromFavoriteLists } from "@/lib/scroll/items";
+import { fromFavoriteLists, localWeatherItem } from "@/lib/scroll/items";
 import type { InitialDeck } from "@/lib/scroll/load";
 import { fetchNextPage, fetchSparkline, type PageContext, type Pagers, type SparkPoint } from "@/lib/scroll/queries";
 import {
@@ -45,7 +47,7 @@ import {
   type ScrollSession,
   type SeenMap,
 } from "@/lib/scroll/seen";
-import { CATEGORY_ACCENT, CATEGORY_LABEL, CATEGORY_ORDER, type Category, type GameItem } from "@/lib/scroll/types";
+import { CATEGORY_ACCENT, CATEGORY_LABEL, CATEGORY_ORDER, type Category, type GameItem, type ScrollItem } from "@/lib/scroll/types";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -163,12 +165,42 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
     }
     session.current = s;
     const lists = { ...initial.lists };
+    // A fresh My Location reading in this tab leads the Almanac from the start, so Back to it restores it.
+    const local = readCachedLocalWeather(now);
+    if (local) lists.almanac = { ...lists.almanac, items: [localWeatherItem(local), ...lists.almanac.items] };
     for (const c of CATEGORY_ORDER) {
       lists[c] = { ...lists[c], items: sessionFilter(lists[c].items, stored, s.startedAt) };
     }
     commit(initDeck(lists, stored, s.key ? { cat: s.cat, key: s.key } : null));
     stage.current?.focus({ preventScroll: true });
   }, [initial, userId, commit]);
+
+  /* ── My Location weather: leads the Almanac when it arrives (Iain, 2026-12-09) ── */
+
+  const localWeather = useLocalWeather();
+  /** A My Location card that arrived while the reader was in the Almanac: it joins on their next step, so the card on
+   *  screen never shifts and a slide in flight is never reset under them. */
+  const pendingLocal = useRef<ScrollItem | null>(null);
+  const withPendingLocal = useCallback((s: DeckState): DeckState => {
+    const item = pendingLocal.current;
+    if (!item) return s;
+    pendingLocal.current = null;
+    return prependItem(s, "almanac", item, seenRef.current);
+  }, []);
+  const deckReady = deck !== null;
+  useEffect(() => {
+    const d = deckRef.current;
+    if (!localWeather || !d) return;
+    const item = localWeatherItem(localWeather);
+    // Seen on an earlier visit today: left out, like every other card.
+    if (sessionFilter([item], seenRef.current, session.current?.startedAt ?? 0).length === 0) return;
+    if (d.cat === "almanac") {
+      pendingLocal.current = item;
+      return;
+    }
+    const next = prependItem(d, "almanac", item, seenRef.current);
+    if (next !== d) commit(next);
+  }, [localWeather, deckReady, commit]);
 
   /* ── Reduce Motion, re-read on change ───────────────────────────────── */
 
@@ -240,11 +272,11 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
       // A horizontal step remounts the card that had focus, so remember whether the reader was in the deck.
       focusWasIn.current = !!stage.current?.contains(document.activeElement) && document.activeElement !== stage.current;
       fadeIn.current = reduceMotion.current;
-      commit(r.state);
+      commit(withPendingLocal(r.state));
       setSettles((n) => n + 1);
       if (r.effect) void load(r.effect.load);
     },
-    [commit, load],
+    [commit, load, withPendingLocal],
   );
 
   const swipe = useSwipe({ stage, vTrack, hTrack, canGo, onSettle, reduceMotion });
@@ -462,7 +494,7 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
                       if (e.detail > 0) stage.current?.focus({ preventScroll: true });
                       const r = jump({ ...d, caughtUp: false }, c);
                       fadeIn.current = reduceMotion.current;
-                      commit(r.state);
+                      commit(withPendingLocal(r.state));
                       if (r.effect) void load(r.effect.load);
                     }}
                     className={categoryTabClass(

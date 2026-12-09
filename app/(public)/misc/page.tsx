@@ -10,6 +10,7 @@ import {
   WikipediaCard,
   WordCard,
 } from "@/components/misc-cards";
+import { LocalWeatherCard } from "@/components/local-weather-card";
 
 export default async function MiscPage() {
   const misc = await getMiscContent();
@@ -67,7 +68,11 @@ export default async function MiscPage() {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-px bg-border border border-border">
+        <div className="grid grid-flow-row-dense grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-px bg-border border border-border">
+          {/* Dense: a seventh weather card (My Location) would otherwise leave a hole before the wide Country card,
+              showing the grid's border colour; the next card fills it. */}
+          {/* The reader's own weather leads the six cities once it arrives (Iain, 2026-12-09). */}
+          <LocalWeatherCard />
           {cards}
         </div>
       )}

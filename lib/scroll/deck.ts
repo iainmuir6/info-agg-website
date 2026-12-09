@@ -169,6 +169,23 @@ export function appendPage(s: DeckState, cat: Category, items: ScrollItem[], has
   return { ...s, lists: { ...s.lists, [cat]: { items: [...l.items, ...fresh], hasMore, status: "idle" } } };
 }
 
+/** Puts a card that arrived after first paint (the My Location weather) at the top of a category without moving the
+ *  reader: on that category (or caught up from it) the index shifts with the cards, so the same card stays on screen.
+ *  Elsewhere a reader who has not moved past the category's opening card will open on the new one; one who has keeps
+ *  their place. A key the list already holds is a no-op. */
+export function prependItem(s: DeckState, cat: Category, item: ScrollItem, seen: SeenMap): DeckState {
+  const l = s.lists[cat];
+  if (l.items.some((it) => it.key === item.key)) return s;
+  const old = s.index[cat];
+  const opening = firstUnseen(l, seen) ?? (l.hasMore ? l.items.length : 0);
+  const toNew = s.cat !== cat && seen[item.key] === undefined && old === opening;
+  return {
+    ...s,
+    lists: { ...s.lists, [cat]: { ...l, items: [item, ...l.items] } },
+    index: { ...s.index, [cat]: toNew ? 0 : old + 1 },
+  };
+}
+
 export function setStatus(s: DeckState, cat: Category, status: CategoryList["status"], hasMore?: boolean): DeckState {
   const l = s.lists[cat];
   return { ...s, lists: { ...s.lists, [cat]: { ...l, status, hasMore: hasMore ?? l.hasMore } } };

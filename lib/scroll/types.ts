@@ -32,7 +32,7 @@ export const CATEGORY_ACCENT: Record<Category, string> = {
 };
 
 export type AlmanacPayload =
-  | { type: "weather"; city: string; data: WeatherPayload; fetchedAt: string }
+  | { type: "weather"; city: string; data: WeatherPayload; fetchedAt: string; local?: boolean }
   | { type: "holidays"; holidays: Holiday[] }
   | { type: "country"; country: CountryPayload }
   | { type: "word"; word: WordPayload }

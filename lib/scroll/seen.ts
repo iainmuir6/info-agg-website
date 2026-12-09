@@ -91,6 +91,8 @@ export const seenKey = {
   /** With the latest episode's id, so a new episode brings the card back. */
   podcast: (showId: string, episodeId?: string | null) => (episodeId ? `podcast:${showId}:${episodeId}` : `podcast:${showId}`),
   weather: (city: string, fetchedAt: string) => `weather:${city}:${easternDayKey(fetchedAt)}`,
+  /** The reader's own "My Location" card: once per Eastern day, wherever they are. */
+  weatherLocal: (fetchedAt: string) => `weather:local:${easternDayKey(fetchedAt)}`,
   holidays: (firstDate: string) => `holidays:${firstDate}`,
   country: (cca2: string, today: string | Date) => `country:${cca2}:${easternDayKey(today)}`,
   word: (title: string) => `word:${title}`,

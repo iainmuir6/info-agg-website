@@ -848,7 +848,8 @@ function weatherLook(a: Extract<AlmanacItem["almanac"], { type: "weather" }>): L
     scrim: <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/50" />,
     content: (
       <>
-        <AlmanacHead label="Weather" />
+        {/* The reader's own weather says so, beside a fixed city of the same name (Iain, 2026-12-09). */}
+        <AlmanacHead label={a.local ? "My Location" : "Weather"} />
         <div className="mt-5 flex shrink-0 items-start justify-between gap-4 [@media(max-height:640px)]:mt-3">
           <div className="min-w-0">
             <h2 className="truncate text-[clamp(1.75rem,8vw,2.75rem)] font-black leading-tight tracking-tight" style={SERIF}>

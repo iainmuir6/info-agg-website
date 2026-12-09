@@ -9,6 +9,7 @@ import {
   isCaughtUp,
   jump,
   neighbours,
+  prependItem,
   sessionFilter,
   shouldPrefetch,
   step,
@@ -209,4 +210,30 @@ test("a pager that stands still stops paging after the cap", () => {
   r = afterPage(r.stalls, false, true);
   assert.equal(r.hasMore, false);
   assert.deepEqual(afterPage(4, true, true), { stalls: 0, hasMore: true });
+});
+
+test("prependItem: a late card leads its category without moving the reader or breaking the count", () => {
+  const l = lists();
+  const local = item("almanac", "weather:local:2026-12-09");
+  // On the Almanac: the same card stays on screen, one more in the count.
+  const on = prependItem(at(l, "almanac", 1), "almanac", local, {});
+  assert.equal(key(on), "a2");
+  assert.equal(on.lists.almanac.items.length, 3);
+  assert.equal(on.lists.almanac.items[0].key, "weather:local:2026-12-09");
+  // Elsewhere, not yet into the Almanac: it opens on the new card.
+  const away = prependItem(at(l, "news", 0), "almanac", local, {});
+  assert.equal(away.index.almanac, 0);
+  assert.equal(key(jump(away, "almanac").state), "weather:local:2026-12-09");
+  // Elsewhere, having left the Almanac part way: that place is kept.
+  const left = prependItem({ ...at(l, "news", 0), index: { ...at(l, "news", 0).index, almanac: 1 } }, "almanac", local, { a1: 1, a2: 2 });
+  assert.equal(key(jump(left, "almanac").state), "a2");
+  // Already seen today: it does not pull the reader back to it.
+  const seenIt = prependItem(at(l, "news", 0), "almanac", local, { "weather:local:2026-12-09": 1 });
+  assert.equal(key(jump(seenIt, "almanac").state), "a1");
+  // Caught up from the Almanac: Up still returns to the card it came from.
+  const caught = prependItem({ ...at(l, "almanac", 1), caughtUp: true }, "almanac", local, {});
+  assert.equal(key(step(caught, "up", {}).state), "a2");
+  // A key it already holds is a no-op; wrap from Markets reaches the new card first.
+  assert.equal(prependItem(on, "almanac", local, {}), on);
+  assert.equal(key(step(at(away.lists, "markets", 0), "down", {}).state), "weather:local:2026-12-09");
 });
