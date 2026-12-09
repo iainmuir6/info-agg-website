@@ -2,12 +2,15 @@
 
 // The /scroll deck: one card on screen, up and down through a category, left and right between categories. Owns the
 // deck state (lib/scroll/deck.ts does the deciding), the per-device seen store, pagination through the same queries the
-// server ran, the keyboard, and the top bar. Only five cards are mounted: the current one and its four neighbours.
+// server ran, the keyboard, and the floating glass top bar. Only five cards are mounted: the current one and its four
+// neighbours, each in a slot marked with its place (data-slot -1, 0, 1 on data-axis x or y) so use-swipe.ts and the
+// "Scroll depth" CSS can give every card its depth.
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CategoryTabRow, CategoryTabUnderline, categoryTabClass } from "@/components/category-tabs";
+import { categoryTabClass } from "@/components/category-tabs";
 import { BackButton } from "@/components/shell/back-button";
-import { ScrollCard, ScrollScreen, SkeletonCard } from "@/components/scroll/scroll-cards";
+import { Chrome, ScrollCard, ScrollScreen, SkeletonCard } from "@/components/scroll/scroll-cards";
+import { useGameDetail } from "@/components/scroll/use-game-detail";
 import { useSwipe } from "@/components/scroll/use-swipe";
 import { teamIsFavorite } from "@/lib/favorites";
 import { trailFor } from "@/lib/nav";
@@ -30,7 +33,7 @@ import {
 } from "@/lib/scroll/deck";
 import { fromFavoriteLists } from "@/lib/scroll/items";
 import type { InitialDeck } from "@/lib/scroll/load";
-import { fetchNextPage, fetchSparkline, type PageContext, type Pagers } from "@/lib/scroll/queries";
+import { fetchNextPage, fetchSparkline, type PageContext, type Pagers, type SparkPoint } from "@/lib/scroll/queries";
 import {
   parseSeen,
   parseSession,
@@ -49,7 +52,7 @@ import { cn } from "@/lib/utils";
 const SEEN_WRITE_MS = 500;
 
 /** Sparkline points by stock id, for the life of the tab. */
-const sparkCache = new Map<string, number[]>();
+const sparkCache = new Map<string, SparkPoint[]>();
 
 const storage = {
   get(area: "local" | "session", key: string): string | null {
@@ -306,6 +309,11 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentKey, near, supabase]);
 
+  /* ── Game detail: the game on screen (polled while live) and its four neighbours (one fetch each) ── */
+
+  const asGame = (c: Card | null | undefined): GameItem | null => (c?.kind === "item" && c.item.kind === "game" ? c.item : null);
+  const gameDetailFor = useGameDetail(asGame(current), [asGame(near?.up), asGame(near?.down), asGame(near?.left), asGame(near?.right)]);
+
   /* ── Keyboard ───────────────────────────────────────────────────────── */
 
   useEffect(() => {
@@ -330,6 +338,53 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
     return () => window.removeEventListener("keydown", onKey);
   }, [slide]);
 
+  /* ── The tab bar's sliding underline ────────────────────────────────── */
+
+  const tabRow = useRef<HTMLDivElement>(null);
+  const tabLabels = useRef<Partial<Record<Category, HTMLSpanElement | null>>>({});
+  const underline = useRef<HTMLSpanElement>(null);
+  const underlinePlaced = useRef(false);
+  const activeTab = deck && !deck.caughtUp ? deck.cat : null;
+
+  /** Under the active tab's label: slides there on a change, jumps on the first placement and on a resize. */
+  const placeUnderline = useCallback((cat: Category | null, animate: boolean) => {
+    const bar = underline.current;
+    const row = tabRow.current;
+    if (!bar || !row) return;
+    const label = cat ? tabLabels.current[cat] : null;
+    if (!cat || !label) {
+      bar.style.opacity = "0";
+      return;
+    }
+    const r = row.getBoundingClientRect();
+    const a = label.getBoundingClientRect();
+    const ease = "360ms cubic-bezier(0.2, 0, 0, 1)";
+    bar.style.transition =
+      animate && underlinePlaced.current && !reduceMotion.current ? `transform ${ease}, width ${ease}, background-color 200ms, opacity 200ms` : "none";
+    bar.style.width = `${a.width}px`;
+    bar.style.transform = `translateX(${a.left - r.left}px)`;
+    bar.style.backgroundColor = CATEGORY_ACCENT[cat];
+    bar.style.opacity = "1";
+    underlinePlaced.current = true;
+  }, []);
+
+  useLayoutEffect(() => {
+    placeUnderline(activeTab, true);
+  }, [activeTab, placeUnderline]);
+
+  const activeTabRef = useRef(activeTab);
+  useLayoutEffect(() => {
+    activeTabRef.current = activeTab;
+  });
+  useEffect(() => {
+    const row = tabRow.current;
+    if (!row || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => placeUnderline(activeTabRef.current, false));
+    ro.observe(row);
+    for (const el of Object.values(tabLabels.current)) if (el) ro.observe(el);
+    return () => ro.disconnect();
+  }, [placeUnderline]);
+
   /* ── Render ─────────────────────────────────────────────────────────── */
 
   const favoriteSides = useCallback(
@@ -351,6 +406,7 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
       linkRef={isCurrent ? (el: HTMLElement | null) => void (currentLink.current = el) : undefined}
       spark={card.kind === "item" && card.item.kind === "quote" ? (sparkCache.get(card.item.stockId) ?? null) : null}
       favoriteSides={favoriteSides}
+      gameDetail={card.kind === "item" && card.item.kind === "game" ? gameDetailFor(card.item) : null}
       seenToday={count}
       onRetry={retry}
     />
@@ -376,52 +432,60 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
   const live = deck && !deck.caughtUp && list ? `${CATEGORY_LABEL[cat]} ${Math.min(idx + 1, Math.max(list.items.length, 1))} of ${list.items.length}` : "";
 
   return (
-    <ScrollScreen className="text-foreground select-none">
-      <header className="shrink-0 border-b border-border">
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-border">
-          <BackButton trail={trailFor("/scroll")} />
-          <span className="text-[10px] font-mono tracking-widest uppercase tabular-nums text-muted-foreground">{counter}</span>
-        </div>
-        <CategoryTabRow>
-          {CATEGORY_ORDER.map((c) => {
-            const active = !!deck && !deck.caughtUp && deck.cat === c;
-            const enabled = !!deck && navigable(deck.lists[c]);
-            return (
-              <button
-                key={c}
-                type="button"
-                disabled={!enabled}
-                aria-current={active ? "true" : undefined}
-                onClick={() => {
-                  const d = deckRef.current;
-                  if (!d) return;
-                  const r = jump({ ...d, caughtUp: false }, c);
-                  fadeIn.current = reduceMotion.current;
-                  commit(r.state);
-                  if (r.effect) void load(r.effect.load);
-                }}
-                className={categoryTabClass(
-                  active,
-                  cn(
-                    "min-h-11 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-40",
-                    !active && "enabled:hover:text-foreground",
-                  ),
-                )}
-                style={active ? { color: CATEGORY_ACCENT[c] } : undefined}
-              >
-                {CATEGORY_LABEL[c]}
-                <CategoryTabUnderline accent={CATEGORY_ACCENT[c]} active={active} className="motion-reduce:transition-none" />
-              </button>
-            );
-          })}
-        </CategoryTabRow>
-      </header>
+    <ScrollScreen className="select-none">
+      <Chrome
+        back={<BackButton trail={trailFor("/scroll")} />}
+        counter={counter}
+        tabs={
+          <nav aria-label="Categories" className="scroll-glass pointer-events-auto relative w-full rounded-full px-1 sm:w-auto">
+            <div ref={tabRow} className="relative flex items-stretch">
+              {CATEGORY_ORDER.map((c) => {
+                const active = activeTab === c;
+                const enabled = !!deck && navigable(deck.lists[c]);
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    disabled={!enabled}
+                    aria-current={active ? "true" : undefined}
+                    onClick={() => {
+                      const d = deckRef.current;
+                      if (!d) return;
+                      const r = jump({ ...d, caughtUp: false }, c);
+                      fadeIn.current = reduceMotion.current;
+                      commit(r.state);
+                      if (r.effect) void load(r.effect.load);
+                    }}
+                    className={categoryTabClass(
+                      active,
+                      cn(
+                        "min-h-11 rounded-full !px-1 !py-0 !tracking-wider max-[359px]:!text-[10px] sm:!px-4 sm:!tracking-widest motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-40",
+                        !active && "enabled:hover:text-foreground",
+                      ),
+                    )}
+                    style={active ? { color: CATEGORY_ACCENT[c] } : undefined}
+                  >
+                    <span ref={(el) => void (tabLabels.current[c] = el)} className="inline-block">
+                      {CATEGORY_LABEL[c]}
+                    </span>
+                  </button>
+                );
+              })}
+              <span
+                ref={underline}
+                aria-hidden
+                className="pointer-events-none absolute bottom-1.5 left-0 h-[3px] w-0 rounded-full opacity-0"
+              />
+            </div>
+          </nav>
+        }
+      />
 
       <div
         ref={stage}
         tabIndex={-1}
         aria-roledescription="carousel"
-        className="relative flex-1 min-h-0 overflow-hidden outline-none [-webkit-touch-callout:none]"
+        className="absolute inset-0 overflow-hidden outline-none [-webkit-touch-callout:none]"
         style={{ touchAction: "none" }}
         {...swipe.handlers}
       >
@@ -433,26 +497,26 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
         ) : (
           <div ref={hTrack} className="absolute inset-0">
             {near?.left && (
-              <div key={slotKey(near.left, hKeys)} aria-hidden inert className="absolute inset-0" style={{ transform: "translate3d(-100%, 0, 0)" }}>
+              <div key={slotKey(near.left, hKeys)} data-slot="-1" data-axis="x" aria-hidden inert className="absolute inset-0" style={{ transform: "translate3d(-100%, 0, 0)" }}>
                 {renderCard(near.left, false)}
               </div>
             )}
             {near?.right && (
-              <div key={slotKey(near.right, hKeys)} aria-hidden inert className="absolute inset-0" style={{ transform: "translate3d(100%, 0, 0)" }}>
+              <div key={slotKey(near.right, hKeys)} data-slot="1" data-axis="x" aria-hidden inert className="absolute inset-0" style={{ transform: "translate3d(100%, 0, 0)" }}>
                 {renderCard(near.right, false)}
               </div>
             )}
             <div ref={vTrack} className="absolute inset-0">
               {near?.up && (
-                <div key={slotKey(near.up, vKeys)} aria-hidden inert className="absolute inset-0" style={{ transform: "translate3d(0, -100%, 0)" }}>
+                <div key={slotKey(near.up, vKeys)} data-slot="-1" data-axis="y" aria-hidden inert className="absolute inset-0" style={{ transform: "translate3d(0, -100%, 0)" }}>
                   {renderCard(near.up, false)}
                 </div>
               )}
-              <div key={slotKey(current, vKeys)} className="absolute inset-0">
+              <div key={slotKey(current, vKeys)} data-slot="0" data-axis="y" className="absolute inset-0">
                 {renderCard(current, true)}
               </div>
               {near?.down && (
-                <div key={slotKey(near.down, vKeys)} aria-hidden inert className="absolute inset-0" style={{ transform: "translate3d(0, 100%, 0)" }}>
+                <div key={slotKey(near.down, vKeys)} data-slot="1" data-axis="y" aria-hidden inert className="absolute inset-0" style={{ transform: "translate3d(0, 100%, 0)" }}>
                   {renderCard(near.down, false)}
                 </div>
               )}

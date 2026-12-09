@@ -96,7 +96,7 @@ export async function fetchNewsPage(sb: Sb, anchor: string, cursor: Cursor) {
 /* ── Games ───────────────────────────────────────────────────────────────── */
 
 const GAME_SELECT =
-  "id, home_team, away_team, home_abbrev, away_abbrev, home_logo, away_logo, home_score, away_score, status, status_detail, game_date, leagues!inner(league, is_active)";
+  "id, event_id, home_team, away_team, home_abbrev, away_abbrev, home_logo, away_logo, home_score, away_score, status, status_detail, game_date, leagues!inner(league, is_active)";
 
 type GameRow = { id: string; game_date: string };
 
@@ -242,8 +242,12 @@ export async function fetchMarketNewsPage(sb: Sb, ctx: PageContext, pager: Pager
   };
 }
 
-/** A sparkline's points: the last SPARK_DAYS trading days, one close per Eastern day, oldest first. */
-export async function fetchSparkline(sb: Sb, stockId: string): Promise<number[]> {
+/** One point of a quote card's price chart: the quote's raw timestamp and its price. */
+export type SparkPoint = { t: string; v: number };
+
+/** A sparkline's points: the last SPARK_DAYS trading days, one close per Eastern day, oldest first, each with its
+ *  timestamp (the chart's hover shows the date). */
+export async function fetchSparkline(sb: Sb, stockId: string): Promise<SparkPoint[]> {
   const data = rows<{ current_price: number | string | null; quote_timestamp: string }>(
     await sb
       .from("stock_quotes")
@@ -254,8 +258,8 @@ export async function fetchSparkline(sb: Sb, stockId: string): Promise<number[]>
   );
   return latestPerDay(data.slice().reverse())
     .slice(-SPARK_DAYS)
-    .map((r) => Number(r.current_price))
-    .filter((n) => Number.isFinite(n));
+    .map((r) => ({ t: r.quote_timestamp, v: Number(r.current_price) }))
+    .filter((p) => Number.isFinite(p.v));
 }
 
 /* ── Media ───────────────────────────────────────────────────────────────── */

@@ -28,6 +28,8 @@ export type SportsTickerItem = {
   /** One short status: "F", "4:45 Q3", "▲ 7th", "7:30PM", "Thu 7:30PM". */
   status: string;
   at: number;
+  /** ESPN's event id, when the select carried `event_id` (/scroll's game detail); the ticker does not need it. */
+  eventId?: string | null;
 };
 
 const STATE_ORDER = { live: 0, scheduled: 1, final: 2 } as const;
@@ -65,6 +67,7 @@ export function normalizeSportsRows(rows: any[]): SportsTickerItem[] {
       state: isFinal ? "final" : isLive ? "live" : "scheduled",
       status: text,
       at: r.game_date ? new Date(r.game_date).getTime() : 0,
+      eventId: r.event_id ?? null,
     };
   });
   // What matters now first: live games, then what's coming (soonest first), then results (latest first). Within each,

@@ -347,3 +347,58 @@ html { overscroll-behavior: none; }
   [data-site-footer],
   [data-site-header] [data-scroll-hide] { transition: none; }
 }
+
+/* ============================================================
+   /SCROLL — immersive cards (components/scroll/)
+   ============================================================ */
+/* How far down the floating glass top bar reaches: card content starts below it on a phone, where the card runs
+   under the bar; from sm the card window starts below it instead. Two rows on a phone, one from sm. */
+.scroll-screen {
+  --chrome: calc(env(safe-area-inset-top) + 104px);
+}
+@media (min-width: 640px) {
+  .scroll-screen {
+    --chrome: calc(env(safe-area-inset-top) + 72px);
+  }
+}
+
+/* Scroll depth: the resting look of each card by its slot, matching what use-swipe.ts writes for a card one stage
+   away (DEPTH_SCALE, DEPTH_DIM, PARALLAX, ROLL there). The card on screen (slot 0) rests at none of these. */
+[data-slot]:not([data-slot="0"]) [data-depth] { transform: scale(0.94); }
+[data-slot]:not([data-slot="0"]) [data-dim] { opacity: 0.5; }
+[data-slot]:not([data-slot="0"]) [data-roll] { transform: translate3d(0, 60%, 0); opacity: 0; }
+[data-slot="-1"][data-axis="y"] [data-parallax] { transform: translate3d(0, 8%, 0); }
+[data-slot="1"][data-axis="y"] [data-parallax] { transform: translate3d(0, -8%, 0); }
+[data-slot="-1"][data-axis="x"] [data-parallax] { transform: translate3d(8%, 0, 0); }
+[data-slot="1"][data-axis="x"] [data-parallax] { transform: translate3d(-8%, 0, 0); }
+
+/* All Caught Up: the five category rings draw closed when the card arrives. */
+@keyframes scroll-ring {
+  from { stroke-dashoffset: 100; }
+  to   { stroke-dashoffset: 0; }
+}
+.scroll-ring-draw {
+  animation: scroll-ring 1.2s cubic-bezier(0.2, 0, 0, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scroll-ring-draw { animation: none; }
+}
+
+/* /scroll's floating chrome (the tab bar and counter): denser than .back-glass so the tabs stay readable over any
+   photo, in either theme. */
+.scroll-glass {
+  background: hsl(0 0% 100% / 0.74);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.9),
+    inset 0 0 0 1px hsl(var(--foreground) / 0.08),
+    0 12px 30px -12px hsl(220 10% 15% / 0.4);
+}
+.dark .scroll-glass {
+  background: hsl(var(--card) / 0.72);
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.08),
+    inset 0 0 0 1px hsl(0 0% 100% / 0.08),
+    0 14px 34px -12px hsl(0 0% 0% / 0.7);
+}

@@ -10,11 +10,25 @@
 //   current card is never painted out of place.
 // - Reduce Motion: the track never follows the finger; a swipe past the threshold swaps at once and the deck fades the
 //   new card in.
+// - Depth: every write also moves the parts inside each card on that axis, as a function of how far the card is from
+//   the centre (0 on screen, 1 a whole stage away): the card window shrinks and dims as it leaves and rises to full size
+//   as it arrives ([data-depth], [data-dim]), its background lags behind it ([data-parallax]) and its big numbers roll
+//   up into place ([data-roll]). Each is linear in the track offset, so a committed slide sets them on the same
+//   transition and curve as the track and they stay in step on the compositor. At rest the inline styles are cleared
+//   and the deck's CSS (app/globals.css "Scroll depth") holds the same values by slot.
 import { useCallback, useEffect, useRef } from "react";
 import type { Dir } from "@/lib/scroll/deck";
 import { dirFor, lockAxis, releaseSamples, RESISTANCE, resolveSwipe, settleMs, velocity, type Axis } from "@/lib/scroll/gesture";
 
 const EASE = "cubic-bezier(0.25, 1, 0.5, 1)";
+/** How much a card one stage away is scaled down, dimmed, its background shifted (% of the background) and its big
+ *  numbers dropped (% of their own height). Keep in step with app/globals.css "Scroll depth". */
+const DEPTH_SCALE = 0.06;
+const DEPTH_DIM = 0.5;
+const PARALLAX = 8;
+const ROLL = 60;
+
+type Slot = { p: number; depth: HTMLElement[]; dim: HTMLElement[]; bg: HTMLElement[]; roll: HTMLElement[] };
 /** How long a press may last, and how far it may move, and still be a tap. */
 const TAP_MS = 500;
 const TAP_SLOP = 8;
@@ -68,9 +82,66 @@ export function useSwipe({
     const el = stage.current;
     return el ? (axis === "y" ? el.clientHeight : el.clientWidth) : 0;
   };
-  const write = (axis: Axis, d: number) => {
+  /** The cards on an axis, read once per gesture: the vertical track's three slots, or the horizontal track's two plus
+   *  the current card in the vertical track. */
+  const slots = useRef<{ axis: Axis; list: Slot[] } | null>(null);
+  const slotsFor = (axis: Axis): Slot[] => {
+    if (slots.current?.axis === axis) return slots.current.list;
+    const v = vTrack.current;
+    const h = hTrack.current;
+    const els: HTMLElement[] = [];
+    const pick = (parent: HTMLElement | null, sel: string) => parent?.querySelectorAll<HTMLElement>(`:scope > ${sel}`).forEach((el) => els.push(el));
+    if (axis === "y") pick(v, "[data-slot]");
+    else {
+      pick(h, "[data-slot]");
+      pick(v, '[data-slot="0"]');
+    }
+    const all = (el: HTMLElement, sel: string) => [...el.querySelectorAll<HTMLElement>(sel)];
+    const list = els.map((el) => ({
+      p: Number(el.dataset.slot),
+      depth: all(el, "[data-depth]"),
+      dim: all(el, "[data-dim]"),
+      bg: all(el, "[data-parallax]"),
+      roll: all(el, "[data-roll]"),
+    }));
+    slots.current = { axis, list };
+    return list;
+  };
+  const clearDepth = () => {
+    for (const s of slots.current?.list ?? []) {
+      for (const el of [...s.depth, ...s.dim, ...s.bg, ...s.roll]) {
+        el.style.transition = "";
+        el.style.transform = "";
+        el.style.opacity = "";
+        el.style.willChange = "";
+      }
+    }
+    slots.current = null;
+  };
+  /** Each card's inner motion for a track offset of `d`, on `transition` (or none, following the finger). */
+  const writeDepth = (axis: Axis, d: number, transition = "none") => {
+    const size = sizeFor(axis);
+    if (size <= 0) return;
+    for (const s of slotsFor(axis)) {
+      const off = (s.p * size + d) / size;
+      const away = Math.min(1, Math.abs(off));
+      const set = (el: HTMLElement, transform: string | null, opacity: string | null) => {
+        el.style.transition = transition;
+        el.style.willChange = transition === "none" && transform ? "transform" : el.style.willChange;
+        if (transform != null) el.style.transform = transform;
+        if (opacity != null) el.style.opacity = opacity;
+      };
+      for (const el of s.depth) set(el, `scale(${(1 - DEPTH_SCALE * away).toFixed(4)})`, null);
+      for (const el of s.dim) set(el, null, (DEPTH_DIM * away).toFixed(3));
+      const shift = (-off * PARALLAX).toFixed(3);
+      for (const el of s.bg) set(el, axis === "y" ? `translate3d(0, ${shift}%, 0)` : `translate3d(${shift}%, 0, 0)`, null);
+      for (const el of s.roll) set(el, `translate3d(0, ${(away * ROLL).toFixed(2)}%, 0)`, (1 - away).toFixed(3));
+    }
+  };
+  const write = (axis: Axis, d: number, transition?: string) => {
     const t = trackFor(axis);
     if (t) t.style.transform = axis === "y" ? `translate3d(0, ${d}px, 0)` : `translate3d(${d}px, 0, 0)`;
+    writeDepth(axis, d, transition);
   };
 
   /** Back to rest with no transition: called by the deck in the layout effect of the step it just made. A slide still
@@ -87,6 +158,7 @@ export function useSwipe({
       t.style.transform = "";
       t.style.willChange = "";
     }
+    clearDepth();
     busy.current = false;
   }, [vTrack, hTrack]);
 
@@ -119,12 +191,14 @@ export function useSwipe({
       }
       t.style.willChange = "transform";
       if (from === 0) {
+        clearDepth(); // the cards may have changed since the last gesture
         t.style.transition = "none";
         write(axis, 0);
         void t.offsetHeight; // commit the start so the change transitions
       }
-      t.style.transition = `transform ${ms}ms ${EASE}`;
-      write(axis, to);
+      const curve = `${ms}ms ${EASE}`;
+      t.style.transition = `transform ${curve}`;
+      write(axis, to, `transform ${curve}, opacity ${curve}`);
       const detach = () => {
         t.removeEventListener("transitionend", onEnd);
         window.clearTimeout(timer.current);
@@ -157,12 +231,14 @@ export function useSwipe({
     const t = trackFor(axis);
     if (!t) return;
     const ms = settleMs(d, sizeFor(axis));
-    t.style.transition = `transform ${ms}ms ${EASE}`;
-    write(axis, 0);
+    const curve = `${ms}ms ${EASE}`;
+    t.style.transition = `transform ${curve}`;
+    write(axis, 0, `transform ${curve}, opacity ${curve}`);
     window.setTimeout(() => {
-      if (!busy.current && t) {
+      if (!busy.current && !drag.current && t) {
         t.style.transition = "none";
         t.style.willChange = "";
+        clearDepth();
       }
     }, ms + 50);
   };
@@ -205,6 +281,7 @@ export function useSwipe({
         s.axis = lockAxis(dx, dy);
         if (!s.axis) return;
         dragged.current = true;
+        clearDepth(); // read this gesture's cards afresh
         try {
           stage.current?.setPointerCapture(e.pointerId);
           s.captured = true;

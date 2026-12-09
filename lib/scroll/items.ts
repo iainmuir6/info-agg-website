@@ -83,6 +83,7 @@ export function gameItem(g: SportsTickerItem, gameDate: string, f: Favorites): G
     id: g.id,
     game: g,
     gameDate,
+    eventId: g.eventId && /^\d+$/.test(g.eventId) ? g.eventId : null,
   };
 }
 

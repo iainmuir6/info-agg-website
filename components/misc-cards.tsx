@@ -41,7 +41,7 @@ const WEATHER_GLYPH: Record<string, string> = {
  *  New York as 80.9° against 80.8°. Showing a high beneath the temperature
  *  printed next to it reads as a bug in this card, so the observed value wins.
  *  This only ever widens the range — it never invents a number. */
-function todayRange(
+export function todayRange(
   current: number | null,
   high: number | null,
   low: number | null,
@@ -53,7 +53,7 @@ function todayRange(
   };
 }
 
-const glyph = (icon: string | null | undefined) =>
+export const glyph = (icon: string | null | undefined) =>
   (icon && WEATHER_GLYPH[icon]) || "○";
 
 /** Display name for a weather row.
@@ -63,7 +63,7 @@ const glyph = (icon: string | null | undefined) =>
  *  rendered Bangkok as กรุงเทพมหานคร. The key is always the English string we
  *  asked for.
  */
-function cityLabel(key: string, parts = 1): string {
+export function cityLabel(key: string, parts = 1): string {
   return key
     .split(",")
     .slice(0, parts)

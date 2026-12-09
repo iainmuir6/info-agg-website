@@ -59,7 +59,14 @@ export type StoryItem = Base & {
   publishedAt: string;
   url: string;
 };
-export type GameItem = Base & { kind: "game"; id: string; game: SportsTickerItem; gameDate: string };
+export type GameItem = Base & {
+  kind: "game";
+  id: string;
+  game: SportsTickerItem;
+  gameDate: string;
+  /** ESPN's event id: what the live detail (GET /api/games/[league]/[event]) is fetched by. Null: no detail. */
+  eventId: string | null;
+};
 export type QuoteItem = Base & {
   kind: "quote";
   ticker: string;
