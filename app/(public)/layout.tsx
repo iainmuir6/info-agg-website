@@ -6,6 +6,7 @@ import { LOGO_SRC } from "@/lib/brand";
 import { unstable_cache } from "next/cache";
 import { CategoryNav } from "@/components/category-nav";
 import { SectionFilterProvider } from "@/components/section-filter";
+import { ProfileMenu } from "@/components/profile-menu";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import { createClient, createStaticClient } from "@/lib/supabase/server";
 import { FooterTickers } from "@/components/footer-tickers";
@@ -243,16 +244,14 @@ export default async function PublicLayout({ children }: { children: React.React
                 >
                   <GalleryVerticalEnd className="w-3.5 h-3.5" aria-hidden />
                 </Link>
-                <Link
-                  href="/profile"
-                  className="flex items-center justify-center w-7 h-7 rounded-full border border-border text-[10px] font-mono font-bold tracking-wider text-muted-foreground hover:text-foreground hover:border-foreground transition-colors"
-                  title="Profile"
-                >
-                  {bubbleInitials}
-                </Link>
+                {/* On a phone the bubble opens a menu with the theme and Profile (Iain, 2026-12-09). */}
+                <ProfileMenu initials={bubbleInitials} />
               </>
             )}
-            <ThemeSwitcher />
+            {/* Signed in, a phone keeps the theme inside the profile menu instead. */}
+            <div className={isAuthenticated ? "max-sm:hidden" : undefined}>
+              <ThemeSwitcher />
+            </div>
           </div>
         </div>
 
@@ -273,14 +272,15 @@ export default async function PublicLayout({ children }: { children: React.React
 
 async function EtlStatus() {
   const etlHealth = await getEtlHealth();
+  // Caps beside a dot: trimmed to cap height so the dot sits on the letters' middle (Iain, 2026-12-09).
   return (
     <div className="flex items-center gap-1.5" title={etlHealth.label}>
       <div className="w-1.5 h-1.5 rounded-full animate-pulse-dot" style={{ backgroundColor: etlHealth.color }} />
-      <span className="hidden sm:inline text-[10px] font-mono tracking-wider text-muted-foreground uppercase">
+      <span className="hidden sm:inline text-[10px] leading-none [text-box:trim-both_cap_alphabetic] font-mono tracking-wider text-muted-foreground uppercase">
         {etlHealth.label}
       </span>
       {etlHealth.age && (
-        <span className="sm:hidden text-[9px] font-mono tracking-wider text-muted-foreground uppercase tabular-nums">
+        <span className="sm:hidden text-[9px] leading-none [text-box:trim-both_cap_alphabetic] font-mono tracking-wider text-muted-foreground uppercase tabular-nums">
           {etlHealth.age}
         </span>
       )}
