@@ -9,7 +9,9 @@ media image is picked, and a MostViewed item's section comes from its URL
 path, bylines keep the API's 'By X' form, and pubDate is held to the URL's
 dateline. Also covers fetch_nyt_rss's error contract and breaker against a
 fake HTTP session, and sync_nyt_data's write order, MostViewed insert-only and
-published_at-on-insert-only against a fake upsert and URL lookup.
+published_at-on-insert-only against a fake upsert and URL lookup, and the
+"Here's the latest." live-blog posts being dropped or labelled, and a label giving
+way to a real headline that only MostViewed carries.
 """
 import os
 import sys
@@ -161,6 +163,74 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(nyt.NYT_SECTIONS, list(nyt.NYT_SECTION_FEEDS))
 
 
+def _item(path, title, section='us', **kw):
+    return {'section': section, 'title': title, 'url': f'https://www.nytimes.com{path}',
+            'abstract': None, 'byline': None, 'image_url': None, 'published_at': None, **kw}
+
+
+class GenericTitleTests(unittest.TestCase):
+    LIVE = '/live/2026/12/17/us/trump-epstein-files-bill-veto'
+    LATEST = 'Here\u2019s the latest.'
+
+    def test_only_the_bare_phrase_matches(self):
+        for title in ("Here's the latest.", 'Here\u2019s the latest.', "Here's the latest", " HERE'S THE LATEST. "):
+            self.assertTrue(nyt.is_generic_title(title), title)
+        for title in ("Here's the latest on the storm.", 'What to Know About the Storm',
+                      "Here's What Happened to the Storm", 'The latest', '', None):
+            self.assertFalse(nyt.is_generic_title(title), title)
+
+    def test_labels(self):
+        cases = {
+            '/live/2026/12/06/us/chuck-schumer-retiring/heres-the-latest': 'Chuck Schumer Retiring',
+            '/live/2026/12/15/us/alex-pretti-minnesota-ice/heres-the-latest': 'Alex Pretti Minnesota ICE',
+            '/live/2026/12/10/business/inflation-cpi-report-november/latest': 'Inflation CPI Report November',
+            '/live/2026/12/02/us/supreme-court-guns-ar-15/x': 'Supreme Court Guns AR-15',
+            '/live/2026/12/08/world/germany-afd-far-right': 'Germany AfD Far Right',
+            '/live/2026/12/08/world/the-fall-of-rome/x': 'The Fall of Rome',
+            '/live/2026/12/08/us/heres-the-latest': None,
+            '/2026/12/08/us/politics/heres-the-latest.html': None,
+            '/live/world/x': None,
+        }
+        for path, want in cases.items():
+            self.assertEqual(nyt.live_blog_label(f'https://www.nytimes.com{path}'), want, path)
+        self.assertIsNone(nyt.live_blog_label(None))
+
+    def test_dropped_when_the_blogs_main_page_is_in_another_feed(self):
+        main = _item(self.LIVE, 'Real Headline', section='world')
+        popular, sections = nyt.resolve_generic_titles(
+            [], [_item(f'{self.LIVE}/heres-the-latest', self.LATEST), main])
+        self.assertEqual((popular, sections), ([], [main]))
+
+    def test_dropped_when_only_a_sibling_post_is_in_most_viewed(self):
+        sibling = _item(f'{self.LIVE}/who-voted', 'Who voted?', section=None)
+        popular, sections = nyt.resolve_generic_titles(
+            [sibling], [_item(f'{self.LIVE}/heres-the-latest', self.LATEST)])
+        self.assertEqual((popular, sections), ([sibling], []))
+
+    def test_labelled_once_per_blog_keeping_the_section_and_abstract(self):
+        popular, sections = nyt.resolve_generic_titles(
+            [_item(f'{self.LIVE}/heres-the-latest', self.LATEST, section=None)],
+            [_item(f'{self.LIVE}/heres-the-latest', self.LATEST, abstract='Kept.'),
+             _item(f'{self.LIVE}/the-latest', self.LATEST),
+             # A different day is a different live blog.
+             _item('/live/2026/12/16/us/trump-epstein-files-bill-veto/x', self.LATEST)])
+        self.assertEqual(sections, [])
+        self.assertEqual([(a['title'], a['url'], a['section'], a['abstract']) for a in popular], [
+            ('Trump Epstein Files Bill Veto', f'https://www.nytimes.com{self.LIVE}', 'us', 'Kept.'),
+            ('Trump Epstein Files Bill Veto',
+             'https://www.nytimes.com/live/2026/12/16/us/trump-epstein-files-bill-veto', 'us', None),
+        ])
+
+    def test_skipped_without_a_topic(self):
+        items = [_item('/2026/12/17/us/politics/the-latest.html', self.LATEST)]
+        self.assertEqual(nyt.resolve_generic_titles(items, items), ([], []))
+
+    def test_retitled_heres_the_latest_url_is_kept(self):
+        items = [_item('/2026/12/09/business/economy/heres-the-latest.html',
+                       'Fed Raises Rates as Officials Signal More Increases Ahead')]
+        self.assertEqual(nyt.resolve_generic_titles([], items), ([], items))
+
+
 class FetchTests(unittest.TestCase):
     def setUp(self):
         self.breaker = EndpointBreaker()
@@ -249,6 +319,127 @@ class FetchTests(unittest.TestCase):
         self.assertIn('skipped', errors[0])
 
 
+class FakeNewsTable:
+    """news_articles in memory, keyed on url: the upsert, lookup and filtered
+    update the news sync uses."""
+
+    def __init__(self):
+        self.rows = {}
+        self.updates = 0
+        self.fail_updates = False
+
+    def upsert(self, supabase, table, rows, on_conflict=None, errors=None,
+               ignore_duplicates=False):
+        for r in rows:
+            if not (ignore_duplicates and r['url'] in self.rows):
+                self.rows.setdefault(r['url'], {}).update(r)
+        return len(rows)
+
+    def existing(self, supabase, urls, errors=None):
+        return {u for u in urls if u in self.rows}
+
+    # The client chain: table(...).update(...).eq(...).eq(...).execute()
+    def table(self, name):
+        assert name == 'news_articles'
+        return self
+
+    def update(self, values):
+        return FakeUpdate(self, values)
+
+
+class FakeUpdate:
+    def __init__(self, table, values):
+        self.table, self.values, self.filters = table, values, {}
+
+    def eq(self, column, value):
+        self.filters[column] = value
+        return self
+
+    def execute(self):
+        if self.table.fail_updates:
+            raise RuntimeError('update refused')
+        self.table.updates += 1
+        for row in self.table.rows.values():
+            if all(row.get(c) == v for c, v in self.filters.items()):
+                row.update(self.values)
+
+
+class LiveBlogLabelTests(unittest.TestCase):
+    LIVE = '/live/2026/12/06/us/chuck-schumer-retiring'
+    LABEL = 'Chuck Schumer Retiring'
+
+    def setUp(self):
+        self.db = FakeNewsTable()
+        for p in (
+            mock.patch.object(news_db_helper, 'chunked_upsert', self.db.upsert),
+            mock.patch.object(news_db_helper, '_existing_urls', self.db.existing),
+            mock.patch.object(news_db_helper, 'db_call', lambda fn, what: fn()),
+            mock.patch.dict(os.environ, {'NEWS_SOURCE': 'nyt'}),
+        ):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def _sync(self, us=(), most_viewed=()):
+        feeds = {'US': list(us), 'MostViewed': list(most_viewed)}
+        with mock.patch.object(news_db_helper, 'fetch_nyt_rss',
+                               lambda feed, section=None, errors=None: feeds[feed]):
+            return news_db_helper.sync_nyt_data(self.db, sections=['us'])
+
+    def _store_label(self):
+        self._sync(us=[{**_item(f'{self.LIVE}/heres-the-latest', "Here's the latest."),
+                        'section': 'us', 'abstract': 'Pinned post.', 'published_at': 'first'}])
+        (row,) = self.db.rows.values()
+        self.assertEqual((row['title'], row['section']), (self.LABEL, 'us'))
+        return row
+
+    def _real(self, title='Schumer Will Retire', **kw):
+        return {**_item(self.LIVE, title), 'section': None, 'abstract': 'He is leaving.',
+                'published_at': 'later', **kw}
+
+    def test_most_viewed_headline_replaces_a_label(self):
+        row = self._store_label()
+        stats = self._sync(most_viewed=[self._real()])
+        self.assertEqual(len(self.db.rows), 1)
+        self.assertEqual(row['title'], 'Schumer Will Retire')
+        self.assertEqual(row['abstract'], 'He is leaving.')
+        self.assertEqual(row['section'], 'us')
+        self.assertEqual(row['published_at'], 'first')
+        self.assertEqual(stats['articles_inserted'], 1)
+        self.assertEqual(stats['errors'], [])
+
+        # Now a real headline, so MostViewed leaves it alone again.
+        self._sync(most_viewed=[self._real('Another Headline')])
+        self.assertEqual(row['title'], 'Schumer Will Retire')
+
+    def test_missing_abstract_keeps_the_stored_one(self):
+        row = self._store_label()
+        self._sync(most_viewed=[self._real(abstract=None)])
+        self.assertEqual((row['title'], row['abstract']), ('Schumer Will Retire', 'Pinned post.'))
+
+    def test_most_viewed_never_overwrites_a_section_headline(self):
+        self._sync(us=[self._real('Section Headline', section='us', abstract='Section.')])
+        before = {u: dict(r) for u, r in self.db.rows.items()}
+        self._sync(most_viewed=[self._real()])
+        self.assertEqual(self.db.rows, before)
+
+    def test_posts_and_ordinary_stories_are_never_updated(self):
+        # Titled exactly like the label, but not a live blog's main page.
+        items = [_item(f'{self.LIVE}/some-post', self.LABEL),
+                 _item('/2026/12/06/us/chuck-schumer-retiring.html', self.LABEL)]
+        self._sync(us=items)
+        self._sync(most_viewed=[{**a, 'title': 'Changed'} for a in items])
+        self.assertEqual({r['title'] for r in self.db.rows.values()}, {self.LABEL})
+        self.assertEqual(self.db.updates, 0)
+
+    def test_a_failed_update_is_recorded_and_keeps_the_label(self):
+        row = self._store_label()
+        self.db.fail_updates = True
+        stats = self._sync(most_viewed=[self._real()])
+        self.assertEqual(row['title'], self.LABEL)
+        self.assertEqual(stats['errors'],
+                         ['news_articles live blog label update failed: update refused'])
+
+
 class SyncTests(unittest.TestCase):
     def setUp(self):
         self.writes = []
@@ -320,6 +511,31 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(stats['articles_inserted'], 6)
         self.assertIn('NYT section insider has no RSS feed; skipped', stats['errors'])
         self.assertIn('Error fetching NYT feed World: 403', stats['errors'])
+
+    def _sync_items(self, items):
+        with mock.patch.object(news_db_helper, 'fetch_nyt_rss',
+                               lambda feed, section=None, errors=None:
+                               items if feed == 'US' else []):
+            return news_db_helper.sync_nyt_data(None, sections=['us'])
+
+    def test_live_blog_label_gives_way_to_the_real_headline(self):
+        live = '/live/2026/12/06/us/chuck-schumer-retiring'
+        latest = _item(f'{live}/heres-the-latest', "Here's the latest.")
+        real = _item(live, 'Schumer Will Retire')
+
+        stats = self._sync_items([latest])
+        self.assertEqual(stats['articles_inserted'], 1)
+        self.assertEqual(self.writes[0]['rows'][0]['title'], 'Chuck Schumer Retiring')
+        self.assertEqual(self.writes[0]['rows'][0]['url'], real['url'])
+
+        # The real headline lands on the same row.
+        self._sync_items([latest, real])
+        self.assertEqual([(r['url'], r['title']) for r in self.writes[1]['rows']],
+                         [(real['url'], 'Schumer Will Retire')])
+
+        # The headline has left the feed: the label must not write over it.
+        self._sync_items([latest])
+        self.assertEqual(len(self.writes), 2)
 
     def test_total_outage_reads_as_upstream_outage(self):
         with mock.patch.object(news_db_helper, 'fetch_nyt_rss',

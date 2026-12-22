@@ -9,6 +9,7 @@ Decision doc, 2026-12-08. Constraints: free sources only, NYT preferred if viabl
 - **`insider`:** dropped. No replacement feed.
 - **Gemini summaries:** keep as today; NYT abstracts still go to Gemini.
 - **Video items:** skipped (`/video/` URLs carry no feed image).
+- **"Here's the latest." live-blog posts** (Iain, 2026-12-22): dropped when the run's feeds hold a real headline from the same live blog, otherwise titled from the link's topic, one per live blog, otherwise skipped.
 - **API-era rows** (title-case sections, `insider`): left to age out under the 30-day retention.
 
 **Status (2026-12-08):** Migration Steps 1–9 are implemented in the working tree, not committed or pushed. Local live `run_news_etl` ran clean (8 sections, 345 rows, 9.3s, no errors). Still pending: the GitHub-runner read check (step 8, needs a push), and deleting the old keys after the first good run (step 4, Iain's).

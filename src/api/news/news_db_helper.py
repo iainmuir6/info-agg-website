@@ -25,9 +25,15 @@ if _PARENT not in sys.path:
 from etl_lib import chunked_upsert, db_call, run_deadline
 
 try:
-    from .nyt import fetch_nyt_rss, NYT_SECTION_FEEDS, NYT_MOST_VIEWED_FEED
+    from .nyt import (
+        fetch_nyt_rss, live_blog_label, live_blog_url, resolve_generic_titles,
+        NYT_SECTION_FEEDS, NYT_MOST_VIEWED_FEED,
+    )
 except ImportError:
-    from nyt import fetch_nyt_rss, NYT_SECTION_FEEDS, NYT_MOST_VIEWED_FEED
+    from nyt import (
+        fetch_nyt_rss, live_blog_label, live_blog_url, resolve_generic_titles,
+        NYT_SECTION_FEEDS, NYT_MOST_VIEWED_FEED,
+    )
 
 
 def get_supabase_client() -> Client:
@@ -68,6 +74,36 @@ def _existing_urls(
     return found
 
 
+def _replace_live_blog_labels(
+    supabase: Client, records: List[Dict[str, Any]], errors: Optional[List[str]] = None
+) -> None:
+    """Give a stored slug label the real headline an insert-only item carries.
+
+    `resolve_generic_titles` can store a live blog's main page under a label
+    made from its URL. When the real headline then arrives only through
+    MostViewed, insert-only would discard it. The update matches the stored
+    title against that label, so a row with any other title is left alone, and
+    it never touches `section`.
+    """
+    for r in records:
+        label = live_blog_label(r['url'])
+        # Main pages only: a label is never stored at a post's URL.
+        if label is None or r['title'] == label or live_blog_url(r['url']) != r['url']:
+            continue
+        values = {'title': r['title']}
+        if r['abstract']:
+            values['abstract'] = r['abstract']
+        try:
+            db_call(
+                lambda: supabase.table('news_articles').update(values)
+                .eq('url', r['url']).eq('title', label).execute(),
+                'news_articles live blog label update',
+            )
+        except Exception as e:
+            if errors is not None:
+                errors.append(f"news_articles live blog label update failed: {e}")
+
+
 def insert_nyt_articles(
     supabase: Client,
     articles: List[Dict[str, Any]],
@@ -88,7 +124,9 @@ def insert_nyt_articles(
         source: value for the `source` column ('nyt')
         insert_only: skip URLs already stored instead of updating them. For
                 MostViewed, whose URL-derived section must never relabel a
-                row a section feed already set.
+                row a section feed already set. One exception: a live blog's
+                slug label gives way to its real headline
+                (_replace_live_blog_labels).
 
     Returns:
         Number of articles that landed: inserted, updated, or (insert_only)
@@ -137,6 +175,7 @@ def insert_nyt_articles(
         supabase, 'news_articles', new, on_conflict='url', errors=errors
     )
     if insert_only:
+        _replace_live_blog_labels(supabase, old, errors)
         return written + len(old)
     # A bulk upsert needs one key set per batch, so existing rows go in their
     # own write, without published_at; a merge leaves unlisted columns alone.
@@ -149,7 +188,8 @@ def insert_nyt_articles(
 
 # ── Source adapters ───────────────────────────────────────────────────────────
 # An adapter fetches one outlet and returns (popular, sections): the
-# most-popular items and the per-section items, each already in the row shape
+# most-popular items (written insert-only; NYT's labelled live blogs ride along,
+# see nyt.resolve_generic_titles) and the per-section items, each already in the row shape
 # insert_nyt_articles writes. `NEWS_SOURCE` picks one for the whole run; there
 # is no mid-run failover, because mixing outlets would break the home page's
 # `source='nyt'` filter. Only NYT RSS exists today; a BBC adapter gets built
@@ -184,7 +224,7 @@ def _collect_nyt_rss(
         if items:
             (popular if slug is None else by_section).extend(items)
 
-    return popular, by_section
+    return resolve_generic_titles(popular, by_section)
 
 
 NEWS_ADAPTERS: Dict[str, Callable[[List[str], List[str]],

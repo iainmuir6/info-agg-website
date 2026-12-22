@@ -10,7 +10,7 @@
 # module reads rss.nytimes.com instead of api.nytimes.com. See
 # docs/nyt-api-replacement-plan.md for the decision and its risks.
 
-from typing import Dict, List, Optional, Any, Union
+from typing import Dict, List, Optional, Any, Tuple, Union
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 from email.utils import parsedate_to_datetime
@@ -70,6 +70,21 @@ _NS = {
 _URL_SECTION_RE = re.compile(r'^/\d{4}/\d{2}/\d{2}/([A-Za-z0-9-]+)/')
 # The story's dateline anywhere in the path (also /interactive/YYYY/MM/DD/...).
 _URL_DATE_RE = re.compile(r'/(\d{4})/(\d{2})/(\d{2})/')
+# /live/YYYY/MM/DD/{section}/{topic}[/{post}]: the live blog every post hangs off.
+_LIVE_ROOT_RE = re.compile(r'^/live/\d{4}/\d{2}/\d{2}/[^/]+/([^/]+)')
+# A live blog's pinned summary post, titled only "Here's the latest.". Whole
+# title only: "Here's the latest on X" names its subject and is kept.
+_GENERIC_TITLE_RE = re.compile(r"here['\u2019]?s the latest[.!]?", re.IGNORECASE)
+# Slug words plain Title Case gets wrong.
+_SLUG_WORDS: Dict[str, str] = {
+    w.lower(): w for w in (
+        'AfD', 'AOC', 'CDC', 'CEO', 'CIA', 'CPI', 'DHS', 'DOJ', 'EPA', 'FAA',
+        'FBI', 'FDA', 'FEMA', 'G7', 'G20', 'GDP', 'GOP', 'ICE', 'IRS', 'MLB', 'NASA',
+        'NATO', 'NBA', 'NFL', 'NHL', 'NYC', 'SEC', 'TSA', 'TV', 'UK', 'UN',
+        'a', 'an', 'and', 'as', 'at', 'by', 'for', 'from', 'in', 'of', 'on', 'or',
+        'the', 'to', 'vs', 'with',
+    )
+}
 # NYT datelines are New York calendar days.
 _NYT_TZ = ZoneInfo('America/New_York')
 
@@ -113,6 +128,79 @@ def section_from_url(url: Optional[str]) -> Optional[str]:
         return None
     match = _URL_SECTION_RE.match(urlsplit(url).path)
     return match.group(1).lower() if match else None
+
+
+def is_generic_title(title: Optional[str]) -> bool:
+    """True when the whole title is "Here's the latest." and names no subject."""
+    return bool(title) and _GENERIC_TITLE_RE.fullmatch(title.strip()) is not None
+
+
+def live_blog_url(url: Optional[str]) -> Optional[str]:
+    """The main page of the live blog a `/live/...` URL belongs to, or None."""
+    if not url:
+        return None
+    parts = urlsplit(url)
+    match = _LIVE_ROOT_RE.match(parts.path)
+    if not match:
+        return None
+    return urlunsplit((parts.scheme, parts.netloc, match.group(0), '', ''))
+
+
+def live_blog_label(url: Optional[str]) -> Optional[str]:
+    """Title Case label from a live blog's topic slug, or None without a topic.
+
+    `/live/2026/12/10/business/inflation-cpi-report-november/latest`
+    -> `Inflation CPI Report November`.
+    """
+    match = _LIVE_ROOT_RE.match(urlsplit(url).path) if url else None
+    if not match:
+        return None
+    words = [w for w in match.group(1).lower().split('-') if w]
+    label = ' '.join(_SLUG_WORDS.get(w, w[:1].upper() + w[1:]) for w in words)
+    label = re.sub(r'\bAr 15\b', 'AR-15', label)
+    label = label[:1].upper() + label[1:]
+    return None if not label or is_generic_title(label) else label
+
+
+def resolve_generic_titles(
+    popular: List[Dict[str, Any]], by_section: List[Dict[str, Any]]
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Drop or label every item titled only "Here's the latest.".
+
+    Needs all of a run's feeds at once: a live blog's main page can come from
+    World while its pinned post comes from US. For each such item (Iain,
+    2026-12-22: "label or hide"):
+
+    1. a real headline from the same live blog is in these feeds -> dropped;
+    2. otherwise titled from the URL's topic slug, one per live blog;
+    3. no topic in the URL (a detached copy) -> dropped.
+
+    A labelled item takes the live blog's main page as its URL and joins
+    `popular`, the insert-only list. So it stays one row per live blog however
+    often NYT renames the pinned post, never overwrites a headline already
+    stored for that page, and is itself replaced once any feed carries the
+    page's real headline (from MostViewed, title and abstract only: see
+    news_db_helper._replace_live_blog_labels).
+    """
+    everything = by_section + popular
+    titled = {
+        live_blog_url(a['url']) for a in everything if not is_generic_title(a['title'])
+    }
+    labelled: Dict[str, Dict[str, Any]] = {}
+    # Section feeds first: their copy carries the section slug.
+    for article in everything:
+        if not is_generic_title(article['title']):
+            continue
+        blog = live_blog_url(article['url'])
+        label = live_blog_label(article['url'])
+        if blog is None or label is None or blog in titled or blog in labelled:
+            continue
+        labelled[blog] = {**article, 'title': label, 'url': blog}
+
+    return (
+        [a for a in popular if not is_generic_title(a['title'])] + list(labelled.values()),
+        [a for a in by_section if not is_generic_title(a['title'])],
+    )
 
 
 def url_date(url: Optional[str]) -> Optional[date]:
