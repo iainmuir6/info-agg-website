@@ -14,7 +14,7 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 //
 // Contract (the widget rejects any other shape):
 //   { at, games: [{ id, league, away, home, awayCode, homeCode, awayLogo, homeLogo, awayScore, homeScore,
-//     state: "live"|"pre"|"final", detail, start, url }], stocks: [{ ticker, name, price, pct, url }],
+//     state: "live"|"pre"|"final", detail, start, url }], stocks: [{ ticker, name, price, pct, spark, url }],
 //     headlines: [{ title, source, url, image }] }
 // Logos and the headline photo are sent only from the hosts the widget is allowed to load (IMAGE_HOSTS), else null.
 // Names are 14 characters at most and codes 4, because that is what the widget's columns hold.
@@ -22,6 +22,8 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 const MAX_GAMES = 12;
 const MAX_STOCKS = 8;
 const MAX_HEADLINES = 6;
+// Points in a ticker's sparkline: its most recent stored quotes, oldest first (a few trading days at the ETL's cadence).
+const SPARK_POINTS = 24;
 const NAME_MAX = 14;
 const BACK_MS = 4 * 24 * 3600 * 1000;
 const AHEAD_MS = 8 * 24 * 3600 * 1000;
@@ -174,14 +176,19 @@ async function loadWidgetData(userId: string) {
           .select("current_price, percent_change")
           .eq("stock_id", row.stock_id)
           .order("fetched_at", { ascending: false })
-          .limit(1);
+          .limit(SPARK_POINTS);
         const quote = data?.[0];
+        const spark = (data ?? [])
+          .map((q) => (q.current_price === null ? NaN : Number(q.current_price)))
+          .filter((price) => Number.isFinite(price))
+          .reverse();
         if (!stock?.ticker || !quote || quote.percent_change == null) return null;
         return {
           ticker: stock.ticker,
           name: stock.name ?? "",
           price: quote.current_price === null ? null : Number(quote.current_price),
           pct: Number(quote.percent_change),
+          spark,
           url: `${site}/markets`,
         };
       }),
@@ -200,7 +207,7 @@ async function loadWidgetData(userId: string) {
 }
 
 // One minute, and refreshed with the rest of the site's data when an ETL run lands (tag: etl-data).
-const cachedWidgetData = unstable_cache(loadWidgetData, ["widget-feed-v2"], { revalidate: 60, tags: ["etl-data"] });
+const cachedWidgetData = unstable_cache(loadWidgetData, ["widget-feed-v3"], { revalidate: 60, tags: ["etl-data"] });
 
 export async function GET() {
   const userId = process.env.WIDGET_USER_ID;
