@@ -8,16 +8,20 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 // GET /api/widget feeds the "Info Agg Scores" Home Screen widget (a Claude widget on iOS). A widget cannot sign in or
 // send a key, so this route is public and read-only by design: it answers with one fixed account's favorite teams'
-// games (WIDGET_USER_ID) and the latest headline, and nothing else. Scores and news are anon-readable already; the
-// only thing this reveals beyond the public site is which teams that account follows.
+// games and watchlist quotes (WIDGET_USER_ID) and the latest headlines, and nothing else. The widget shuffles between
+// those three sections. Scores and news are anon-readable already; the
+// only thing this reveals beyond the public site is which teams and tickers that account follows.
 //
 // Contract (the widget rejects any other shape):
 //   { at, games: [{ id, league, away, home, awayCode, homeCode, awayLogo, homeLogo, awayScore, homeScore,
-//     state: "live"|"pre"|"final", detail, start, url }], headlines: [{ title, source, url, image }] }
+//     state: "live"|"pre"|"final", detail, start, url }], stocks: [{ ticker, name, price, pct, url }],
+//     headlines: [{ title, source, url, image }] }
 // Logos and the headline photo are sent only from the hosts the widget is allowed to load (IMAGE_HOSTS), else null.
 // Names are 14 characters at most and codes 4, because that is what the widget's columns hold.
 
 const MAX_GAMES = 12;
+const MAX_STOCKS = 8;
+const MAX_HEADLINES = 6;
 const NAME_MAX = 14;
 const BACK_MS = 4 * 24 * 3600 * 1000;
 const AHEAD_MS = 8 * 24 * 3600 * 1000;
@@ -122,7 +126,16 @@ async function loadWidgetData(userId: string) {
     .eq("user_id", userId);
   if (teamsError) throw new Error(`watchlist_teams: ${teamsError.message}`);
 
-  const [perTeam, newsRes] = await Promise.all([
+  const service = createServiceRoleClient().schema("info_agg");
+  const { data: watched, error: watchedError } = await service
+    .from("watchlist_stocks")
+    .select("stock_id, stocks(ticker, name)")
+    .eq("user_id", userId)
+    .order("added_at", { ascending: true })
+    .limit(MAX_STOCKS);
+  if (watchedError) throw new Error(`watchlist_stocks: ${watchedError.message}`);
+
+  const [perTeam, newsRes, quotes] = await Promise.all([
     Promise.all(
       (teams ?? []).map(async (team) => {
         const name = quoted(team.team_name);
@@ -148,7 +161,31 @@ async function loadWidgetData(userId: string) {
         ];
       }),
     ),
-    anon.from("news_articles").select("title, source, url, image_url").order("published_at", { ascending: false }).limit(1),
+    anon
+      .from("news_articles")
+      .select("title, source, url, image_url")
+      .order("published_at", { ascending: false })
+      .limit(MAX_HEADLINES),
+    Promise.all(
+      (watched ?? []).map(async (row) => {
+        const stock = (Array.isArray(row.stocks) ? row.stocks[0] : row.stocks) as { ticker: string; name: string | null } | null;
+        const { data } = await anon
+          .from("stock_quotes")
+          .select("current_price, percent_change")
+          .eq("stock_id", row.stock_id)
+          .order("fetched_at", { ascending: false })
+          .limit(1);
+        const quote = data?.[0];
+        if (!stock?.ticker || !quote || quote.percent_change == null) return null;
+        return {
+          ticker: stock.ticker,
+          name: stock.name ?? "",
+          price: quote.current_price === null ? null : Number(quote.current_price),
+          pct: Number(quote.percent_change),
+          url: `${site}/markets`,
+        };
+      }),
+    ),
   ]);
 
   const seen = new Set<string>();
@@ -157,11 +194,13 @@ async function loadWidgetData(userId: string) {
     .filter((n) => n.title)
     .map((n) => ({ title: n.title as string, source: SOURCE_LABELS[n.source ?? ""] ?? n.source ?? "", url: n.url ?? `${site}/news`, image: allowedImage(n.image_url) }));
 
-  return { at: new Date(now).toISOString(), games: games.slice(0, MAX_GAMES), headlines };
+  const stocks = quotes.filter((quote) => quote !== null);
+
+  return { at: new Date(now).toISOString(), games: games.slice(0, MAX_GAMES), stocks, headlines };
 }
 
 // One minute, and refreshed with the rest of the site's data when an ETL run lands (tag: etl-data).
-const cachedWidgetData = unstable_cache(loadWidgetData, ["widget-feed-v1"], { revalidate: 60, tags: ["etl-data"] });
+const cachedWidgetData = unstable_cache(loadWidgetData, ["widget-feed-v2"], { revalidate: 60, tags: ["etl-data"] });
 
 export async function GET() {
   const userId = process.env.WIDGET_USER_ID;
