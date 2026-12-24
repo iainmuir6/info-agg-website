@@ -12,8 +12,9 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 // only thing this reveals beyond the public site is which teams that account follows.
 //
 // Contract (the widget rejects any other shape):
-//   { at, games: [{ id, league, away, home, awayCode, homeCode, awayScore, homeScore, state: "live"|"pre"|"final",
-//     detail, start, url }], headlines: [{ title, source, url }] }
+//   { at, games: [{ id, league, away, home, awayCode, homeCode, awayLogo, homeLogo, awayScore, homeScore,
+//     state: "live"|"pre"|"final", detail, start, url }], headlines: [{ title, source, url, image }] }
+// Logos and the headline photo are sent only from the hosts the widget is allowed to load (IMAGE_HOSTS), else null.
 // Names are 14 characters at most and codes 4, because that is what the widget's columns hold.
 
 const MAX_GAMES = 12;
@@ -21,7 +22,8 @@ const NAME_MAX = 14;
 const BACK_MS = 4 * 24 * 3600 * 1000;
 const AHEAD_MS = 8 * 24 * 3600 * 1000;
 const GAME_COLUMNS =
-  "event_id, home_team, away_team, home_abbrev, away_abbrev, home_score, away_score, status, status_detail, game_date, leagues!inner(league)";
+  "event_id, home_team, away_team, home_abbrev, away_abbrev, home_logo, away_logo, home_score, away_score, status, status_detail, game_date, leagues!inner(league)";
+const IMAGE_HOSTS = ["https://a.espncdn.com/", "https://static01.nyt.com/"];
 const SOURCE_LABELS: Record<string, string> = { nyt: "The New York Times" };
 
 type GameRow = {
@@ -30,6 +32,8 @@ type GameRow = {
   away_team: string | null;
   home_abbrev: string | null;
   away_abbrev: string | null;
+  home_logo: string | null;
+  away_logo: string | null;
   home_score: number | null;
   away_score: number | null;
   status: string | null;
@@ -45,6 +49,8 @@ type WidgetGame = {
   home: string;
   awayCode: string;
   homeCode: string;
+  awayLogo: string | null;
+  homeLogo: string | null;
   awayScore: number | null;
   homeScore: number | null;
   state: "live" | "pre" | "final";
@@ -52,6 +58,10 @@ type WidgetGame = {
   start: string | null;
   url: string;
 };
+
+/** An image URL the widget may load, or null: it refuses a picture from any host it was not built for. */
+const allowedImage = (url: string | null | undefined) =>
+  url && IMAGE_HOSTS.some((host) => url.startsWith(host)) ? url : null;
 
 function gameState(status: string | null): WidgetGame["state"] | null {
   const s = (status ?? "").toLowerCase();
@@ -83,6 +93,8 @@ function toWidgetGame(row: GameRow, site: string): WidgetGame | null {
     home: shortName(row.home_team, row.home_abbrev, college),
     awayCode: (row.away_abbrev ?? "").slice(0, 4),
     homeCode: (row.home_abbrev ?? "").slice(0, 4),
+    awayLogo: allowedImage(row.away_logo),
+    homeLogo: allowedImage(row.home_logo),
     awayScore: state === "pre" ? null : row.away_score,
     homeScore: state === "pre" ? null : row.home_score,
     state,
@@ -136,14 +148,14 @@ async function loadWidgetData(userId: string) {
         ];
       }),
     ),
-    anon.from("news_articles").select("title, source, url").order("published_at", { ascending: false }).limit(1),
+    anon.from("news_articles").select("title, source, url, image_url").order("published_at", { ascending: false }).limit(1),
   ]);
 
   const seen = new Set<string>();
   const games = perTeam.flat().filter((game) => !seen.has(game.id) && seen.add(game.id));
   const headlines = (newsRes.data ?? [])
     .filter((n) => n.title)
-    .map((n) => ({ title: n.title as string, source: SOURCE_LABELS[n.source ?? ""] ?? n.source ?? "", url: n.url ?? `${site}/news` }));
+    .map((n) => ({ title: n.title as string, source: SOURCE_LABELS[n.source ?? ""] ?? n.source ?? "", url: n.url ?? `${site}/news`, image: allowedImage(n.image_url) }));
 
   return { at: new Date(now).toISOString(), games: games.slice(0, MAX_GAMES), headlines };
 }
