@@ -1,0 +1,167 @@
+import { unstable_cache } from "next/cache";
+import { NextResponse } from "next/server";
+import { leagueShort } from "@/lib/leagues";
+import { getSiteUrl } from "@/lib/site-url";
+import { compactStatus, teamNickname } from "@/lib/sports-status";
+import { createStaticClient } from "@/lib/supabase/server";
+import { createServiceRoleClient } from "@/lib/supabase/service-role";
+
+// GET /api/widget feeds the "Info Agg Scores" Home Screen widget (a Claude widget on iOS). A widget cannot sign in or
+// send a key, so this route is public and read-only by design: it answers with one fixed account's favorite teams'
+// games (WIDGET_USER_ID) and the latest headline, and nothing else. Scores and news are anon-readable already; the
+// only thing this reveals beyond the public site is which teams that account follows.
+//
+// Contract (the widget rejects any other shape):
+//   { at, games: [{ id, league, away, home, awayCode, homeCode, awayScore, homeScore, state: "live"|"pre"|"final",
+//     detail, start, url }], headlines: [{ title, source, url }] }
+// Names are 14 characters at most and codes 4, because that is what the widget's columns hold.
+
+const MAX_GAMES = 12;
+const NAME_MAX = 14;
+const BACK_MS = 4 * 24 * 3600 * 1000;
+const AHEAD_MS = 8 * 24 * 3600 * 1000;
+const GAME_COLUMNS =
+  "event_id, home_team, away_team, home_abbrev, away_abbrev, home_score, away_score, status, status_detail, game_date, leagues!inner(league)";
+const SOURCE_LABELS: Record<string, string> = { nyt: "The New York Times" };
+
+type GameRow = {
+  event_id: string;
+  home_team: string | null;
+  away_team: string | null;
+  home_abbrev: string | null;
+  away_abbrev: string | null;
+  home_score: number | null;
+  away_score: number | null;
+  status: string | null;
+  status_detail: string | null;
+  game_date: string | null;
+  leagues: { league: string } | { league: string }[] | null;
+};
+
+type WidgetGame = {
+  id: string;
+  league: string;
+  away: string;
+  home: string;
+  awayCode: string;
+  homeCode: string;
+  awayScore: number | null;
+  homeScore: number | null;
+  state: "live" | "pre" | "final";
+  detail: string;
+  start: string | null;
+  url: string;
+};
+
+function gameState(status: string | null): WidgetGame["state"] | null {
+  const s = (status ?? "").toLowerCase();
+  if (s === "final" || s === "full time") return "final";
+  if (s === "scheduled") return "pre";
+  if (/cancel|postpone|suspend|delay/.test(s)) return null;
+  return s ? "live" : null;
+}
+
+/** A name the widget's column holds: the nickname for pro teams, the school for college ones, else the code. */
+function shortName(full: string | null, abbrev: string | null, college: boolean): string {
+  const name = (full ?? "").trim();
+  const nickname = teamNickname(name);
+  const school = name.slice(0, name.length - nickname.length).trim();
+  const pick = college && school ? school : nickname;
+  return pick && pick.length <= NAME_MAX ? pick : (abbrev ?? pick).slice(0, NAME_MAX);
+}
+
+function toWidgetGame(row: GameRow, site: string): WidgetGame | null {
+  const state = gameState(row.status);
+  const league = (Array.isArray(row.leagues) ? row.leagues[0] : row.leagues)?.league;
+  if (!state || !league) return null;
+  const college = league.includes("college");
+  const live = compactStatus(row.status_detail);
+  return {
+    id: `${league}-${row.event_id}`,
+    league: leagueShort(league),
+    away: shortName(row.away_team, row.away_abbrev, college),
+    home: shortName(row.home_team, row.home_abbrev, college),
+    awayCode: (row.away_abbrev ?? "").slice(0, 4),
+    homeCode: (row.home_abbrev ?? "").slice(0, 4),
+    awayScore: state === "pre" ? null : row.away_score,
+    homeScore: state === "pre" ? null : row.home_score,
+    state,
+    detail: state === "live" ? `${live.top} ${live.bottom}`.trim().slice(0, 10) : state === "final" ? "Final" : "",
+    start: row.game_date,
+    url: `${site}/${league}`,
+  };
+}
+
+/** PostgREST `or()` value: double-quoted so a name with a comma, dot or parenthesis stays one value. */
+const quoted = (value: string) => `"${value.replace(/[\\"]/g, "\\$&")}"`;
+
+async function loadWidgetData(userId: string) {
+  const site = getSiteUrl();
+  const anon = createStaticClient();
+  const now = Date.now();
+  const from = new Date(now - BACK_MS).toISOString();
+  const to = new Date(now + AHEAD_MS).toISOString();
+
+  // watchlist_teams is owner-only under RLS and a widget has no session, hence the service role for this one read.
+  const { data: teams, error: teamsError } = await createServiceRoleClient()
+    .schema("info_agg")
+    .from("watchlist_teams")
+    .select("team_name, league_id")
+    .eq("user_id", userId);
+  if (teamsError) throw new Error(`watchlist_teams: ${teamsError.message}`);
+
+  const [perTeam, newsRes] = await Promise.all([
+    Promise.all(
+      (teams ?? []).map(async (team) => {
+        const name = quoted(team.team_name);
+        const { data, error } = await anon
+          .from("sports_scores")
+          .select(GAME_COLUMNS)
+          .eq("league_id", team.league_id)
+          .or(`home_team.eq.${name},away_team.eq.${name}`)
+          .gte("game_date", from)
+          .lte("game_date", to)
+          .order("game_date", { ascending: true })
+          .limit(40);
+        if (error) throw new Error(`sports_scores: ${error.message}`);
+        const games = ((data ?? []) as GameRow[])
+          .map((row) => toWidgetGame(row, site))
+          .filter((game): game is WidgetGame => game !== null);
+        // Per team: anything live, the last result, and the next fixture. A whole week of one team would crowd out the rest.
+        const finals = games.filter((g) => g.state === "final");
+        return [
+          ...games.filter((g) => g.state === "live"),
+          ...finals.slice(-1),
+          ...games.filter((g) => g.state === "pre").slice(0, 1),
+        ];
+      }),
+    ),
+    anon.from("news_articles").select("title, source, url").order("published_at", { ascending: false }).limit(1),
+  ]);
+
+  const seen = new Set<string>();
+  const games = perTeam.flat().filter((game) => !seen.has(game.id) && seen.add(game.id));
+  const headlines = (newsRes.data ?? [])
+    .filter((n) => n.title)
+    .map((n) => ({ title: n.title as string, source: SOURCE_LABELS[n.source ?? ""] ?? n.source ?? "", url: n.url ?? `${site}/news` }));
+
+  return { at: new Date(now).toISOString(), games: games.slice(0, MAX_GAMES), headlines };
+}
+
+// One minute, and refreshed with the rest of the site's data when an ETL run lands (tag: etl-data).
+const cachedWidgetData = unstable_cache(loadWidgetData, ["widget-feed-v1"], { revalidate: 60, tags: ["etl-data"] });
+
+export async function GET() {
+  const userId = process.env.WIDGET_USER_ID;
+  if (!userId) {
+    return NextResponse.json({ error: "WIDGET_USER_ID is not set" }, { status: 503 });
+  }
+  try {
+    return NextResponse.json(await cachedWidgetData(userId), {
+      headers: { "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300" },
+    });
+  } catch (e) {
+    console.error("[widget] feed failed:", e instanceof Error ? e.message : e);
+    return NextResponse.json({ error: "Feed Failed" }, { status: 502 });
+  }
+}
