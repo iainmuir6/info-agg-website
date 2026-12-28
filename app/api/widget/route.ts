@@ -185,7 +185,7 @@ async function loadWidgetData(userId: string) {
         if (!stock?.ticker || !quote || quote.percent_change == null) return null;
         return {
           ticker: stock.ticker,
-          name: stock.name ?? "",
+          name: (stock.name ?? "").slice(0, 48),
           price: quote.current_price === null ? null : Number(quote.current_price),
           pct: Number(quote.percent_change),
           spark,
@@ -199,7 +199,7 @@ async function loadWidgetData(userId: string) {
   const games = perTeam.flat().filter((game) => !seen.has(game.id) && seen.add(game.id));
   const headlines = (newsRes.data ?? [])
     .filter((n) => n.title)
-    .map((n) => ({ title: n.title as string, source: SOURCE_LABELS[n.source ?? ""] ?? n.source ?? "", url: n.url ?? `${site}/news`, image: allowedImage(n.image_url) }));
+    .map((n) => ({ title: (n.title as string).slice(0, 160), source: SOURCE_LABELS[n.source ?? ""] ?? n.source ?? "", url: n.url ?? `${site}/news`, image: allowedImage(n.image_url) }));
 
   const stocks = quotes.filter((quote) => quote !== null);
 
@@ -212,7 +212,7 @@ const cachedWidgetData = unstable_cache(loadWidgetData, ["widget-feed-v3"], { re
 export async function GET() {
   const userId = process.env.WIDGET_USER_ID;
   if (!userId) {
-    return NextResponse.json({ error: "WIDGET_USER_ID is not set" }, { status: 503 });
+    return NextResponse.json({ error: "WIDGET_USER_ID is not set" }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
   try {
     return NextResponse.json(await cachedWidgetData(userId), {
@@ -220,6 +220,6 @@ export async function GET() {
     });
   } catch (e) {
     console.error("[widget] feed failed:", e instanceof Error ? e.message : e);
-    return NextResponse.json({ error: "Feed Failed" }, { status: 502 });
+    return NextResponse.json({ error: "Feed unavailable" }, { status: 500, headers: { "Cache-Control": "no-store" } });
   }
 }
