@@ -225,8 +225,16 @@ export default async function PublicLayout({ children }: { children: React.React
                 start still pays for each read; neither is worth holding the
                 page's skeleton for, so they stream in behind it. */}
             <Suspense fallback={<div className="w-1.5 h-1.5" />}>
-              <EtlStatus />
+              <EtlStatus phoneAge={isAuthenticated} />
             </Suspense>
+            {/* The full-screen card feed (/scroll), signed in or out. Same circle as the profile bubble beside it. */}
+            <Link
+              href="/scroll"
+              aria-label="Scroll"
+              className="flex items-center justify-center w-7 h-7 rounded-full border border-border text-muted-foreground hover:text-foreground hover:border-foreground transition-colors"
+            >
+              <GalleryVerticalEnd className="w-3.5 h-3.5" aria-hidden />
+            </Link>
             {!isAuthenticated ? (
               <Link
                 href="/auth/login"
@@ -235,18 +243,8 @@ export default async function PublicLayout({ children }: { children: React.React
                 Sign In
               </Link>
             ) : (
-              <>
-                {/* Signed-in only: the full-screen card feed (/scroll). Same circle as the profile bubble beside it. */}
-                <Link
-                  href="/scroll"
-                  aria-label="Scroll"
-                  className="flex items-center justify-center w-7 h-7 rounded-full border border-border text-muted-foreground hover:text-foreground hover:border-foreground transition-colors"
-                >
-                  <GalleryVerticalEnd className="w-3.5 h-3.5" aria-hidden />
-                </Link>
-                {/* On a phone the bubble opens a menu with the theme and Profile (Iain, 2026-12-09). */}
-                <ProfileMenu initials={bubbleInitials} />
-              </>
+              /* On a phone the bubble opens a menu with the theme and Profile (Iain, 2026-12-09). */
+              <ProfileMenu initials={bubbleInitials} />
             )}
             {/* Signed in, a phone keeps the theme inside the profile menu instead. */}
             <div className={isAuthenticated ? "max-sm:hidden" : undefined}>
@@ -270,7 +268,8 @@ export default async function PublicLayout({ children }: { children: React.React
   );
 }
 
-async function EtlStatus() {
+/** `phoneAge`: signed out, a phone shows the dot alone; Sign In and Scroll need the room, or INFO HUB drops. */
+async function EtlStatus({ phoneAge }: { phoneAge: boolean }) {
   const etlHealth = await getEtlHealth();
   // Caps beside a dot: trimmed to cap height so the dot sits on the letters' middle (Iain, 2026-12-09).
   return (
@@ -279,7 +278,7 @@ async function EtlStatus() {
       <span className="hidden sm:inline text-[10px] leading-none [text-box:trim-both_cap_alphabetic] font-mono tracking-wider text-muted-foreground uppercase">
         {etlHealth.label}
       </span>
-      {etlHealth.age && (
+      {phoneAge && etlHealth.age && (
         <span className="sm:hidden text-[9px] leading-none [text-box:trim-both_cap_alphabetic] font-mono tracking-wider text-muted-foreground uppercase tabular-nums">
           {etlHealth.age}
         </span>

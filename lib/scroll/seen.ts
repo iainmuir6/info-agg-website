@@ -7,7 +7,8 @@ import type { Category } from "@/lib/scroll/types";
 export type SeenMap = Record<string, number>;
 
 export const SEEN_VERSION = 1;
-export const seenStorageKey = (userId: string) => `info-agg:scroll:seen:v${SEEN_VERSION}:${userId}`;
+/** Signed out, the device keeps one guest record. */
+export const seenStorageKey = (userId: string | null) => `info-agg:scroll:seen:v${SEEN_VERSION}:${userId ?? "guest"}`;
 export const SESSION_STORAGE_KEY = "info-agg:scroll:session:v1";
 
 /** Entries older than this come back as unseen (static cards like podcasts return every two weeks). */

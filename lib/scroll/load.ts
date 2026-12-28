@@ -1,13 +1,17 @@
 import "server-only";
-// /scroll's first page of every category, on the server, for one signed-in user. Not cached: the cookie client is
-// forbidden inside unstable_cache, and live scores should be as fresh as the page.
+// /scroll's first page of every category, on the server.
+//  - Signed in: read per request. The cookie client is forbidden inside unstable_cache, and the deck is the reader's own
+//    (favorites lead).
+//  - Signed out (Iain, 2026-12-28): one shared deck with no favorites, cached for a minute, so any number of visitors or
+//    bots cost one set of reads a minute. A deck with a failed category is never cached.
+import { unstable_cache } from "next/cache";
 import { getFavorites } from "@/lib/favorites";
 import { getMiscContent } from "@/lib/misc-content";
 import { buildPodcastList } from "@/lib/podcast-list";
 import { getPodcastEpisodes } from "@/lib/podcast-episodes";
 import { getPodcastImages } from "@/lib/podcast-images";
 import type { PodcastEpisode } from "@/lib/scroll/episodes";
-import type { createClient } from "@/lib/supabase/server";
+import { createStaticClient, type createClient } from "@/lib/supabase/server";
 import {
   almanacItems,
   fromFavoriteLists,
@@ -63,13 +67,13 @@ async function guard<T>(cat: Category, run: () => Promise<T>): Promise<T | null>
   }
 }
 
-export async function loadInitialDeck(supabase: ServerClient, userId: string): Promise<InitialDeck> {
+export async function loadInitialDeck(supabase: ServerClient, userId: string | null): Promise<InitialDeck> {
   const anchor = new Date().toISOString();
   const anchorMs = Date.parse(anchor);
 
   const [favoriteSets, favoritePodcastRows] = await Promise.all([
     getFavorites(supabase, userId),
-    fetchFavoritePodcasts(supabase, userId).catch(() => []),
+    userId ? fetchFavoritePodcasts(supabase, userId).catch(() => []) : [],
   ]);
   const favorites = toFavoriteLists(favoriteSets);
   const f = fromFavoriteLists(favorites);
@@ -173,4 +177,31 @@ export async function loadInitialDeck(supabase: ServerClient, userId: string): P
     almanac: null,
   };
   return { anchor, lists, pagers, favorites, coreAndFavTickers: markets?.coreAndFavTickers ?? [] };
+}
+
+/** Thrown so unstable_cache keeps nothing; carries the deck so the page still renders what did load. */
+class PartialDeck extends Error {
+  constructor(readonly deck: InitialDeck) {
+    super("a category's first page failed");
+  }
+}
+
+const cachedPublicDeck = unstable_cache(
+  async (): Promise<InitialDeck> => {
+    const deck = await loadInitialDeck(createStaticClient() as unknown as ServerClient, null);
+    if (Object.values(deck.lists).some((l) => l.status === "error")) throw new PartialDeck(deck);
+    return deck;
+  },
+  ["scroll-public-deck-v1"],
+  { revalidate: 60, tags: ["etl-data"] },
+);
+
+/** The signed-out deck. */
+export async function loadPublicDeck(): Promise<InitialDeck> {
+  try {
+    return await cachedPublicDeck();
+  } catch (e) {
+    if (e instanceof PartialDeck) return e.deck;
+    throw e;
+  }
 }

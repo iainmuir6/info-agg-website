@@ -148,10 +148,12 @@ export function resolveLocalWeather(): Promise<LocalWeather | null> {
   return inflight;
 }
 
-/** The reader's own weather, or null until it arrives (and for good when declined or unavailable). */
-export function useLocalWeather(): LocalWeather | null {
+/** The reader's own weather, or null until it arrives (and for good when declined or unavailable). `enabled` false never
+ *  asks for or reads a location: /scroll signed out (Iain, 2026-12-28). */
+export function useLocalWeather(enabled = true): LocalWeather | null {
   const [value, setValue] = useState<LocalWeather | null>(null);
   useEffect(() => {
+    if (!enabled) return;
     let alive = true;
     void resolveLocalWeather().then((v) => {
       if (alive && v) setValue(v);
@@ -159,6 +161,6 @@ export function useLocalWeather(): LocalWeather | null {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [enabled]);
   return value;
 }

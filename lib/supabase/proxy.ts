@@ -93,8 +93,8 @@ export async function updateSession(request: NextRequest) {
     user = error ? null : data?.claims;
 
     // Only protect explicitly private routes (e.g. /premium, /dashboard).
-    // All public routes (/, /news, /sports, /markets, /media) are open.
-    const PRIVATE_PREFIXES = ["/premium", "/dashboard", "/profile", "/watchlist", "/scroll"];
+    // All public routes (/, /news, /sports, /markets, /media, /scroll) are open.
+    const PRIVATE_PREFIXES = ["/premium", "/dashboard", "/profile", "/watchlist"];
     const isPrivate = PRIVATE_PREFIXES.some((p) =>
       request.nextUrl.pathname.startsWith(p)
     );

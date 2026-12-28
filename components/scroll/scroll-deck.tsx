@@ -79,7 +79,7 @@ const isTyping = (el: EventTarget | null) => {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable || !!el.closest("[data-back-menu]");
 };
 
-export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: string }) {
+export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: string | null }) {
   const router = useRouter();
   const [deck, setDeck] = useState<DeckState | null>(null);
   const [seen, setSeen] = useState<SeenMap>({});
@@ -165,8 +165,8 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
     }
     session.current = s;
     const lists = { ...initial.lists };
-    // A fresh My Location reading in this tab leads the Almanac from the start, so Back to it restores it.
-    const local = readCachedLocalWeather(now);
+    // A fresh My Location reading in this tab leads the Almanac from the start, so Back to it restores it. Signed in only.
+    const local = userId ? readCachedLocalWeather(now) : null;
     if (local) lists.almanac = { ...lists.almanac, items: [localWeatherItem(local), ...lists.almanac.items] };
     for (const c of CATEGORY_ORDER) {
       lists[c] = { ...lists[c], items: sessionFilter(lists[c].items, stored, s.startedAt) };
@@ -177,7 +177,8 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
 
   /* ── My Location weather: leads the Almanac when it arrives (Iain, 2026-12-09) ── */
 
-  const localWeather = useLocalWeather();
+  // Signed out, location is never asked for or used (Iain, 2026-12-28).
+  const localWeather = useLocalWeather(userId !== null);
   /** A My Location card that arrived while the reader was in the Almanac: it joins on their next step, so the card on
    *  screen never shifts and a slide in flight is never reset under them. */
   const pendingLocal = useRef<ScrollItem | null>(null);
