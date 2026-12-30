@@ -1,6 +1,7 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createStaticClient } from "@/lib/supabase/server";
 import { leagueBySlug, espnGameUrl, espnTeamUrl } from "@/lib/leagues";
 import { compactStatus, formatGameTime, gameState } from "@/lib/sports-status";
 import { FavoriteTeamButton } from "@/components/favorite-team-button";
@@ -26,6 +27,27 @@ type Score = {
   season: number | null;
   season_type: number | null;
 };
+
+/** The team's full name from any of its games; the slug itself when it is already a name (a legacy link). */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ league: string; team: string }>;
+}): Promise<Metadata> {
+  const { league, team } = await params;
+  const meta = leagueBySlug(league);
+  if (!meta) return {};
+  const raw = decodeURIComponent(team);
+  const { data } = await createStaticClient()
+    .from("sports_scores")
+    .select("home_team, leagues!inner(league)")
+    .eq("leagues.league", meta.slug)
+    .eq("home_abbrev", raw.toUpperCase())
+    .order("game_date", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return { title: data?.home_team ?? raw };
+}
 
 export default async function TeamPage({
   params,

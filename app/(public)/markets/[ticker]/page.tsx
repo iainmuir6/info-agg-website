@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -40,6 +41,10 @@ function fmtDate(s: string | null) {
 
 function fmtDateShort(s: string) {
   return formatDate(s);
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ ticker: string }> }): Promise<Metadata> {
+  return { title: (await params).ticker.toUpperCase() };
 }
 
 export default async function StockDetailPage({

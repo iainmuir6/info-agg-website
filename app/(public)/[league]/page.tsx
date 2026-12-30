@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -32,6 +33,10 @@ type Score = {
   venue: string | null;
   broadcast: string | null;
 };
+
+export async function generateMetadata({ params }: { params: Promise<{ league: string }> }): Promise<Metadata> {
+  return { title: leagueBySlug((await params).league)?.label };
+}
 
 export default async function LeaguePage({
   params,

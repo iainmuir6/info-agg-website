@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { getMiscContent } from "@/lib/misc-content";
 import { formatDate } from "@/lib/format-date";
 import { almanacAnchor } from "@/lib/scroll/items";
@@ -12,6 +13,8 @@ import {
   WordCard,
 } from "@/components/misc-cards";
 import { LocalWeatherCard } from "@/components/local-weather-card";
+
+export const metadata: Metadata = { title: "Misc" };
 
 export default async function MiscPage() {
   const misc = await getMiscContent();

@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { getFavorites, favoritesFirst } from "@/lib/favorites";
 import { FavoriteStar } from "@/components/favorite-star";
 import Link from "next/link";
 import { TickerHoverChart } from "@/components/ticker-hover-chart";
 import { formatDate, formatTime } from "@/lib/format-date";
+
+export const metadata: Metadata = { title: "Markets" };
 
 /** One embedded quote row, matching the stock_quotes select list below. */
 type StockQuote = {

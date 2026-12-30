@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import { AuthPanel, AuthLink } from "@/components/auth/auth-ui";
+
+export const metadata: Metadata = { title: "Sign in error" };
 
 export default async function Page({
   searchParams,

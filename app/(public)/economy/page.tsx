@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { LineChart, type ChartPoint } from "@/components/line-chart";
 import { readIndicators } from "@/lib/economy";
 import { formatDateOnly, formatDateOnlyLong, formatMonthOnly } from "@/lib/format-date";
+
+export const metadata: Metadata = { title: "Economy" };
 
 // ── Config ────────────────────────────────────────────────────────────────────
 

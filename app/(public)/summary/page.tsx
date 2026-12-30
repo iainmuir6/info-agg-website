@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { getAiSummaries } from "@/lib/ai-summary";
 import {
@@ -7,6 +8,8 @@ import {
   WeekSummaryFull,
 } from "@/components/ai-summary-cards";
 import { formatWeekdayLong } from "@/lib/format-date";
+
+export const metadata: Metadata = { title: "Briefing" };
 
 /** The AI briefings, in full.
  *

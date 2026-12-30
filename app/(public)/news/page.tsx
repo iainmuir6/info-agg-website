@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import NewsInfiniteScroll from "./NewsInfiniteScroll";
 import { formatDateTime } from "@/lib/format-date";
+
+export const metadata: Metadata = { title: "News" };
 
 async function getNewsStats(supabase: Awaited<ReturnType<typeof createClient>>) {
   try {

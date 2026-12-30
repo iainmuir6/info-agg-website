@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { getFavorites, gameIsFavorite, byDayThenFavorites, teamKey } from "@/lib/favorites";
 import { leadingDaySlate, easternDay, formatDayKey, gameState } from "@/lib/sports-status";
@@ -6,6 +7,8 @@ import Link from "next/link";
 import { teamNickname } from "@/lib/sports-status";
 import { espnGameUrl } from "@/lib/leagues";
 import { APP_TIME_ZONE, formatWeekdayDateTime, formatDate as formatDateShort } from "@/lib/format-date";
+
+export const metadata: Metadata = { title: "Sports" };
 
 type League = { id: number; sport: string; league: string; display_name: string };
 type Score = {

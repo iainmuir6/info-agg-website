@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { redirect } from "next/navigation";
@@ -26,6 +27,8 @@ import { EtlTriggerButton } from "@/components/etl-trigger";
 import { formatDateLong } from "@/lib/format-date";
 import { leagueLabel } from "@/lib/leagues";
 import { OwnerMark } from "@/components/owner-mark";
+
+export const metadata: Metadata = { title: "Profile" };
 
 /** Matches the chrome the self-contained watchlist cards already render, so a
  *  wrapped section and an unwrapped one are indistinguishable in the grid. */
