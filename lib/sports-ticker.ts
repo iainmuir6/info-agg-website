@@ -3,7 +3,7 @@
 // and calling it throws ("Attempted to call ... from the server"). The layout's footer snapshot and /scroll both call
 // normalizeSportsRows on the server.
 import { leagueShort } from "@/lib/leagues";
-import { compactStatus, formatGameTime, isGameToday } from "@/lib/sports-status";
+import { compactStatus, formatGameTime, gameState, isGameToday, type GameState } from "@/lib/sports-status";
 import { APP_TIME_ZONE } from "@/lib/format-date";
 
 /** One select for the server snapshot (app/(public)/layout.tsx) and the poll, so the two can never disagree. */
@@ -24,7 +24,7 @@ export type SportsTickerItem = {
   leagueSlug: string;
   away: SportsSide;
   home: SportsSide;
-  state: "final" | "live" | "scheduled";
+  state: GameState;
   /** One short status: "F", "4:45 Q3", "▲ 7th", "7:30PM", "Thu 7:30PM". */
   status: string;
   at: number;
@@ -37,9 +37,9 @@ const STATE_ORDER = { live: 0, scheduled: 1, final: 2 } as const;
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export function normalizeSportsRows(rows: any[]): SportsTickerItem[] {
   const items: SportsTickerItem[] = (rows ?? []).map((r: any) => {
-    const status = (r.status ?? "").toLowerCase();
-    const isFinal = status.includes("final");
-    const isLive = !isFinal && (status.includes("progress") || status.includes("live") || status.includes("half"));
+    const state = gameState(r.status);
+    const isFinal = state === "final";
+    const isLive = state === "live";
     const slug = r.leagues?.league ?? "";
     const side = (abbr: string | null, name: string | null, logo: string | null, score: number | null): SportsSide => ({
       abbr: abbr ?? (name ?? "").slice(0, 3).toUpperCase(),
@@ -64,7 +64,7 @@ export function normalizeSportsRows(rows: any[]): SportsTickerItem[] {
       leagueSlug: slug,
       away: side(r.away_abbrev, r.away_team, r.away_logo, r.away_score),
       home: side(r.home_abbrev, r.home_team, r.home_logo, r.home_score),
-      state: isFinal ? "final" : isLive ? "live" : "scheduled",
+      state,
       status: text,
       at: r.game_date ? new Date(r.game_date).getTime() : 0,
       eventId: r.event_id ?? null,

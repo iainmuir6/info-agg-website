@@ -2,7 +2,7 @@ import { unstable_cache } from "next/cache";
 import { NextResponse } from "next/server";
 import { espnGameUrl, leagueShort } from "@/lib/leagues";
 import { getSiteUrl } from "@/lib/site-url";
-import { compactStatus, teamNickname } from "@/lib/sports-status";
+import { compactStatus, gameState, teamNickname } from "@/lib/sports-status";
 import { createStaticClient } from "@/lib/supabase/server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
@@ -69,12 +69,11 @@ type WidgetGame = {
 const allowedImage = (url: string | null | undefined) =>
   url && IMAGE_HOSTS.some((host) => url.startsWith(host)) ? url : null;
 
-function gameState(status: string | null): WidgetGame["state"] | null {
-  const s = (status ?? "").toLowerCase();
-  if (s === "final" || s === "full time") return "final";
-  if (s === "scheduled") return "pre";
-  if (/cancel|postpone|suspend|delay/.test(s)) return null;
-  return s ? "live" : null;
+/** The shared state, except that a game with no time to show (postponed, canceled, delayed) is left out. */
+function widgetState(status: string | null): WidgetGame["state"] | null {
+  const state = gameState(status);
+  if (state !== "scheduled") return state;
+  return status?.toLowerCase() === "scheduled" ? "pre" : null;
 }
 
 /** A name the widget's column holds: the nickname for pro teams, the school for college ones, else the code. */
@@ -87,7 +86,7 @@ function shortName(full: string | null, abbrev: string | null, college: boolean)
 }
 
 function toWidgetGame(row: GameRow, site: string): WidgetGame | null {
-  const state = gameState(row.status);
+  const state = widgetState(row.status);
   const league = (Array.isArray(row.leagues) ? row.leagues[0] : row.leagues)?.league;
   if (!state || !league) return null;
   const college = league.includes("college");

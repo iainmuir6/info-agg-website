@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { getFavorites, gameIsFavorite, byDayThenFavorites, teamKey } from "@/lib/favorites";
-import { leadingDaySlate, easternDay, formatDayKey } from "@/lib/sports-status";
+import { leadingDaySlate, easternDay, formatDayKey, gameState } from "@/lib/sports-status";
 import { FavoriteStar } from "@/components/favorite-star";
 import Link from "next/link";
 import { teamNickname } from "@/lib/sports-status";
@@ -50,13 +50,11 @@ const SPORT_COLORS: Record<string, string> = {
 function getStatusBadge(status: string | null) {
   if (!status) return null;
   const s = status.toLowerCase();
-  // Order matters, and the live test must NOT be a bare `includes("in")` —
-  // "final" contains "in", so every finished game was badged LIVE. Final is
-  // also checked first so a status like "Final/OT" can't fall through.
-  if (s.includes("final")) {
+  const state = gameState(status);
+  if (state === "final") {
     return { label: "FINAL", color: "hsl(var(--muted-foreground))" };
   }
-  if (s.includes("progress") || s.includes("live")) {
+  if (state === "live") {
     return { label: "LIVE", color: "hsl(0 72% 50%)" };
   }
   if (s.includes("pre") || s.includes("scheduled")) {
@@ -204,10 +202,7 @@ export default async function SportsPage() {
 
             // Same split as the league pages: a game whose start time has
             // passed but that is still reported Scheduled is not a result.
-            const isPlayed = (s: Score) => {
-              const st = (s.status ?? "").toLowerCase();
-              return st.includes("final") || st.includes("progress") || st.includes("live");
-            };
+            const isPlayed = (s: Score) => gameState(s.status) !== "scheduled";
             // Day is the primary sort; favorites only break ties within the
             // same day. Sorting on the full timestamp instead left no ties for
             // the favorite check to break, so favorites never surfaced.

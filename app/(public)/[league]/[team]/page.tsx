@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { leagueBySlug, espnGameUrl, espnTeamUrl } from "@/lib/leagues";
-import { formatGameTime } from "@/lib/sports-status";
+import { formatGameTime, gameState } from "@/lib/sports-status";
 import { FavoriteTeamButton } from "@/components/favorite-team-button";
 import { GameResultsChart, type GameResultBar } from "@/components/game-results-chart";
 import { formatDate } from "@/lib/format-date";
@@ -26,13 +26,6 @@ type Score = {
   season: number | null;
   season_type: number | null;
 };
-
-function gameState(status: string | null) {
-  const s = (status ?? "").toLowerCase();
-  if (s.includes("final")) return "final" as const;
-  if (s.includes("progress") || s.includes("live")) return "live" as const;
-  return "scheduled" as const;
-}
 
 export default async function TeamPage({
   params,
@@ -135,6 +128,7 @@ export default async function TeamPage({
   // excluded from the tally but still shown in Recent Results, flagged.
   let wins = 0;
   let losses = 0;
+  let draws = 0;
   for (const g of games) {
     if (gameState(g.status) !== "final") continue;
     if (g.season_type === 1) continue;
@@ -145,6 +139,7 @@ export default async function TeamPage({
     if (own == null || opp == null) continue;
     if (own > opp) wins++;
     else if (own < opp) losses++;
+    else draws++;
   }
 
   // Server Component: renders once per request and must read the wall clock.
@@ -283,13 +278,13 @@ export default async function TeamPage({
           </div>
 
           <div className="flex items-center gap-4">
-            {(wins > 0 || losses > 0) && (
+            {(wins > 0 || losses > 0 || draws > 0) && (
               <div className="text-right">
                 <p className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
                   {currentSeason ? `${currentSeason} Record` : "Record"}
                 </p>
                 <p className="text-2xl font-black font-mono tabular-nums leading-none">
-                  {wins}–{losses}
+                  {wins}–{losses}{draws > 0 && `–${draws}`}
                 </p>
               </div>
             )}

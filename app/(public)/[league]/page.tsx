@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getFavorites, gameIsFavorite, favoritesFirst, byDayThenFavorites, teamKey } from "@/lib/favorites";
 import { FavoriteStar } from "@/components/favorite-star";
 import { LEAGUES, leagueBySlug, espnGameUrl } from "@/lib/leagues";
-import { compactStatus, formatGameTime } from "@/lib/sports-status";
+import { compactStatus, formatGameTime, gameState } from "@/lib/sports-status";
 import { latestSeasonOnly, groupStandings, type StandingRow } from "@/lib/standings";
 import { formatDate } from "@/lib/format-date";
 
@@ -32,13 +32,6 @@ type Score = {
   venue: string | null;
   broadcast: string | null;
 };
-
-function gameState(status: string | null) {
-  const s = (status ?? "").toLowerCase();
-  if (s.includes("final")) return "final" as const;
-  if (s.includes("progress") || s.includes("live")) return "live" as const;
-  return "scheduled" as const;
-}
 
 export default async function LeaguePage({
   params,

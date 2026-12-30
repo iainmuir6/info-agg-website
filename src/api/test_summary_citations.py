@@ -26,6 +26,14 @@ def _registry(n: int) -> h.SourceRegistry:
     return reg
 
 
+class FinalStatusTest(unittest.TestCase):
+    def test_soccer_full_time_is_final(self):
+        for status in ('Final', 'Final/OT', 'STATUS_FINAL', 'post', 'Full Time'):
+            self.assertTrue(h._is_final(status), status)
+        for status in ('Scheduled', 'In Progress', 'Halftime', 'Postponed', '', None):
+            self.assertFalse(h._is_final(status), status)
+
+
 class RegistryTest(unittest.TestCase):
     def test_rows_without_url_get_no_id(self):
         reg = h.SourceRegistry()

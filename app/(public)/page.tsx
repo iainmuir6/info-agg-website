@@ -20,7 +20,7 @@ import {
 import Link from "next/link";
 import { DEFAULT_HOME_ORDER, SECTION_DOMAIN, type HomeSectionKey } from "@/lib/home-sections";
 import { TickerHoverChart } from "@/components/ticker-hover-chart";
-import { compactStatus, formatGameTime, isGameToday, formatGameDateShort, leadingDaySlate } from "@/lib/sports-status";
+import { compactStatus, formatGameTime, isGameToday, formatGameDateShort, gameState, leadingDaySlate } from "@/lib/sports-status";
 import { latestSeasonOnly, groupStandings, topNPerGroupWithFavorites, type StandingRow, type StandingsGroup } from "@/lib/standings";
 import { StandingsExpander } from "@/components/standings-expander";
 import {
@@ -1009,9 +1009,9 @@ function ScoreCell({
   /** Either side is a favorite team — gets the faint gold ring */
   favorite?: boolean;
 }) {
-  const statusLow = (game.status ?? "").toLowerCase();
-  const isFinal = statusLow.includes("final");
-  const isLive = !isFinal && (statusLow.includes("progress") || statusLow.includes("live"));
+  const state = gameState(game.status);
+  const isFinal = state === "final";
+  const isLive = state === "live";
   const isScheduled = !isFinal && !isLive;
 
   // Prefer the official ESPN abbreviation stored with the score row

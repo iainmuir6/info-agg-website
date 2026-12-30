@@ -1,5 +1,18 @@
 import { APP_TIME_ZONE, easternDayKey, isTodayEastern } from "@/lib/format-date";
 
+export type GameState = "final" | "live" | "scheduled";
+
+/** A game's state from ESPN's status description, as `sports_scores.status` stores it. Soccer ends as "Full Time" and
+ *  never says "final"; a break in play ("Halftime", "End of Period") is still a live game. Anything else, a
+ *  postponement included, has no result to show. The AI briefing mirrors the final rule
+ *  (`_is_final` in src/api/summary/summary_db_helper.py). */
+export function gameState(status: string | null | undefined): GameState {
+  const s = (status ?? "").toLowerCase();
+  if (/final|full[ -]?time/.test(s)) return "final";
+  if (/progress|live|half|end of|overtime|extra time|shootout/.test(s)) return "live";
+  return "scheduled";
+}
+
 /** Game start time in Eastern, tight-packed with no space before AM/PM
  *  ("7:30 PM" → "7:30PM") — saves width in narrow score-row cells. */
 export function formatGameTime(dateStr: string | null | undefined): string {
