@@ -11,6 +11,7 @@ import {
 import { HoverReveal } from "@/components/hover-reveal";
 import { SummarySourcesToggle } from "@/components/summary-sources-toggle";
 import { CiteLink } from "@/components/cite-link";
+import { formatDateTime } from "@/lib/format-date";
 
 /** Distinct from every nav accent: these cards belong to no single category,
  *  and colouring them like one would imply they only cover it. */
@@ -243,14 +244,7 @@ function ItemRow({ item, sources }: { item: SummaryItem; sources: SourceMap }) {
  *  timestamp yesterday's briefing would read as today's. */
 function Provenance({ model, generatedAt }: { model: string | null; generatedAt: string | null }) {
   if (!model && !generatedAt) return null;
-  const when = generatedAt
-    ? new Date(generatedAt).toLocaleString("en-US", {
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      })
-    : null;
+  const when = formatDateTime(generatedAt);
   return (
     <div className="flex items-center gap-1.5 px-2 py-1 border-t border-border">
       <span className="text-[7px] font-mono uppercase tracking-wider text-muted-foreground">

@@ -1,6 +1,6 @@
 import { ThumbImage } from "@/components/thumb-image";
 import { CountryMap } from "@/components/country-map";
-import { easternDayKey } from "@/lib/format-date";
+import { easternDayKey, formatMonthDay } from "@/lib/format-date";
 import { countdownLabel } from "@/lib/scroll/almanac";
 import type {
   CountryPayload,
@@ -265,10 +265,7 @@ export function WikipediaCard({ pages, id }: { pages: WikipediaPayload[] } & Car
 }
 
 export function OnThisDayCard({ events, id }: { events: OnThisDayEvent[] } & CardId) {
-  const today = new Date().toLocaleDateString("en-US", {
-    month: "long",
-    day: "numeric",
-  });
+  const today = formatMonthDay(new Date());
   return (
     <CardShell id={id} title="On This Day" meta={today}>
       <ul className="space-y-1">

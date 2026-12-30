@@ -6,6 +6,7 @@ import {
   SummaryProvenance,
   WeekSummaryFull,
 } from "@/components/ai-summary-cards";
+import { formatWeekdayLong } from "@/lib/format-date";
 
 /** The AI briefings, in full.
  *
@@ -18,15 +19,6 @@ import {
  */
 export default async function SummaryPage() {
   const { day, week } = await getAiSummaries();
-
-  const covered = (iso: string | null) =>
-    iso
-      ? new Date(iso).toLocaleDateString("en-US", {
-          weekday: "long",
-          month: "long",
-          day: "numeric",
-        })
-      : null;
 
   return (
     <div className="px-3 sm:px-6 py-4 sm:py-6 space-y-8">
@@ -68,9 +60,9 @@ export default async function SummaryPage() {
                 >
                   Summary of the Day
                 </h3>
-                {covered(day.generatedAt) && (
+                {formatWeekdayLong(day.generatedAt) && (
                   <span className="text-[10px] font-mono text-muted-foreground">
-                    {covered(day.generatedAt)}
+                    {formatWeekdayLong(day.generatedAt)}
                   </span>
                 )}
               </div>
@@ -90,9 +82,9 @@ export default async function SummaryPage() {
                 >
                   Summary of the Week
                 </h3>
-                {covered(week.generatedAt) && (
+                {formatWeekdayLong(week.generatedAt) && (
                   <span className="text-[10px] font-mono text-muted-foreground">
-                    week to {covered(week.generatedAt)}
+                    week to {formatWeekdayLong(week.generatedAt)}
                   </span>
                 )}
               </div>
