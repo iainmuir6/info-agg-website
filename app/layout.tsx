@@ -26,20 +26,14 @@ export const metadata: Metadata = {
     url: SITE_URL,
     title: "Info Hub",
     description: siteDescription,
-    images: [
-      {
-        url: `${SITE_URL}/opengraph-image.png`,
-        width: 1200,
-        height: 630,
-        alt: "Info Hub",
-      },
-    ],
+    // Images come from `app/opengraph-image.png` and `app/twitter-image.png`
+    // (alt text in the `.alt.txt` beside each) via the file convention.
+    // Declared here as well, these entries would replace the files' own tags.
   },
   twitter: {
     card: "summary_large_image",
     title: "Info Hub",
     description: siteDescription,
-    images: [`${SITE_URL}/twitter-image.png`],
   },
   manifest: "/manifest.json",
   robots: {
