@@ -129,6 +129,7 @@ is ours (always fails).
 - `GITHUB_REPOSITORY` (default `iainmuir6/info-agg-website`) / `GITHUB_DISPATCH_REF` (default `main`) — override the target repo/branch for the workflow dispatch above.
 - `CRON_SECRET` — **required for the site to refresh at all.** Vercel Cron (`vercel.json`) attaches `Authorization: Bearer $CRON_SECRET` to its invocations of `GET /api/cron/etl` only when this variable is set on the project; the route fails closed (503) without it, and no ETL runs. Neither workflow has a `schedule:` trigger any more — see the ETL Scheduling section below.
 - `VERCEL_ANALYTICS_TOKEN` — Vercel access token (vercel.com/account/tokens) scoped to the team that owns the project. Read server-side by `lib/web-analytics.ts` to query the Web Analytics API for `/dashboard/activity`; unset means that page shows a setup notice. `VERCEL_ANALYTICS_PROJECT_ID` / `VERCEL_ANALYTICS_TEAM_ID` optionally override the built-in ids. The data itself comes from `<Analytics />` in `app/layout.tsx`, and needs Analytics enabled on the Vercel project.
+- `WIDGET_USER_ID` — Supabase user id of the account whose favorites `GET /api/widget` serves. Whoever opens that URL can see which teams and tickers the account follows. Unset, the route answers 503 and the widget has no data.
 - `REVALIDATE_SECRET` — bearer token `POST /api/revalidate` checks before calling `revalidateTag("etl-data")`. The GitHub Actions ETL workflow calls this after a successful run so the site's cached data refreshes within seconds.
 
 ## Architecture
@@ -157,10 +158,12 @@ This is a personal information aggregator ("Info Hub") with two layers:
 - `app/api/stocks/search/` (GET) and `app/api/stocks/track/` (POST `{ ticker }`) — signed-in, same-origin. The Favorites stock search and the one stock add path (see **Tracked stocks** below)
 - `app/api/games/[league]/[event]/` (GET) — public, same-origin, and only for a game in `sports_scores` (a known game is cached 1h, an unknown id is a 404 and never cached), so it is not a free ESPN proxy. ESPN's free, keyless, unofficial game summary (`site.api.espn.com/…/summary?event=`) trimmed by `lib/espn-summary.ts` from ~1MB to a few KB, shared across users for 10s (`unstable_cache`; ESPN itself sends `max-age=10`). League slug must be in `LEAGUES`, event id digits only; an ESPN failure is a 502 (404 when ESPN has no such game). Backs /scroll's Games cards (2026-12-09)
 
+- `app/api/widget/` (GET) — the feed of the "Info Agg Scores" iPhone Home Screen widget: one account's favorite teams' games and favorite stocks' quotes, plus the latest headlines. Public by design, since a widget cannot sign in; it only ever answers for the account in `WIDGET_USER_ID`. The JSON shape is a contract with the widget (comment at the top of the route); cached 60s, tag `etl-data`
+
 **Supabase client pattern:**
 - `lib/supabase/server.ts` — Server Components and Route Handlers (cookie-based auth)
 - `lib/supabase/client.ts` — Client Components
-- `lib/supabase/proxy.ts` — Session refresh (`proxy.ts` at repo root runs on matched routes). Signed out on a `PRIVATE_PREFIXES` path (`/premium`, `/dashboard`, `/profile`, `/watchlist`, `/scroll`) it redirects to `/auth/login?next=<path>` (path only, and only when `isSafeAuthNextPath` allows it), so sign-in returns to the page asked for
+- `lib/supabase/proxy.ts` — Session refresh (`proxy.ts` at repo root runs on matched routes). Signed out on a `PRIVATE_PREFIXES` path (`/dashboard`, `/profile`) it redirects to `/auth/login?next=<path>` (path only, and only when `isSafeAuthNextPath` allows it), so sign-in returns to the page asked for
 - `lib/supabase/service-role.ts` — Service-role client (bypasses RLS) used by routes like `/api/auth/invite`
 - `lib/supabase/public-client.ts` — Targets the `public` schema (not `info_agg`) for RPCs such as `is_super_admin()`
 - All `info_agg`-schema clients target it via `db: { schema: "info_agg" }`, not `public`

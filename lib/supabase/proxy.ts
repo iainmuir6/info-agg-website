@@ -92,9 +92,9 @@ export async function updateSession(request: NextRequest) {
     const { data, error } = await supabase.auth.getClaims();
     user = error ? null : data?.claims;
 
-    // Only protect explicitly private routes (e.g. /premium, /dashboard).
+    // Only protect explicitly private routes (e.g. /profile, /dashboard).
     // All public routes (/, /news, /sports, /markets, /media, /scroll) are open.
-    const PRIVATE_PREFIXES = ["/premium", "/dashboard", "/profile", "/watchlist"];
+    const PRIVATE_PREFIXES = ["/dashboard", "/profile"];
     const isPrivate = PRIVATE_PREFIXES.some((p) =>
       request.nextUrl.pathname.startsWith(p)
     );
