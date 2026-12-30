@@ -17,6 +17,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ results: [] });
   }
 
-  const results = await searchPodcasts(q);
-  return NextResponse.json({ results });
+  try {
+    return NextResponse.json({ results: await searchPodcasts(q) });
+  } catch {
+    return NextResponse.json({ error: "Search Failed" }, { status: 502 });
+  }
 }
