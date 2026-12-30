@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { NextResponse } from "next/server";
-import { leagueShort } from "@/lib/leagues";
+import { espnGameUrl, leagueShort } from "@/lib/leagues";
 import { getSiteUrl } from "@/lib/site-url";
 import { compactStatus, teamNickname } from "@/lib/sports-status";
 import { createStaticClient } from "@/lib/supabase/server";
@@ -106,7 +106,8 @@ function toWidgetGame(row: GameRow, site: string): WidgetGame | null {
     state,
     detail: state === "live" ? `${live.top} ${live.bottom}`.trim().slice(0, 10) : state === "final" ? "Final" : "",
     start: row.game_date,
-    url: `${site}/${league}`,
+    // The game on ESPN, which opens the ESPN app where it is installed (Iain, 2026-12-30); the league page here otherwise.
+    url: /^\d{6,12}$/.test(row.event_id ?? "") ? espnGameUrl(league, row.event_id) : `${site}/${league}`,
   };
 }
 
@@ -189,7 +190,8 @@ async function loadWidgetData(userId: string) {
           price: quote.current_price === null ? null : Number(quote.current_price),
           pct: Number(quote.percent_change),
           spark,
-          url: `${site}/markets`,
+          // The stock on Robinhood, which opens the Robinhood app where it is installed (Iain, 2026-12-30).
+          url: /^[A-Z]{1,5}$/.test(stock.ticker) ? `https://robinhood.com/stocks/${stock.ticker}` : `${site}/markets`,
         };
       }),
     ),
