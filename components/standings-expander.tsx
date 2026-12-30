@@ -32,7 +32,7 @@ export function StandingsExpander({
     <div className="border-t border-border">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between px-2 py-1 text-left hover:bg-secondary/50 transition-colors"
+        className="w-full flex items-center justify-between px-2 py-1 max-sm:min-h-11 text-left hover:bg-secondary/50 transition-colors"
         aria-label={open ? "Collapse standings" : "Expand standings"}
         aria-expanded={open}
       >

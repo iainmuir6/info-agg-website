@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { TAP } from "@/components/tap-area";
+import { cn } from "@/lib/utils";
 
 type Props = {
   showId: string;
@@ -47,7 +49,7 @@ export function FavoritePodcastButton({ showId, name, imageUrl, initialFavorited
       onClick={toggle}
       disabled={busy}
       title={favorited ? "Remove from favorites" : "Add to favorites"}
-      className={`text-sm leading-none disabled:opacity-50 ${className ?? ""}`}
+      className={cn(TAP, "relative text-sm leading-none disabled:opacity-50", className)}
       style={{ color: favorited ? "hsl(45 90% 52%)" : "hsl(var(--muted-foreground))" }}
     >
       {favorited ? "★" : "☆"}

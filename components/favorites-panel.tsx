@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { leagueLabel } from "@/lib/leagues";
+import { TAP_Y } from "@/components/tap-area";
 import {
   TRACKED_STOCKS_CAP,
   type AddStockResult,
@@ -119,7 +120,7 @@ function Row({
 }) {
   return (
     <div
-      className="flex items-center gap-2 px-3 py-1.5 hover:bg-secondary/50 transition-colors"
+      className="flex items-center gap-2 px-3 py-1.5 max-sm:min-h-11 hover:bg-secondary/50 transition-colors"
       style={{ borderLeftColor: accent, borderLeftWidth: 3 }}
     >
       <div className="flex items-center gap-2 min-w-0 flex-1">{children}</div>
@@ -127,7 +128,8 @@ function Row({
         onClick={onRemove}
         aria-label={removeLabel}
         title={removeLabel}
-        className="shrink-0 text-[10px] font-mono text-muted-foreground hover:text-foreground transition-colors"
+        // The 44px reaches from the row's edge; the margin keeps it off the name's link.
+        className={`${TAP_Y} before:-right-3 before:w-11 relative max-sm:ml-[18px] shrink-0 text-[10px] font-mono text-muted-foreground hover:text-foreground transition-colors`}
       >
         ×
       </button>

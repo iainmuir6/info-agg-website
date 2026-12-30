@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { APP_TIME_ZONE } from "@/lib/format-date";
+import { TAP_Y } from "@/components/tap-area";
 
 type Article = {
   id: number;
@@ -139,8 +140,8 @@ export default function NewsInfiniteScroll() {
   return (
     <div>
       {/* Filter bar */}
-      <div className="flex flex-wrap gap-2 mb-6">
-        <div className="flex items-center gap-1 flex-wrap">
+      <div className="flex flex-wrap gap-2 max-sm:gap-y-5 mb-6">
+        <div className="flex items-center gap-1 max-sm:gap-x-2 max-sm:gap-y-5 flex-wrap">
           <span className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mr-1">
             Section
           </span>
@@ -148,7 +149,7 @@ export default function NewsInfiniteScroll() {
             <button
               key={s}
               onClick={() => setSection(s)}
-              className={`text-[10px] font-mono uppercase tracking-wider px-2 py-1 border transition-colors ${
+              className={`${TAP_Y} before:-inset-x-1 relative text-[10px] font-mono uppercase tracking-wider px-2 py-1 border transition-colors ${
                 section === s
                   ? "border-news bg-news text-white"
                   : "border-border text-muted-foreground hover:border-foreground hover:text-foreground"
@@ -163,7 +164,7 @@ export default function NewsInfiniteScroll() {
             </button>
           ))}
         </div>
-        <div className={`items-center gap-1 ${sources.length > 2 ? "flex" : "hidden"}`}>
+        <div className={`items-center gap-1 max-sm:gap-x-2 ${sources.length > 2 ? "flex" : "hidden"}`}>
           <span className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mr-1">
             Source
           </span>
@@ -171,7 +172,7 @@ export default function NewsInfiniteScroll() {
             <button
               key={s}
               onClick={() => setSource(s)}
-              className={`text-[10px] font-mono uppercase tracking-wider px-2 py-1 border transition-colors ${
+              className={`${TAP_Y} before:-inset-x-1 relative text-[10px] font-mono uppercase tracking-wider px-2 py-1 border transition-colors ${
                 source === s
                   ? "border-foreground bg-foreground text-background"
                   : "border-border text-muted-foreground hover:border-foreground hover:text-foreground"

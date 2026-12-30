@@ -10,6 +10,7 @@ import {
   refreshSubscription,
   type PushSupport,
 } from "@/lib/push";
+import { TAP, TAP_Y } from "@/components/tap-area";
 import { cn } from "@/lib/utils";
 
 /**
@@ -163,7 +164,7 @@ export function NotificationSettings() {
             type="button"
             onClick={toggleDevice}
             disabled={pending}
-            className="shrink-0 text-[10px] font-mono tracking-widest uppercase border border-border px-3 py-1.5 hover:border-foreground transition-colors disabled:opacity-50"
+            className={`${TAP_Y} before:inset-x-0 relative shrink-0 text-[10px] font-mono tracking-widest uppercase border border-border px-3 py-1.5 hover:border-foreground transition-colors disabled:opacity-50`}
           >
             {pending ? "…" : deviceOn ? "Turn Off" : "Turn On"}
           </button>
@@ -188,7 +189,8 @@ export function NotificationSettings() {
               disabled={pending}
               onClick={() => toggleTopic(t.topic, !on)}
               className={cn(
-                "shrink-0 text-[9px] font-mono tracking-widest uppercase font-bold border px-2 py-1 transition-colors disabled:opacity-50",
+                TAP,
+                "relative shrink-0 text-[9px] font-mono tracking-widest uppercase font-bold border px-2 py-1 transition-colors disabled:opacity-50",
                 on
                   ? "border-[hsl(142_65%_42%)] text-[hsl(142_65%_42%)]"
                   : "border-border text-muted-foreground hover:border-foreground",

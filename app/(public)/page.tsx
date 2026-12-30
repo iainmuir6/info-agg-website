@@ -1767,7 +1767,7 @@ export default async function CommandCenter() {
             href={`https://open.spotify.com/show/${p.showId}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-2 px-2 py-1 border-b border-border last:border-0 hover:bg-secondary/50 transition-colors group"
+            className="flex items-center gap-2 px-2 py-1 max-sm:min-h-11 border-b border-border last:border-0 hover:bg-secondary/50 transition-colors group"
           >
             {(p.imageUrl ?? podcastImages[p.showId]) ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -1787,7 +1787,8 @@ export default async function CommandCenter() {
               imageUrl={p.imageUrl}
               initialFavorited={p.favorited}
               signedIn={signedIn}
-              className="shrink-0"
+              // The card clips at its edge, so the tap area reaches in from there rather than centering on the star.
+              className="shrink-0 before:left-auto before:-right-2 before:translate-x-0"
             />
           </a>
         ))}
