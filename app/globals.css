@@ -25,11 +25,17 @@
     --input: 0 0% 82%;
     --ring: 0 0% 4%;
     --radius: 0rem;
+    /* The status bar's inset. Inside Assistant its own strip pays it (lib/assistant-frame.ts). */
+    --safe-top: env(safe-area-inset-top);
     /* Category accent colors */
     --news-accent: 220 90% 52%;
     --sports-accent: 25 95% 50%;
     --markets-accent: 142 65% 42%;
     --media-accent: 340 78% 50%;
+  }
+
+  :root[data-in-assistant] {
+    --safe-top: 0px;
   }
 
   .dark {
@@ -354,11 +360,11 @@ html { overscroll-behavior: none; }
 /* How far down the floating glass top bar reaches: card content starts below it on a phone, where the card runs
    under the bar; from sm the card window starts below it instead. Two rows on a phone, one from sm. */
 .scroll-screen {
-  --chrome: calc(env(safe-area-inset-top) + 104px);
+  --chrome: calc(var(--safe-top) + 104px);
 }
 @media (min-width: 640px) {
   .scroll-screen {
-    --chrome: calc(env(safe-area-inset-top) + 72px);
+    --chrome: calc(var(--safe-top) + 72px);
   }
 }
 

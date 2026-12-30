@@ -69,7 +69,7 @@ export function ScrollScreen({ children, className }: { children: React.ReactNod
  *  stage. */
 export function Chrome({ back, counter, tabs }: { back: React.ReactNode; counter?: React.ReactNode; tabs?: React.ReactNode }) {
   return (
-    <header className="pointer-events-none absolute inset-x-0 top-0 z-30 pt-[calc(env(safe-area-inset-top)+8px)] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] sm:px-6">
+    <header className="pointer-events-none absolute inset-x-0 top-0 z-30 pt-[calc(var(--safe-top)+8px)] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] sm:px-6">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-2 gap-y-1.5 sm:flex-nowrap">
         <div className="pointer-events-auto order-1 shrink-0">{back}</div>
         <div className="order-3 flex w-full justify-center sm:order-2 sm:w-auto sm:flex-1">{tabs}</div>

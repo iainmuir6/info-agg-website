@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { ThemeProvider } from "next-themes";
+import { AssistantReady } from "@/components/assistant-ready";
 import { SiteAnalytics } from "@/components/site-analytics";
+import { ASSISTANT_FRAME_SCRIPT } from "@/lib/assistant-frame";
 import { getSiteUrl } from "@/lib/site-url";
 import "./globals.css";
 
@@ -87,6 +89,8 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body className={`${geistSans.className} antialiased`}>
+        {/* Before anything paints: is this page inside Assistant (lib/assistant-frame.ts)? */}
+        <script dangerouslySetInnerHTML={{ __html: ASSISTANT_FRAME_SCRIPT }} />
         <ThemeProvider
           attribute="class"
           defaultTheme="system"
@@ -96,6 +100,8 @@ export default function RootLayout({
           {children}
         </ThemeProvider>
         <SiteAnalytics />
+        {/* The theme_color in public/manifest.json. */}
+        <AssistantReady color="#0a0a0a" />
       </body>
     </html>
   );
