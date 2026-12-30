@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { LineChart, type ChartPoint } from "@/components/line-chart";
+import { readIndicators } from "@/lib/economy";
 import { formatDateOnly, formatDateOnlyLong, formatMonthOnly } from "@/lib/format-date";
 
 // ── Config ────────────────────────────────────────────────────────────────────
@@ -33,45 +34,21 @@ const MACRO_CONFIG: Record<string, {
   initialClaims: { label: "Initial Jobless Claims", fmt: (v) => `${(v / 1000).toFixed(0)}K`, precision: 0 },
 };
 
-type EconRow = { indicator_name: string; date: string; value: number };
+/** Readings each macro chart draws. */
+const MACRO_POINTS = 40;
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
 export default async function EconomyPage() {
   const supabase = await createClient();
 
-  // Paged: PostgREST caps a response at 1000 rows, and economic_indicators is
-  // past that (1,895 and growing by ~655/day). An unpaged select returned the
-  // OLDEST 1000 rows, so every series on this page — and the "as of" date —
-  // stopped four months short of the data actually in the table. `limit()`
-  // cannot lift the cap; only ranged requests can.
-  //
-  // The order key is (date, indicator_name): date alone has ~16 rows per value,
-  // so ties could shuffle between pages and drop or duplicate rows.
-  const PAGE_SIZE = 1000;
-  const raw: { indicator_name: string; date: string; value: unknown }[] = [];
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from("economic_indicators")
-      .select("indicator_name, date, value")
-      .order("date", { ascending: true })
-      .order("indicator_name", { ascending: true })
-      .range(from, from + PAGE_SIZE - 1);
-    if (error || !data || data.length === 0) break;
-    raw.push(...data);
-    if (data.length < PAGE_SIZE) break;
-  }
-
-  const rows: EconRow[] = raw.map((r) => ({
-    indicator_name: r.indicator_name,
-    date: r.date,
-    value: parseFloat(String(r.value)),
-  }));
-
-  const byIndicator = rows.reduce<Record<string, EconRow[]>>((acc, r) => {
-    (acc[r.indicator_name] ??= []).push(r);
-    return acc;
-  }, {});
+  const byIndicator = await readIndicators(supabase, {
+    ...Object.fromEntries(TREASURY_TERMS.map((t) => [t.key, 1])),
+    // The spread chart draws these two over time; 1000 is the most one read returns (about four years of trading days).
+    treasury_2y: 1000,
+    treasury_10y: 1000,
+    ...Object.fromEntries(Object.keys(MACRO_CONFIG).map((key) => [key, MACRO_POINTS])),
+  });
 
   // Current yield curve: latest value per term, in maturity order
   const curvePoints = TREASURY_TERMS.flatMap((t) => {
@@ -200,7 +177,7 @@ export default async function EconomyPage() {
                   const cfg = MACRO_CONFIG[key];
                   const series = byIndicator[key];
                   const latest = series[series.length - 1];
-                  const history: ChartPoint[] = series.slice(-40).map((r) => ({
+                  const history: ChartPoint[] = series.map((r) => ({
                     label: formatMonthOnly(r.date),
                     value: r.value,
                   }));

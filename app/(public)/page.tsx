@@ -47,6 +47,7 @@ import { CommandCenterCards, type CardMeta } from "@/components/command-center-c
 import type { PackHint } from "@/components/masonry-columns";
 import { forexPairName } from "@/lib/currencies";
 import { readableOnDark } from "@/lib/contrast";
+import { readIndicators, type EconRow } from "@/lib/economy";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -115,12 +116,6 @@ type LeagueSnapshot = {
   upcomingGames: ScoreRowType[];
   news: SportsNewsItem[];
   standings: StandingsGroup[];
-};
-
-type EconRow = {
-  indicator_name: string;
-  date: string;
-  value: number;
 };
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -612,20 +607,11 @@ async function getEconomicIndicators(
   supabase: Awaited<ReturnType<typeof createClient>>
 ): Promise<EconRow[]> {
   try {
-    const { data } = await supabase
-      .from("economic_indicators")
-      .select("indicator_name, date, value")
-      .order("date", { ascending: false });
-    if (!data) return [];
-    const seen = new Set<string>();
-    const result: EconRow[] = [];
-    for (const row of data) {
-      if (!seen.has(row.indicator_name)) {
-        seen.add(row.indicator_name);
-        result.push({ indicator_name: row.indicator_name, date: row.date, value: parseFloat(String(row.value)) });
-      }
-    }
-    return result;
+    const latest = await readIndicators(
+      supabase,
+      Object.fromEntries(Object.keys(ECON_CONFIG).map((name) => [name, 1])),
+    );
+    return Object.values(latest).flat();
   } catch {
     return [];
   }
