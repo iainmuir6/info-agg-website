@@ -94,22 +94,31 @@ type EtlHealth = {
   age: string | null;
 };
 
-// Header health dot, driven by the latest etl_runs row instead of being
-// hardcoded green: fresh (<2h) → green, stale (<26h) → amber, else red.
+// Header health dot, driven by the latest good etl_runs row however many
+// failures came after it: fresh (<2h) → green, stale (<26h) → amber, else red.
+// Red too when runs have failed and none ever succeeded.
 const getEtlHealth = unstable_cache(
   async (): Promise<EtlHealth> => {
     const fallback: EtlHealth = { color: "hsl(45 90% 45%)", label: "No sync data", age: null };
     try {
       const supabase = createStaticClient();
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("etl_runs")
-        .select("status, finished_at, started_at")
-        .order("started_at", { ascending: false })
-        .limit(5);
-      const lastFinished = (data ?? []).find(
-        (r) => r.finished_at && (r.status === "success" || r.status === "partial"),
-      );
-      if (!lastFinished) return fallback;
+        .select("finished_at")
+        .in("status", ["success", "partial"])
+        .not("finished_at", "is", null)
+        .order("finished_at", { ascending: false })
+        .limit(1);
+      if (error) return fallback;
+      const lastFinished = data?.[0];
+      if (!lastFinished) {
+        const { data: failed } = await supabase
+          .from("etl_runs")
+          .select("status")
+          .eq("status", "failed")
+          .limit(1);
+        return failed?.length ? { color: "hsl(0 72% 50%)", label: "Stale", age: null } : fallback;
+      }
       const ageMs = Date.now() - new Date(lastFinished.finished_at as string).getTime();
       const ageMin = Math.round(ageMs / 60_000);
       const ageLabel =
