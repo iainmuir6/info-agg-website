@@ -1,0 +1,16 @@
+#!/bin/sh
+# Type check, lint and tests before anything reaches main, which deploys. Other branches go straight through.
+# Wired by the "prepare" script in package.json.
+
+to_main=
+while read -r _local_ref local_sha remote_ref _remote_sha; do
+  case "$local_sha" in
+    *[!0]*) [ "$remote_ref" = "refs/heads/main" ] && to_main=1 ;;
+  esac
+done
+[ -n "$to_main" ] || exit 0
+
+set -e
+pnpm exec tsc --noEmit
+pnpm lint
+pnpm test
