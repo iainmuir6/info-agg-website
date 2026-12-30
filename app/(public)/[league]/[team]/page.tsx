@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { leagueBySlug, espnGameUrl, espnTeamUrl } from "@/lib/leagues";
-import { formatGameTime, gameState } from "@/lib/sports-status";
+import { compactStatus, formatGameTime, gameState } from "@/lib/sports-status";
 import { FavoriteTeamButton } from "@/components/favorite-team-button";
 import { GameResultsChart, type GameResultBar } from "@/components/game-results-chart";
 import { formatDate } from "@/lib/format-date";
@@ -171,8 +171,9 @@ export default async function TeamPage({
     })
     .filter((b): b is GameResultBar => b !== null)
     .reverse();
+  const live = games.filter((g) => gameState(g.status) === "live");
   const upcoming = games
-    .filter((g) => gameState(g.status) !== "final" && new Date(g.game_date ?? 0).getTime() >= now)
+    .filter((g) => gameState(g.status) === "scheduled" && new Date(g.game_date ?? 0).getTime() >= now)
     .sort((a, b) => new Date(a.game_date ?? 0).getTime() - new Date(b.game_date ?? 0).getTime())
     .slice(0, 8);
 
@@ -206,6 +207,7 @@ export default async function TeamPage({
       ? formatDate(g.game_date)
       : "";
     const tip = formatGameTime(g.game_date);
+    const liveStatus = compactStatus(g.status_detail);
 
     return (
       <div className="tap-row relative bg-background px-2 py-2 hover:bg-secondary/50 transition-colors">
@@ -217,14 +219,22 @@ export default async function TeamPage({
             the opponent column has to be able to shrink instead of pushing
             the score out of the cell. */}
         <div className="grid items-center gap-x-1 text-[11px] font-mono overflow-hidden [grid-template-columns:2.6rem_0.8rem_1.3rem_minmax(3.5ch,1fr)_auto]">
-          <span className="text-[9px] text-muted-foreground truncate flex items-center gap-1">
-            {when}
-            {isPreseason && (
-              <span className="text-[7px] font-bold px-0.5 border border-muted-foreground/40 text-muted-foreground/70 leading-tight">
-                PRE
-              </span>
-            )}
-          </span>
+          {state === "live" ? (
+            <span className="flex flex-col leading-none text-[8px]"
+              style={{ color: "hsl(142 65% 42%)" }} title={g.status_detail ?? "Live"}>
+              <span className="truncate max-w-full">{liveStatus.top}</span>
+              {liveStatus.bottom && <span className="truncate max-w-full">{liveStatus.bottom}</span>}
+            </span>
+          ) : (
+            <span className="text-[9px] text-muted-foreground truncate flex items-center gap-1">
+              {when}
+              {isPreseason && (
+                <span className="text-[7px] font-bold px-0.5 border border-muted-foreground/40 text-muted-foreground/70 leading-tight">
+                  PRE
+                </span>
+              )}
+            </span>
+          )}
           {state === "final" ? (
             <span className="font-black"
               style={{ color: won ? "hsl(142 65% 42%)" : lost ? "hsl(0 72% 50%)" : undefined }}>
@@ -243,7 +253,7 @@ export default async function TeamPage({
             <span className="truncate">{oppAbbrev}</span>
           </Link>
           <span className="tabular-nums font-bold text-right whitespace-nowrap">
-            {state === "final" ? `${own ?? "–"}–${opp ?? "–"}` : tip}
+            {state === "scheduled" ? tip : `${own ?? "–"}–${opp ?? "–"}`}
           </span>
         </div>
       </div>
@@ -303,6 +313,17 @@ export default async function TeamPage({
           </div>
         </div>
       </div>
+
+      {live.length > 0 && (
+        <section>
+          <p className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mb-2">
+            Live
+          </p>
+          <div className="grid grid-cols-1 gap-px bg-border border border-border">
+            {live.map((g) => <ResultCell key={g.id} g={g} />)}
+          </div>
+        </section>
+      )}
 
       <GameResultsChart games={resultBars} />
 
