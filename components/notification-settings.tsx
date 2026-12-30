@@ -40,6 +40,7 @@ type Settings = {
 export function NotificationSettings() {
   const [support, setSupport] = useState<PushSupport | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -49,10 +50,14 @@ export function NotificationSettings() {
       const s = pushSupport();
       const sub = await currentSubscription().catch(() => null);
       if (sub) await refreshSubscription(sub);
-      const { data } = await createClient().rpc("notify_settings", {
+      const { data, error } = await createClient().rpc("notify_settings", {
         p_endpoint: sub?.endpoint ?? null,
       });
       if (!live) return;
+      if (error) {
+        setLoadFailed(true);
+        return;
+      }
       setSupport(s);
       setSettings((data as Settings | null) ?? { topics: {}, device: false, devices: 0 });
     })();
@@ -79,20 +84,25 @@ export function NotificationSettings() {
         // person subscribed to nothing. Choices already made are kept.
         const unset = TOPICS.filter((t) => settings?.topics[t.topic] === undefined);
         const supabase = createClient();
-        await Promise.all(
+        const results = await Promise.all(
           unset.map((t) =>
             supabase.rpc("notify_set_topic", { p_topic: t.topic, p_enabled: true }),
           ),
         );
+        const saved = unset.filter((_, i) => !results[i].error);
         setSettings((s) => ({
           topics: {
-            ...Object.fromEntries(unset.map((t) => [t.topic, true])),
+            ...Object.fromEntries(saved.map((t) => [t.topic, true])),
             ...(s?.topics ?? {}),
           },
           device: true,
           devices: (s?.devices ?? 0) + (s?.device ? 0 : 1),
         }));
-        setMessage({ text: "On for this device." });
+        setMessage(
+          saved.length === unset.length
+            ? { text: "On for this device." }
+            : { text: "On for this device, but couldn't switch on every briefing.", error: true },
+        );
       } catch (err) {
         setMessage({
           text: err instanceof Error ? err.message : "Couldn't change notifications.",
@@ -117,6 +127,10 @@ export function NotificationSettings() {
         setMessage({ text: "Couldn't save that preference.", error: true });
       }
     });
+  }
+
+  if (loadFailed) {
+    return <p className="px-3 py-2.5 text-[11px] font-mono text-red-500">Couldn&apos;t load notifications.</p>;
   }
 
   if (!settings || !support) {

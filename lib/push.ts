@@ -110,8 +110,9 @@ export async function enableOnThisDevice(): Promise<PushSubscription> {
 export async function disableOnThisDevice(): Promise<void> {
   const sub = await currentSubscription();
   if (!sub) return;
-  await createClient()
+  const { error } = await createClient()
     .rpc("notify_unsubscribe", { p_endpoint: sub.endpoint });
+  if (error) throw new Error(error.message);
   await sub.unsubscribe();
 }
 

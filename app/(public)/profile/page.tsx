@@ -289,10 +289,14 @@ export default async function ProfilePage() {
         </div>
 
         <SectionCard title="Command Center Layout" accent="hsl(220 90% 52%)">
-          <HomeSectionPrefs
-            initialOrder={homePrefsRes.data?.section_order ?? null}
-            initialHidden={homePrefsRes.data?.hidden_sections ?? []}
-          />
+          {homePrefsRes.error ? (
+            <p className="px-3 py-2.5 text-[11px] font-mono text-red-500">Couldn&apos;t load your layout.</p>
+          ) : (
+            <HomeSectionPrefs
+              initialOrder={homePrefsRes.data?.section_order ?? null}
+              initialHidden={homePrefsRes.data?.hidden_sections ?? []}
+            />
+          )}
         </SectionCard>
       </div>
     </div>
