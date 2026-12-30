@@ -145,7 +145,7 @@ export default async function MarketsPage() {
           </span>
         </div>
         <p className="text-xs font-mono text-muted-foreground mt-1 tracking-wider">
-          FINNHUB · FMP · ALPHA VANTAGE · INTRADAY SNAPSHOTS
+          FINNHUB · FMP · INTRADAY SNAPSHOTS
         </p>
       </div>
 
