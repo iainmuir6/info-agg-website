@@ -125,6 +125,37 @@ class MarketUniverseTest(unittest.TestCase):
         self.assertEqual(len(errors), 1)
 
 
+class LoadStockIdsTest(unittest.TestCase):
+    TYPES = {'SPY': 'etf', 'NEW': 'stock'}
+
+    def _client(self, existing, created=None, exc=None):
+        sb = mock.MagicMock()
+        table = sb.table.return_value
+        table.select.return_value.in_.return_value.execute.return_value = mock.Mock(data=existing)
+        upsert = table.upsert.return_value.execute
+        upsert.return_value, upsert.side_effect = mock.Mock(data=created or []), exc
+        return sb, table
+
+    def test_nothing_missing_writes_nothing(self):
+        sb, table = self._client([{'ticker': 'SPY', 'id': '1'}, {'ticker': 'NEW', 'id': '2'}])
+        self.assertEqual(run_etl.load_stock_ids(sb, ['SPY', 'NEW'], self.TYPES, []), {'SPY': '1', 'NEW': '2'})
+        table.upsert.assert_not_called()
+
+    def test_new_basket_ticker_gets_a_row(self):
+        sb, table = self._client([{'ticker': 'SPY', 'id': '1'}], [{'ticker': 'NEW', 'id': '2'}])
+        self.assertEqual(run_etl.load_stock_ids(sb, ['SPY', 'NEW'], self.TYPES, []), {'SPY': '1', 'NEW': '2'})
+        table.upsert.assert_called_once_with(
+            [{'ticker': 'NEW', 'asset_type': 'stock', 'is_core': True}], on_conflict='ticker')
+
+    def test_failed_create_keeps_the_rest(self):
+        sb, _ = self._client([{'ticker': 'SPY', 'id': '1'}], exc=Exception('nope'))
+        errors = []
+        with mock.patch('time.sleep'):
+            ids = run_etl.load_stock_ids(sb, ['SPY', 'NEW'], self.TYPES, errors)
+        self.assertEqual(ids, {'SPY': '1'})
+        self.assertEqual(len(errors), 1)
+
+
 class CapParityTest(unittest.TestCase):
     def test_cap_matches_sql_and_ts(self):
         root = Path(_API_DIR).parent.parent
@@ -137,6 +168,7 @@ class CapParityTest(unittest.TestCase):
     def test_quick_refresh_uses_shared_helper(self):
         src = (Path(_API_DIR) / 'run_quick_refresh.py').read_text()
         self.assertIn('market_universe(', src)
+        self.assertIn('load_stock_ids(', src)
         self.assertIsNone(re.search(r'\bload_baskets\(', src))
 
 

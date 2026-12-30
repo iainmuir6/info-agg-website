@@ -40,6 +40,7 @@ from etl_lib import (
 )
 from run_etl import (
     market_universe,
+    load_stock_ids,
     get_supabase_client,
     run_news_etl,
     _sports_outcome,
@@ -160,8 +161,7 @@ def run_quick_markets_etl(supabase, include_fmp_quotes: bool) -> Dict[str, Any]:
     # Pre-load stock IDs in ONE query so worker threads make zero DB calls
     # (same pattern as run_etl — concurrent per-thread lookups through the
     # shared client intermittently failed, e.g. TLT/XRP/EURUSD).
-    stock_rows = supabase.table('stocks').select('id,ticker').in_('ticker', tickers).execute()
-    stock_id_map: Dict[str, str] = {r['ticker']: r['id'] for r in (stock_rows.data or [])}
+    stock_id_map = load_stock_ids(supabase, tickers, asset_type_map, total_stats['errors'])
 
     def _fetch_ticker(ticker: str) -> tuple:
         at = asset_type_map.get(ticker, 'stock')

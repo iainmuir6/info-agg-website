@@ -174,6 +174,40 @@ def market_universe(supabase: Client, errors: Optional[List[str]] = None) -> tup
     return merge_universe(baskets, tracked)
 
 
+def load_stock_ids(
+    supabase: Client, tickers: List[str], asset_type_map: Dict[str, str],
+    errors: List[str],
+) -> Dict[str, str]:
+    """{ticker: stocks.id} for every ticker, creating the row a new basket
+    ticker does not have yet.
+
+    Runs on the main thread before the workers start: they get no database
+    client, so a ticker missing from this map can only be skipped. Both
+    orchestrators use it. Only a basket ticker can be missing (a tracked one is
+    read from its stocks row), hence is_core. A failed create costs those
+    tickers this run, not the rest.
+    """
+    rows = db_call(
+        lambda: supabase.table('stocks').select('id,ticker').in_('ticker', tickers).execute(),
+        'stocks prefetch',
+    )
+    ids: Dict[str, str] = {r['ticker']: r['id'] for r in (rows.data or [])}
+    missing = [
+        {'ticker': t, 'asset_type': asset_type_map[t], 'is_core': True}
+        for t in tickers if t not in ids and t in asset_type_map
+    ]
+    if missing:
+        try:
+            created = db_call(
+                lambda: supabase.table('stocks').upsert(missing, on_conflict='ticker').execute(),
+                'stocks create',
+            )
+            ids.update({r['ticker']: r['id'] for r in (created.data or [])})
+        except Exception as e:
+            errors.append(f"could not create {len(missing)} new stock row(s): {redact_secrets(str(e))}")
+    return ids
+
+
 def get_supabase_client() -> Client:
     supabase_url = os.getenv('NEXT_PUBLIC_SUPABASE_URL')
     supabase_key = os.getenv('SUPABASE_SERVICE_ROLE_KEY')
@@ -273,11 +307,8 @@ def run_markets_etl(
 
     try:
         # Pre-load all stock IDs in one query so threads make zero DB calls
-        stock_rows = db_call(
-            lambda: supabase.table('stocks').select('id,ticker').in_('ticker', watchlist).execute(),
-            'stocks prefetch',
-        )
-        stock_id_map: Dict[str, str] = {r['ticker']: r['id'] for r in (stock_rows.data or [])}
+        stock_id_map = load_stock_ids(
+            supabase, watchlist, asset_type_map, total_stats['errors'])
 
         def _fetch_ticker(ticker: str) -> tuple:
             if run_deadline.expired():
