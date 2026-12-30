@@ -210,7 +210,7 @@ export default async function MarketsPage() {
                     key={stock.id}
                     href={`/markets/${stock.ticker}`}
                     className={`block bg-background hover:bg-secondary transition-colors animate-fade-in-up${fav ? " favorite-ring" : ""}`}
-                    style={{ animationDelay: `${i * 0.03}s` }}
+                    style={{ animationDelay: `${Math.min(i * 0.03, 0.3)}s` }}
                   >
                     {/* Desktop row */}
                     <div className="hidden md:grid grid-cols-[120px_1fr_100px_80px_80px_80px_80px_80px] gap-0">
