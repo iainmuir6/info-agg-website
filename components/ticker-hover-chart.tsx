@@ -16,6 +16,9 @@ type Cached = {
 
 const cache = new Map<string, Cached>();
 
+/** Quotes the chart draws. */
+const CHART_POINTS = 40;
+
 const CARD_W = 260;
 /** Only used to decide which side has room; the popup is anchored with a
  *  transform so its real height doesn't need to be known. */
@@ -84,18 +87,20 @@ export function TickerHoverChart({
       const supabase = createClient();
       const { data: row } = await supabase
         .from("stocks")
-        .select("name, stock_quotes(current_price, percent_change, fetched_at)")
+        .select("name, stock_quotes(current_price, percent_change, quote_timestamp)")
         .eq("ticker", ticker)
+        .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
+        .limit(CHART_POINTS, { referencedTable: "stock_quotes" })
         .maybeSingle();
 
       /* eslint-disable @typescript-eslint/no-explicit-any */
       const quotes = (((row as any)?.stock_quotes ?? []) as any[])
         .slice()
         .sort(
-          (a, b) => new Date(a.fetched_at).getTime() - new Date(b.fetched_at).getTime(),
+          (a, b) => new Date(a.quote_timestamp).getTime() - new Date(b.quote_timestamp).getTime(),
         );
-      const points: ChartPoint[] = quotes.slice(-40).map((q) => ({
-        label: formatDate(q.fetched_at),
+      const points: ChartPoint[] = quotes.map((q) => ({
+        label: formatDate(q.quote_timestamp),
         value: parseFloat(String(q.current_price)),
       }));
       const last = quotes[quotes.length - 1];

@@ -428,6 +428,8 @@ def _mover_rows(supabase: Client, limit: int, registry: SourceRegistry) -> List[
         .select('ticker, name, asset_type, stock_quotes(current_price, percent_change, quote_timestamp)')
         .eq('is_core', True)
         .eq('is_active', True)
+        .order('quote_timestamp', desc=True, foreign_table='stock_quotes')
+        .limit(1, foreign_table='stock_quotes')
         .execute()
     )
     movers: List[Dict[str, Any]] = []

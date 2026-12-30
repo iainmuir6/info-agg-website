@@ -41,12 +41,16 @@ const getTickerItems = unstable_cache(
           .from("stocks")
           .select(`ticker, stock_quotes(current_price, percent_change, quote_timestamp)`)
           .in("ticker", TICKER_MAG7)
-          .eq("is_active", true),
+          .eq("is_active", true)
+          .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
+          .limit(1, { referencedTable: "stock_quotes" }),
         supabase
           .from("stocks")
           .select(`ticker, stock_quotes(current_price, percent_change, quote_timestamp)`)
           .in("ticker", TICKER_ETFS)
-          .eq("is_active", true),
+          .eq("is_active", true)
+          .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
+          .limit(1, { referencedTable: "stock_quotes" }),
       ]);
       return [
         ...normalizeTickerRows(equitiesRes.data ?? [], TICKER_MAG7),

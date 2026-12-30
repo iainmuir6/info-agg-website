@@ -115,7 +115,9 @@ export default async function ProfilePage() {
         .from("watchlist_stocks")
         .select("id, stock_id, stocks(ticker, name, stock_quotes(current_price, percent_change, quote_timestamp))")
         .eq("user_id", userId)
-        .order("added_at", { ascending: true }),
+        .order("added_at", { ascending: true })
+        .order("quote_timestamp", { ascending: false, referencedTable: "stocks.stock_quotes" })
+        .limit(1, { referencedTable: "stocks.stock_quotes" }),
       supabase
         .from("watchlist_teams")
         .select("id, team_name, leagues(league, display_name)")

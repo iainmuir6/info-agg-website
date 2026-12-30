@@ -479,7 +479,9 @@ async function getFavoriteExtraStocks(
       .in("ticker", tickers)
       .eq("is_core", false)
       .eq("is_active", true)
-      .eq("asset_type", "stock");
+      .eq("asset_type", "stock")
+      .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
+      .limit(1, { referencedTable: "stock_quotes" });
     return toQuoteRows(data as CoreAssetRow[] | null);
   } catch {
     return [];
@@ -492,7 +494,9 @@ async function getCoreAssetsByType(supabase: Awaited<ReturnType<typeof createCli
       .from("stocks")
       .select("ticker, name, asset_type, market_cap, stock_quotes(current_price, percent_change, quote_timestamp)")
       .eq("is_core", true)
-      .eq("is_active", true);
+      .eq("is_active", true)
+      .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
+      .limit(1, { referencedTable: "stock_quotes" });
 
     const withQuote = toQuoteRows(data as CoreAssetRow[] | null);
 
