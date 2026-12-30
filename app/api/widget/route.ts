@@ -175,7 +175,8 @@ async function loadWidgetData(userId: string) {
           .from("stock_quotes")
           .select("current_price, percent_change")
           .eq("stock_id", row.stock_id)
-          .order("fetched_at", { ascending: false })
+          // What the quote is for, not when it was fetched: a backfill stamps old closes with a fresh fetched_at.
+          .order("quote_timestamp", { ascending: false })
           .limit(SPARK_POINTS);
         const quote = data?.[0];
         const spark = (data ?? [])

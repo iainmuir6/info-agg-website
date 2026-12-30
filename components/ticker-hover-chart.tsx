@@ -88,13 +88,14 @@ export function TickerHoverChart({
     setLoading(true);
     try {
       const supabase = createClient();
-      const { data: row } = await supabase
+      const { data: row, error } = await supabase
         .from("stocks")
         .select("name, stock_quotes(current_price, percent_change, quote_timestamp)")
         .eq("ticker", ticker)
         .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
         .limit(CHART_POINTS, { referencedTable: "stock_quotes" })
         .maybeSingle();
+      if (error) throw error;
 
       /* eslint-disable @typescript-eslint/no-explicit-any */
       const quotes = (((row as any)?.stock_quotes ?? []) as any[])
@@ -117,7 +118,7 @@ export function TickerHoverChart({
       cache.set(ticker, payload);
       setData(payload);
     } catch {
-      cache.set(ticker, { points: [], price: null, pct: null, name: null });
+      // Not remembered: the next hover asks again.
     } finally {
       setLoading(false);
     }
