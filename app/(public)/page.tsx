@@ -1762,12 +1762,10 @@ export default async function CommandCenter() {
       count={homePodcasts.length}>
       <div>
         {homePodcasts.map((p) => (
-          <a
+          // A row with a stretched link, not one big <a>: the star is a button of its own.
+          <div
             key={p.showId}
-            href={`https://open.spotify.com/show/${p.showId}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-2 px-2 py-1 max-sm:min-h-11 border-b border-border last:border-0 hover:bg-secondary/50 transition-colors group"
+            className="relative flex items-center gap-2 px-2 py-1 max-sm:min-h-11 border-b border-border last:border-0 hover:bg-secondary/50 transition-colors group"
           >
             {(p.imageUrl ?? podcastImages[p.showId]) ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -1780,7 +1778,14 @@ export default async function CommandCenter() {
             ) : (
               <span className="w-5 h-5 shrink-0 flex items-center justify-center text-[10px]" style={{ color: "hsl(340 78% 50%)" }}>🎙</span>
             )}
-            <span className="text-[10px] font-bold line-clamp-1 group-hover:underline flex-1 min-w-0">{p.name}</span>
+            <a
+              href={`https://open.spotify.com/show/${p.showId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 min-w-0 after:absolute after:inset-0"
+            >
+              <span className="text-[10px] font-bold line-clamp-1 group-hover:underline">{p.name}</span>
+            </a>
             <FavoritePodcastButton
               showId={p.showId}
               name={p.name}
@@ -1788,9 +1793,9 @@ export default async function CommandCenter() {
               initialFavorited={p.favorited}
               signedIn={signedIn}
               // The card clips at its edge, so the tap area reaches in from there rather than centering on the star.
-              className="shrink-0 before:left-auto before:-right-2 before:translate-x-0"
+              className="z-10 shrink-0 before:left-auto before:-right-2 before:translate-x-0"
             />
-          </a>
+          </div>
         ))}
       </div>
     </CollapsibleCard>

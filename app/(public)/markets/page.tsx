@@ -303,12 +303,10 @@ export default async function MarketsPage() {
               </p>
               <div className="space-y-px bg-border">
                 {news.map((article) => (
-                  <a
+                  // A row with a stretched headline link, not one big <a>: the ticker chips are links of their own.
+                  <div
                     key={article.id}
-                    href={article.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="bg-background flex gap-0 hover:bg-secondary transition-colors group"
+                    className="relative bg-background flex gap-0 hover:bg-secondary transition-colors group"
                   >
                     {article.image_url ? (
                       <div className="w-20 h-16 shrink-0 overflow-hidden border-r border-border">
@@ -346,9 +344,16 @@ export default async function MarketsPage() {
                           </span>
                         )}
                       </div>
-                      <p className="text-xs font-bold leading-snug line-clamp-2 group-hover:underline">
-                        {article.headline}
-                      </p>
+                      <a
+                        href={article.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="after:absolute after:inset-0"
+                      >
+                        <p className="text-xs font-bold leading-snug line-clamp-2 group-hover:underline">
+                          {article.headline}
+                        </p>
+                      </a>
                       {article.related_tickers && article.related_tickers.length > 0 && (
                         <div className="flex gap-1 mt-1.5 flex-wrap">
                           {article.related_tickers.slice(0, 5).map((t) => (
@@ -356,7 +361,7 @@ export default async function MarketsPage() {
                               key={t}
                               ticker={t}
                               href={`/markets/${t}`}
-                              className="text-[10px] font-mono px-1 bg-secondary hover:bg-border"
+                              className="relative z-10 text-[10px] font-mono px-1 bg-secondary hover:bg-border"
                             >
                               {t}
                             </TickerHoverChart>
@@ -364,7 +369,7 @@ export default async function MarketsPage() {
                         </div>
                       )}
                     </div>
-                  </a>
+                  </div>
                 ))}
               </div>
             </div>
