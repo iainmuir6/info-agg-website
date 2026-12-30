@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cursorOf, newerThan, olderThan } from "@/lib/scroll/keyset";
+import { cursorOf, newerThan, olderThan, olderThanNullsLast } from "@/lib/scroll/keyset";
 
 const id = "0b6e1b52-0000-4000-8000-000000000001";
 
@@ -16,6 +16,15 @@ test("newerThan runs the other way", () => {
     newerThan("game_date", { ts: "2026-12-09T23:30:00+00:00", id }),
     `game_date.gt."2026-12-09T23:30:00+00:00",and(game_date.eq."2026-12-09T23:30:00+00:00",id.gt.${id})`,
   );
+});
+
+test("olderThanNullsLast keeps the undated rows for the end, then pages them by id", () => {
+  const ts = "2026-12-09T05:00:00+00:00";
+  assert.equal(
+    olderThanNullsLast("published_at", { ts, id }),
+    `published_at.lt."${ts}",and(published_at.eq."${ts}",id.lt.${id}),published_at.is.null`,
+  );
+  assert.equal(olderThanNullsLast("published_at", { ts: null, id }), `and(published_at.is.null,id.lt.${id})`);
 });
 
 test("cursorOf takes the last row raw, or null", () => {
