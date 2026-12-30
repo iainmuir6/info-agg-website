@@ -46,6 +46,7 @@ import { CollapsibleCard } from "@/components/collapsible-card";
 import { CommandCenterCards, type CardMeta } from "@/components/command-center-cards";
 import type { PackHint } from "@/components/masonry-columns";
 import { forexPairName } from "@/lib/currencies";
+import { readableOnDark } from "@/lib/contrast";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -810,9 +811,9 @@ const HUB_CAP_COLORS: Record<string, [string, string]> = {
 
 const DEFAULT_HUB_CAP: [string, string] = ["rgba(120,120,140,0.13)", "#78788C"];
 
-function hubCapStyle(raw: string): { bg: string; fg: string } {
+function hubCapStyle(raw: string): { bg: string; fg: string; fgDark: string } {
   const [bg, fg] = HUB_CAP_COLORS[raw.toLowerCase()] ?? DEFAULT_HUB_CAP;
-  return { bg, fg };
+  return { bg, fg, fgDark: readableOnDark(fg, bg) };
 }
 
 // Short-form display labels — ONLY for raw labels longer than 8 characters.
@@ -859,11 +860,11 @@ function hubCapText(raw: string): string {
 /** Small source/section pill badge — fixed width, label centered inside. */
 function HubCap({ label }: { label: string }) {
   if (!label) return null;
-  const { bg, fg } = hubCapStyle(label);
+  const { bg, fg, fgDark } = hubCapStyle(label);
   return (
     <span
-      className="inline-flex shrink-0 items-center justify-center min-w-[8ch] w-[8ch] px-0.5 py-0.5 rounded text-[7px] font-mono leading-none whitespace-nowrap text-center"
-      style={{ backgroundColor: bg, color: fg }}
+      className="inline-flex shrink-0 items-center justify-center min-w-[8ch] w-[8ch] px-0.5 py-0.5 rounded text-[7px] font-mono leading-none whitespace-nowrap text-center text-[color:var(--cap)] dark:text-[color:var(--cap-dark)]"
+      style={{ backgroundColor: bg, "--cap": fg, "--cap-dark": fgDark } as React.CSSProperties}
       title={label}
     >
       {hubCapText(label)}
