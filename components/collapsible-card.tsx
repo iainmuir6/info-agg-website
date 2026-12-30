@@ -111,7 +111,7 @@ export function CollapsibleCard({
           transition: "grid-template-rows 250ms ease",
         }}
       >
-        <div className="min-h-0 overflow-hidden">
+        <div className="min-h-0 overflow-hidden" inert={!open}>
           {children}
         </div>
       </div>

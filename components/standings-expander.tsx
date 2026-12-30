@@ -34,6 +34,7 @@ export function StandingsExpander({
         onClick={() => setOpen((v) => !v)}
         className="w-full flex items-center justify-between px-2 py-1 text-left hover:bg-secondary/50 transition-colors"
         aria-label={open ? "Collapse standings" : "Expand standings"}
+        aria-expanded={open}
       >
         <span className="text-[9px] font-mono tracking-wider uppercase text-muted-foreground">
           Standings
@@ -47,7 +48,7 @@ export function StandingsExpander({
           transition: "grid-template-rows 250ms ease",
         }}
       >
-        <div className="min-h-0 overflow-hidden">
+        <div className="min-h-0 overflow-hidden" inert={!open}>
           <div className="px-2 pb-2 space-y-2">
             {groups.map((group) => (
               <div key={group.conference ?? "all"}>

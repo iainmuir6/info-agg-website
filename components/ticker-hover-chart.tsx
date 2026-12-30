@@ -41,6 +41,7 @@ export function TickerHoverChart({
   wrapperClassName,
   displayName,
   currency = true,
+  tabIndex,
 }: {
   ticker: string;
   children: React.ReactNode;
@@ -52,6 +53,8 @@ export function TickerHoverChart({
   displayName?: string;
   /** false for exchange rates, which are a ratio and not a dollar amount. */
   currency?: boolean;
+  /** -1 for a repeated copy that the keyboard should skip. */
+  tabIndex?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null);
@@ -245,7 +248,7 @@ export function TickerHoverChart({
       onBlur={hide}
     >
       {href ? (
-        <Link href={href} className={className}>
+        <Link href={href} className={className} tabIndex={tabIndex}>
           {children}
         </Link>
       ) : (

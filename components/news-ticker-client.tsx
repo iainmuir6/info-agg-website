@@ -112,6 +112,8 @@ export function NewsTickerClient({ items: initialItems }: { items: TickerItem[] 
               <TickerHoverChart
                 ticker={item.label}
                 href={`/markets/${item.label}`}
+                // Not `inert`: the copy scrolls past in plain sight, and its links still take a click.
+                tabIndex={i >= items.length ? -1 : undefined}
                 wrapperClassName="relative inline-flex items-center text-[10px] sm:text-xs leading-none"
                 className="font-mono font-bold hover:underline"
               >
