@@ -1,3 +1,5 @@
+import { BOARD_COLUMNS } from "@/components/board-columns";
+
 /** Homepage loading shell — stands in for the masonry card board.
  *
  *  Two things it has to get roughly right or the swap to real content jumps:
@@ -48,9 +50,7 @@ export default function HomepageLoading() {
 
   return (
     <div className="px-3 md:px-4 py-3 md:py-4">
-      {/* Tracks getColCount()'s ~312px-per-column rule closely enough that the
-          skeleton and the real board show the same number of columns. */}
-      <div className="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 min-[1572px]:columns-5 min-[1884px]:columns-6 gap-3">
+      <div className={BOARD_COLUMNS}>
         {rowCounts.map((rows, i) => (
           <CardSkeleton key={i} rows={rows} headline={i < 2} />
         ))}
