@@ -11,6 +11,8 @@ requiring `cites`.
 import os
 import sys
 import unittest
+from datetime import datetime, timezone
+from unittest import mock
 
 _API_DIR = os.path.dirname(os.path.abspath(__file__))
 if _API_DIR not in sys.path:
@@ -32,6 +34,17 @@ class FinalStatusTest(unittest.TestCase):
             self.assertTrue(h._is_final(status), status)
         for status in ('Scheduled', 'In Progress', 'Halftime', 'Postponed', '', None):
             self.assertFalse(h._is_final(status), status)
+
+
+class ScoreRowOrderTest(unittest.TestCase):
+    def test_fixtures_soonest_first_results_newest_first(self):
+        now = datetime(2026, 12, 30, tzinfo=timezone.utc)
+        for finished in (True, False):
+            sb = mock.MagicMock()
+            ordered = sb.table().select().gte().lte().order
+            ordered().limit().execute.return_value = mock.Mock(data=[])
+            h._score_rows(sb, now, now, 5, finished, h.SourceRegistry())
+            ordered.assert_called_with('game_date', desc=finished)
 
 
 class RegistryTest(unittest.TestCase):

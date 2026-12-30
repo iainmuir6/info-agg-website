@@ -480,7 +480,9 @@ def _score_rows(
                 'status_detail, game_date, broadcast, leagues(league)')
         .gte('game_date', start.isoformat())
         .lte('game_date', end.isoformat())
-        .order('game_date', desc=True)
+        # Results newest first, fixtures soonest first: the cap below must not
+        # cut tonight's games in favour of tomorrow's.
+        .order('game_date', desc=finished)
         .limit(limit * 3)
         .execute()
     )
