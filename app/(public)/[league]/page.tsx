@@ -6,7 +6,7 @@ import { rowsOf } from "@/lib/supabase/read";
 import { getFavorites, gameIsFavorite, favoritesFirst, byDayThenFavorites, teamKey } from "@/lib/favorites";
 import { FavoriteStar } from "@/components/favorite-star";
 import { LEAGUES, leagueBySlug, espnGameUrl } from "@/lib/leagues";
-import { compactStatus, formatGameTime, gameState } from "@/lib/sports-status";
+import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameState } from "@/lib/sports-status";
 import { latestSeasonOnly, groupStandings, type StandingRow } from "@/lib/standings";
 import { formatDate } from "@/lib/format-date";
 
@@ -114,8 +114,13 @@ export default async function LeaguePage({
 
   // Day is the primary sort; favorites only break ties within the same day.
   const isFavGame = (g: Score) => gameIsFavorite(favorites, meta.slug, g);
+  // A postponed or canceled game sits with its day's scores, up to today, and never in the schedule.
+  const today = easternDay(nowIso);
+  const calledOffToday = upcoming.filter(
+    (s) => calledOffLabel(gameState(s.status)) && easternDay(s.game_date) <= today,
+  );
   const finished = byDayThenFavorites(
-    played.filter((s) => gameState(s.status) !== "scheduled"),
+    [...played.filter((s) => gameState(s.status) !== "scheduled"), ...calledOffToday],
     (s) => s.game_date,
     isFavGame,
     "desc",
@@ -123,7 +128,7 @@ export default async function LeaguePage({
   const unplayed = played.filter((s) => gameState(s.status) === "scheduled");
   // Anything past its start time but still unplayed belongs with the schedule.
   const schedule = byDayThenFavorites(
-    [...unplayed, ...upcoming],
+    [...unplayed, ...upcoming.filter((s) => !calledOffLabel(gameState(s.status)))],
     (s) => s.game_date,
     isFavGame,
     "asc",
@@ -144,6 +149,8 @@ export default async function LeaguePage({
 
   function GameCell({ g }: { g: Score }) {
     const state = gameState(g.status);
+    const calledOff = calledOffLabel(state, true);
+    const noScore = state === "scheduled" || !!calledOff;
     const url = g.event_id ? espnGameUrl(meta!.slug, g.event_id) : null;
     const away = (g.away_abbrev ?? g.away_team.slice(0, 3)).toUpperCase();
     const home = (g.home_abbrev ?? g.home_team.slice(0, 3)).toUpperCase();
@@ -176,13 +183,13 @@ export default async function LeaguePage({
             <FavoriteStar show={isFavTeam(g.away_team)} />
           </Link>
           <span className={`text-right tabular-nums ${state === "final" && !awayWon ? "text-muted-foreground" : "font-bold"}`}>
-            {state === "scheduled" ? "" : g.away_score ?? ""}
+            {noScore ? "" : g.away_score ?? ""}
           </span>
           <span className="text-[8px] text-center text-muted-foreground/50">
-            {state === "scheduled" ? "@" : "–"}
+            {noScore ? "@" : "–"}
           </span>
           <span className={`text-left tabular-nums ${state === "final" && !homeWon ? "text-muted-foreground" : "font-bold"}`}>
-            {state === "scheduled" ? "" : g.home_score ?? ""}
+            {noScore ? "" : g.home_score ?? ""}
           </span>
           <Link href={`/${meta!.slug}/${home}`}
             className={`relative z-10 flex items-center justify-start gap-1 font-black hover:underline text-left truncate ${state === "final" && !homeWon ? "text-muted-foreground" : ""}`}>
@@ -201,7 +208,7 @@ export default async function LeaguePage({
             </span>
           ) : (
             <span className="text-[8px] uppercase text-muted-foreground text-right truncate">
-              {state === "final" ? "Final" : tip}
+              {state === "final" ? "Final" : calledOff ?? tip}
             </span>
           )}
         </div>

@@ -4,7 +4,7 @@
 // normalizeSportsRows on the server.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { leagueShort } from "@/lib/leagues";
-import { compactStatus, formatGameTime, gameState, isGameToday, type GameState } from "@/lib/sports-status";
+import { calledOffLabel, compactStatus, formatGameTime, gameState, isGameToday, type GameState } from "@/lib/sports-status";
 import { APP_TIME_ZONE } from "@/lib/format-date";
 
 const SPORTS_TICKER_SELECT =
@@ -71,7 +71,7 @@ export type SportsTickerItem = {
   eventId?: string | null;
 };
 
-const STATE_ORDER = { live: 0, scheduled: 1, final: 2 } as const;
+const STATE_ORDER = { live: 0, scheduled: 1, final: 2, postponed: 3, canceled: 3 } as const;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export function normalizeSportsRows(rows: any[]): SportsTickerItem[] {
@@ -86,8 +86,10 @@ export function normalizeSportsRows(rows: any[]): SportsTickerItem[] {
       logo: logo ?? null,
       score,
     });
+    const calledOff = calledOffLabel(state);
     let text: string;
-    if (isFinal) text = "F";
+    if (calledOff) text = calledOff;
+    else if (isFinal) text = "F";
     else if (isLive) {
       const c = compactStatus(r.status_detail ?? "LIVE");
       text = [c.top, c.bottom].filter(Boolean).join(" ");

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { createClient, createStaticClient } from "@/lib/supabase/server";
 import { rowsOf } from "@/lib/supabase/read";
 import { leagueBySlug, espnGameUrl, espnTeamUrl } from "@/lib/leagues";
-import { compactStatus, formatGameTime, gameState } from "@/lib/sports-status";
+import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameState } from "@/lib/sports-status";
 import { FavoriteTeamButton } from "@/components/favorite-team-button";
 import { GameResultsChart, type GameResultBar } from "@/components/game-results-chart";
 import { formatDate } from "@/lib/format-date";
@@ -174,7 +174,14 @@ export default async function TeamPage({
   // there is no pure way to ask "what time is it now" on the server.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
-  const results = games.filter((g) => gameState(g.status) === "final").slice(0, 30);
+  // A postponed or canceled game sits with the results, up to today, and never under Upcoming.
+  const today = easternDay(new Date(now).toISOString());
+  const results = games
+    .filter((g) => {
+      const state = gameState(g.status);
+      return state === "final" || (!!calledOffLabel(state) && easternDay(g.game_date) <= today);
+    })
+    .slice(0, 30);
 
   // Margin-of-victory strip: every completed game oldest-first, not just the 30
   // in Recent Results. Preseason and prior seasons are excluded to match the
@@ -283,7 +290,7 @@ export default async function TeamPage({
             <span className="truncate">{oppAbbrev}</span>
           </Link>
           <span className="tabular-nums font-bold text-right whitespace-nowrap">
-            {state === "scheduled" ? tip : `${own ?? "–"}–${opp ?? "–"}`}
+            {state === "scheduled" ? tip : calledOffLabel(state) ?? `${own ?? "–"}–${opp ?? "–"}`}
           </span>
         </div>
       </div>

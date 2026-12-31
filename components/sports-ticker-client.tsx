@@ -77,6 +77,7 @@ export function SportsTickerClient({ items: initialItems }: { items: SportsTicke
           const prev = looped[i - 1];
           // The league's tag once per run of its games, not on every game.
           const tag = !prev || prev.leagueSlug !== g.leagueSlug || prev.state !== g.state;
+          const scored = g.state === "live" || g.state === "final";
           const done = g.state === "final" && g.away.score != null && g.home.score != null;
           const awayWon = done && g.away.score! > g.home.score!;
           const homeWon = done && g.home.score! > g.away.score!;
@@ -97,9 +98,9 @@ export function SportsTickerClient({ items: initialItems }: { items: SportsTicke
               )}
               <span className="inline-flex items-center gap-1.5 px-2 sm:px-2.5">
                 <Team side={g.away} slug={g.leagueSlug} won={awayWon} lost={homeWon} hidden={hidden} />
-                {g.state !== "scheduled" && <span className={homeWon ? "text-muted-foreground" : ""}>{g.away.score ?? "–"}</span>}
-                <span className="text-muted-foreground/60">{g.state === "scheduled" ? "@" : "–"}</span>
-                {g.state !== "scheduled" && <span className={awayWon ? "text-muted-foreground" : ""}>{g.home.score ?? "–"}</span>}
+                {scored && <span className={homeWon ? "text-muted-foreground" : ""}>{g.away.score ?? "–"}</span>}
+                <span className="text-muted-foreground/60">{scored ? "–" : "@"}</span>
+                {scored && <span className={awayWon ? "text-muted-foreground" : ""}>{g.home.score ?? "–"}</span>}
                 <Team side={g.home} slug={g.leagueSlug} won={homeWon} lost={awayWon} hidden={hidden} />
                 <span
                   className={`inline-flex items-center gap-1 text-[9px] sm:text-[10px] ${g.state === "live" ? "" : "text-muted-foreground"}`}

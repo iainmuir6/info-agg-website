@@ -1,16 +1,26 @@
 import { APP_TIME_ZONE, easternDayKey, isTodayEastern } from "@/lib/format-date";
 
-export type GameState = "final" | "live" | "scheduled";
+export type GameState = "final" | "live" | "scheduled" | "postponed" | "canceled";
 
 /** A game's state from ESPN's status description, as `sports_scores.status` stores it. Soccer ends as "Full Time" and
- *  never says "final"; a break in play ("Halftime", "End of Period") is still a live game. Anything else, a
- *  postponement included, has no result to show. The AI briefing mirrors the final rule
+ *  never says "final"; a break in play ("Halftime", "End of Period") is still a live game. A postponed or canceled game
+ *  is neither played nor coming up. Anything else, a delay included, is still to be played. The AI briefing mirrors the final rule
  *  (`_is_final` in src/api/summary/summary_db_helper.py). */
 export function gameState(status: string | null | undefined): GameState {
   const s = (status ?? "").toLowerCase();
+  if (/postpon/.test(s)) return "postponed";
+  if (/cancel/.test(s)) return "canceled";
   if (/final|full[ -]?time/.test(s)) return "final";
   if (/progress|live|half|end of|overtime|extra time|shootout/.test(s)) return "live";
   return "scheduled";
+}
+
+/** What a postponed or canceled game shows where its start time would go; null for any other game. `short` is for the
+ *  narrow score rows. */
+export function calledOffLabel(state: GameState, short = false): string | null {
+  if (state === "postponed") return short ? "PPD" : "Postponed";
+  if (state === "canceled") return short ? "CANC" : "Canceled";
+  return null;
 }
 
 /** Game start time in Eastern, tight-packed with no space before AM/PM
@@ -105,6 +115,18 @@ export function leadingDaySlate<T>(
   }
   if (nearestDay === null) return leading;
   return [...leading, ...items.filter((i) => easternDay(getDate(i)) === nearestDay && isFavorite(i))];
+}
+
+/** The results side of a league's card: the leading day of games actually played, plus any called off on the days it
+ *  shows. A postponed game alone never becomes the leading day and hides the last real results. */
+export function resultsSlate<T extends { status: string | null; game_date: string | null }>(
+  items: T[],
+  isFavorite?: (item: T) => boolean,
+): T[] {
+  const calledOff = (g: T) => calledOffLabel(gameState(g.status)) !== null;
+  const slate = leadingDaySlate(items.filter((g) => !calledOff(g)), (g) => g.game_date, "desc", isFavorite);
+  const days = new Set(slate.map((g) => easternDay(g.game_date)));
+  return [...slate, ...items.filter((g) => calledOff(g) && days.has(easternDay(g.game_date)))];
 }
 
 /** Human label for a day key from `easternDay` ("2026-07-29" → "Jul 29"). */

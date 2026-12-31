@@ -3,6 +3,7 @@
 // try/catch, so private mode or a full quota falls back to memory and never throws.
 import { easternDayKey } from "@/lib/format-date";
 import type { Category } from "@/lib/scroll/types";
+import type { GameState } from "@/lib/sports-status";
 
 export type SeenMap = Record<string, number>;
 
@@ -76,8 +77,13 @@ export function djb2(s: string): string {
   return (h >>> 0).toString(36);
 }
 
-type GameState = "scheduled" | "live" | "final";
-const GAME_STATE_KEY: Record<GameState, string> = { scheduled: "pre", live: "live", final: "final" };
+const GAME_STATE_KEY: Record<GameState, string> = {
+  scheduled: "pre",
+  live: "live",
+  final: "final",
+  postponed: "ppd",
+  canceled: "canc",
+};
 
 /** One builder per card kind. A game's key carries its state, so a game seen upcoming comes back once it is live, and
  *  again when final; a quote's carries its Eastern day, so each trading day's price is new. */

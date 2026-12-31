@@ -21,7 +21,7 @@ import {
 import Link from "next/link";
 import { DEFAULT_HOME_ORDER, SECTION_DOMAIN, type HomeSectionKey } from "@/lib/home-sections";
 import { TickerHoverChart } from "@/components/ticker-hover-chart";
-import { compactStatus, formatGameTime, isGameToday, formatGameDateShort, gameState, leadingDaySlate } from "@/lib/sports-status";
+import { calledOffLabel, compactStatus, formatGameTime, isGameToday, formatGameDateShort, gameState, leadingDaySlate, resultsSlate } from "@/lib/sports-status";
 import { latestSeasonOnly, groupStandings, topNPerGroupWithFavorites, type StandingRow, type StandingsGroup } from "@/lib/standings";
 import { StandingsExpander } from "@/components/standings-expander";
 import {
@@ -992,7 +992,9 @@ function ScoreCell({
   const state = gameState(game.status);
   const isFinal = state === "final";
   const isLive = state === "live";
-  const isScheduled = !isFinal && !isLive;
+  const calledOff = calledOffLabel(state, true);
+  const isScheduled = !isFinal && !isLive && !calledOff;
+  const noScore = isScheduled || !!calledOff;
 
   // Prefer the official ESPN abbreviation stored with the score row
   const awayAbbr = (game.away_abbrev ?? abbrevTeam(game.away_team)).toUpperCase();
@@ -1049,11 +1051,11 @@ function ScoreCell({
         <span>{awayAbbr}</span>
       </Link>
       <span className={`${scoreCls(awayWon)} text-right tabular-nums`}>
-        {isScheduled ? "" : awayN ?? ""}
+        {noScore ? "" : awayN ?? ""}
       </span>
-      <span className="text-[0.78em] text-muted-foreground/50 text-center px-0">{isScheduled ? "@" : "–"}</span>
+      <span className="text-[0.78em] text-muted-foreground/50 text-center px-0">{noScore ? "@" : "–"}</span>
       <span className={`${scoreCls(homeWon)} text-left tabular-nums`}>
-        {isScheduled ? "" : homeN ?? ""}
+        {noScore ? "" : homeN ?? ""}
       </span>
       <Link
         href={`/${leagueSlug}/${homeAbbr}`}
@@ -1089,7 +1091,7 @@ function ScoreCell({
         </span>
       ) : (
         <span className="text-[0.89em] leading-none text-muted-foreground uppercase text-right">
-          {isFinal ? "Final" : tipOff ?? "Sched"}
+          {isFinal ? "Final" : calledOff ?? tipOff ?? "Sched"}
         </span>
       )}
     </div>
@@ -1441,7 +1443,7 @@ export default async function CommandCenter() {
     const games = [
       ...capKeepingFavorites(
         byDayThenFavorites(
-          leadingDaySlate(snap.recentGames, (g) => g.game_date, "desc", isFav),
+          resultsSlate(snap.recentGames, isFav),
           (g) => g.game_date,
           isFav,
           "desc",
@@ -1451,7 +1453,12 @@ export default async function CommandCenter() {
       ),
       ...capKeepingFavorites(
         byDayThenFavorites(
-          leadingDaySlate(snap.upcomingGames, (g) => g.game_date, "asc", isFav),
+          leadingDaySlate(
+            snap.upcomingGames.filter((g) => !calledOffLabel(gameState(g.status))),
+            (g) => g.game_date,
+            "asc",
+            isFav,
+          ),
           (g) => g.game_date,
           isFav,
           "asc",

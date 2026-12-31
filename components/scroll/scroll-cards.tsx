@@ -50,6 +50,7 @@ import {
   type StoryItem,
   type VideoItem,
 } from "@/lib/scroll/types";
+import { calledOffLabel } from "@/lib/sports-status";
 import { cn } from "@/lib/utils";
 
 const SERIF = { fontFamily: "Georgia, serif" } as const;
@@ -404,7 +405,10 @@ function gameLook(item: GameItem, favoriteSides: { home: boolean; away: boolean 
   const league = leagueBySlug(g.leagueSlug);
   const accent = league?.accent ?? CATEGORY_ACCENT.games;
   // ESPN's state wins over the database's once loaded: it is seconds old, the row can be an hour old.
-  const state = detail ? (detail.state === "in" ? "live" : detail.state === "post" ? "final" : "scheduled") : g.state;
+  // A postponed or canceled game stays one: ESPN files it under "post", which is not a result.
+  const calledOff = calledOffLabel(g.state) !== null;
+  const state =
+    detail && !calledOff ? (detail.state === "in" ? "live" : detail.state === "post" ? "final" : "scheduled") : g.state;
   const awayScore = detail?.away.score ?? g.away.score;
   const homeScore = detail?.home.score ?? g.home.score;
   const done = state === "final" && awayScore != null && homeScore != null;
@@ -453,7 +457,7 @@ function gameLook(item: GameItem, favoriteSides: { home: boolean; away: boolean 
   const hero = (
     <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4">
       <GameSide side={g.away} team={detail?.away ?? null} favorite={favoriteSides.away} dim={homeWon} rich={rich} />
-      {state === "scheduled" ? (
+      {state === "scheduled" || calledOff ? (
         <Roll className="text-center font-mono text-2xl font-bold leading-none tabular-nums sm:text-3xl">{g.status}</Roll>
       ) : (
         <div className={cn("flex items-center gap-1.5 font-mono font-bold leading-none tracking-tighter tabular-nums sm:gap-3", scoreSize)}>

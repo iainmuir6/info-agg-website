@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { rowsOf } from "@/lib/supabase/read";
 import { getFavorites, gameIsFavorite, byDayThenFavorites, teamKey } from "@/lib/favorites";
-import { leadingDaySlate, easternDay, formatDayKey, gameState } from "@/lib/sports-status";
+import { calledOffLabel, leadingDaySlate, easternDay, formatDayKey, gameState, resultsSlate } from "@/lib/sports-status";
 import { FavoriteStar } from "@/components/favorite-star";
 import { ThumbImage } from "@/components/thumb-image";
 import Link from "next/link";
@@ -225,7 +225,7 @@ export default async function SportsPage() {
             // plays 16 games a day, so `slice(0, 6)` showed less than half of
             // one day while also mixing in older days.
             const played = byDayThenFavorites(
-              leadingDaySlate(leagueScores.filter(isPlayed), (s) => s.game_date, "desc", isFavGame),
+              resultsSlate(leagueScores.filter(isPlayed), isFavGame),
               (s) => s.game_date,
               isFavGame,
               "desc",
@@ -278,6 +278,7 @@ export default async function SportsPage() {
                       <div className="space-y-2">
                         {played.map((game) => {
                           const badge = getStatusBadge(game.status);
+                          const calledOff = calledOffLabel(gameState(game.status)) !== null;
                           return (
                             <div
                               key={game.id}
@@ -309,21 +310,21 @@ export default async function SportsPage() {
                                     className="flex items-center gap-2 justify-center hover:underline"
                                   >
                                     <span className="font-bold text-sm tabular-nums">
-                                      {game.away_score ?? "—"}
+                                      {calledOff ? "" : game.away_score ?? "—"}
                                     </span>
                                     <span className="text-muted-foreground text-[10px]">–</span>
                                     <span className="font-bold text-sm tabular-nums">
-                                      {game.home_score ?? "—"}
+                                      {calledOff ? "" : game.home_score ?? "—"}
                                     </span>
                                   </a>
                                 ) : (
                                   <div className="flex items-center gap-2 justify-center">
                                     <span className="font-bold text-sm tabular-nums">
-                                      {game.away_score ?? "—"}
+                                      {calledOff ? "" : game.away_score ?? "—"}
                                     </span>
                                     <span className="text-muted-foreground text-[10px]">–</span>
                                     <span className="font-bold text-sm tabular-nums">
-                                      {game.home_score ?? "—"}
+                                      {calledOff ? "" : game.home_score ?? "—"}
                                     </span>
                                   </div>
                                 )}

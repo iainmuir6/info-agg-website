@@ -72,7 +72,7 @@ const allowedImage = (url: string | null | undefined) =>
 /** The shared state, except that a game with no time to show (postponed, canceled, delayed) is left out. */
 function widgetState(status: string | null): WidgetGame["state"] | null {
   const state = gameState(status);
-  if (state !== "scheduled") return state;
+  if (state === "live" || state === "final") return state;
   return status?.toLowerCase() === "scheduled" ? "pre" : null;
 }
 
