@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { RefreshOnReturn } from "@/components/refresh-on-return";
 import { ScrollDeck } from "@/components/scroll/scroll-deck";
 import { loadInitialDeck, loadPublicDeck } from "@/lib/scroll/load";
 import { createClient } from "@/lib/supabase/server";
@@ -17,6 +18,12 @@ export default async function ScrollPage() {
   const { data } = await supabase.auth.getClaims();
   const userId = (data?.claims?.sub as string | undefined) ?? null;
   const initial = userId ? await loadInitialDeck(supabase, userId) : await loadPublicDeck();
-  // Keyed by the load's anchor so a refresh (Retry after a failed first page) starts a fresh deck.
-  return <ScrollDeck key={initial.anchor} initial={initial} userId={userId} />;
+  // Keyed by the load's anchor so a refresh (Retry after a failed first page, or a return after minutes away) starts a
+  // fresh deck, which restores the reader's place from the session.
+  return (
+    <>
+      <RefreshOnReturn />
+      <ScrollDeck key={initial.anchor} initial={initial} userId={userId} />
+    </>
+  );
 }
