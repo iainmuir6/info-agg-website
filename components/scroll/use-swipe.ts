@@ -8,6 +8,8 @@
 // - A commit slides the track the rest of the way on an ease-out with no overshoot; on transitionend (backed by a timer,
 //   as back-button.tsx does) the deck steps, and `reset()` puts the tracks back to 0 in the same commit, so the new
 //   current card is never painted out of place.
+// - A swipe that starts while a card is still sliding leaves the tracks alone and queues its direction, as an arrow key
+//   pressed then does.
 // - Reduce Motion: the track never follows the finger; a swipe past the threshold swaps at once and the deck fades the
 //   new card in.
 // - Depth: every write also moves the parts inside each card on that axis, as a function of how far the card is from
@@ -61,6 +63,8 @@ export function useSwipe({
     d: number;
     samples: Sample[];
     captured: boolean;
+    /** The axis locked during a slide: this swipe only queues a step. */
+    queued: boolean;
   } | null>(null);
   /** The last press became a drag: the click it ends with must not open the card. */
   const dragged = useRef(false);
@@ -249,6 +253,14 @@ export function useSwipe({
     drag.current = null;
     cancelAnimationFrame(raf.current);
     if (!s.axis) return;
+    if (s.queued) {
+      if (cancelled) return;
+      const v = velocity(releaseSamples(s.samples, { x: e.clientX, y: e.clientY, t: e.timeStamp }), s.axis);
+      // Whether there is a card that way is only known once the slide lands; `slide` asks then.
+      const dir = resolveSwipe({ axis: s.axis, d: s.d, v, size: sizeFor(s.axis), canGo: () => true });
+      if (dir) slide(dir);
+      return;
+    }
     if (cancelled || reduceMotion.current) {
       if (!reduceMotion.current) snapBack(s.axis, s.d);
       if (cancelled) return;
@@ -266,9 +278,9 @@ export function useSwipe({
 
   const handlers = {
     onPointerDown: (e: React.PointerEvent) => {
-      if (!e.isPrimary || e.button !== 0 || busy.current) return;
+      if (!e.isPrimary || e.button !== 0) return;
       dragged.current = false;
-      drag.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, axis: null, d: 0, samples: [], captured: false };
+      drag.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, axis: null, d: 0, samples: [], captured: false, queued: false };
     },
     onPointerMove: (e: React.PointerEvent) => {
       const s = drag.current;
@@ -281,7 +293,8 @@ export function useSwipe({
         s.axis = lockAxis(dx, dy);
         if (!s.axis) return;
         dragged.current = true;
-        clearDepth(); // read this gesture's cards afresh
+        s.queued = busy.current;
+        if (!s.queued) clearDepth(); // read this gesture's cards afresh
         try {
           stage.current?.setPointerCapture(e.pointerId);
           s.captured = true;
@@ -290,6 +303,10 @@ export function useSwipe({
         }
       }
       const raw = s.axis === "x" ? dx : dy;
+      if (s.queued) {
+        s.d = raw;
+        return;
+      }
       const d = canGoRef.current(dirFor(s.axis, raw)) ? raw : raw * RESISTANCE;
       s.d = d;
       if (reduceMotion.current) return;
