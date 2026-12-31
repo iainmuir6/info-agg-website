@@ -3,7 +3,6 @@ import { createClient } from "@/lib/supabase/server";
 import { getFavorites, favoritesFirst } from "@/lib/favorites";
 import { FavoriteStar } from "@/components/favorite-star";
 import Link from "next/link";
-import { TickerHoverChart } from "@/components/ticker-hover-chart";
 import { formatDate, formatTime } from "@/lib/format-date";
 
 export const metadata: Metadata = { title: "Markets" };
@@ -47,7 +46,6 @@ type MarketNews = {
   image_url: string | null;
   source: string | null;
   published_at: string | null;
-  related_tickers: string[] | null;
 };
 
 async function getMarketsData(supabase: Awaited<ReturnType<typeof createClient>>) {
@@ -78,10 +76,12 @@ async function getMarketsData(supabase: Awaited<ReturnType<typeof createClient>>
       .limit(1, { referencedTable: "stock_quotes" }),
     supabase
       .from("market_news")
-      .select("id, category, headline, summary, url, image_url, source, published_at, related_tickers")
+      .select("id, category, headline, summary, url, image_url, source, published_at")
       .order("published_at", { ascending: false })
       .limit(30),
   ]);
+
+  if (newsRes.error) console.error("[markets] market_news read failed:", newsRes.error.message);
 
   // For each stock, get the most recent quote — by quote_timestamp (the
   // trading day/moment it's FOR), not fetched_at (when we pulled it); a
@@ -306,7 +306,6 @@ export default async function MarketsPage() {
               </p>
               <div className="space-y-px bg-border">
                 {news.map((article) => (
-                  // A row with a stretched headline link, not one big <a>: the ticker chips are links of their own.
                   <div
                     key={article.id}
                     className="relative bg-background flex gap-0 hover:bg-secondary transition-colors group"
@@ -357,20 +356,6 @@ export default async function MarketsPage() {
                           {article.headline}
                         </p>
                       </a>
-                      {article.related_tickers && article.related_tickers.length > 0 && (
-                        <div className="flex gap-1 mt-1.5 flex-wrap">
-                          {article.related_tickers.slice(0, 5).map((t) => (
-                            <TickerHoverChart
-                              key={t}
-                              ticker={t}
-                              href={`/markets/${t}`}
-                              className="relative z-10 text-[10px] font-mono px-1 bg-secondary hover:bg-border"
-                            >
-                              {t}
-                            </TickerHoverChart>
-                          ))}
-                        </div>
-                      )}
                     </div>
                   </div>
                 ))}
