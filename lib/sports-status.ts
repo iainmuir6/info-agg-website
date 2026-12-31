@@ -135,6 +135,20 @@ export function resultsSlate<T extends { status: string | null; game_date: strin
   return [...slate, ...items.filter((g) => calledOff(g) && days.has(easternDay(g.game_date)))];
 }
 
+/** The first whole days of a date-ordered read, enough to hold `atLeast` games: a day is never cut partway. A read that
+ *  filled its `limit` may have stopped inside its last day, so that day is dropped unless it is the only one. */
+export function wholeDays<T extends { game_date: string | null }>(rows: T[], limit: number, atLeast: number): T[] {
+  const day = (g: T) => easternDay(g.game_date);
+  let full = rows;
+  if (rows.length >= limit) {
+    const earlier = rows.filter((g) => day(g) !== day(rows[rows.length - 1]));
+    if (earlier.length > 0) full = earlier;
+  }
+  let end = atLeast;
+  while (end < full.length && day(full[end]) === day(full[end - 1])) end++;
+  return full.slice(0, end);
+}
+
 /** Human label for a day key from `easternDay` ("2026-07-29" → "Jul 29"). */
 export function formatDayKey(dayKey: string): string {
   if (!dayKey) return "";

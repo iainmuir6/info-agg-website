@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { calledOffLabel, gameState, resultsSlate, stillToPlay } from "@/lib/sports-status";
+import { calledOffLabel, gameState, resultsSlate, stillToPlay, wholeDays } from "@/lib/sports-status";
 import { normalizeSportsRows } from "@/lib/sports-ticker";
 
 // The description ESPN sends is what the ETL stores in sports_scores.status.
@@ -67,4 +67,12 @@ test("a scheduled game stays to come all through its own Eastern day, started or
   assert.equal(game("Scheduled", "2026-12-30T01:00:00Z"), false); // last night
   assert.equal(game("Final", "2026-12-31T00:00:00Z"), false);
   assert.equal(game("Postponed", "2027-01-02T00:00:00Z"), false);
+});
+
+test("whole days: the last day shown is filled out, and one a full read cut off is dropped", () => {
+  const day = (d: number, n: number) => Array.from({ length: n }, () => ({ game_date: `2026-12-${d}T18:00:00Z` }));
+  assert.equal(wholeDays([...day(20, 10), ...day(19, 30), ...day(18, 5)], 100, 24).length, 40);
+  assert.equal(wholeDays(day(20, 10), 100, 24).length, 10);
+  assert.equal(wholeDays([...day(20, 30), ...day(19, 20)], 50, 40).length, 30); // the 19th may be cut
+  assert.equal(wholeDays(day(20, 50), 50, 24).length, 50); // one huge day
 });

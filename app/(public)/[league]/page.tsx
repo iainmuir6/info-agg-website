@@ -3,10 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { rowsOf } from "@/lib/supabase/read";
-import { getFavorites, gameIsFavorite, favoritesFirst, byDayThenFavorites, teamKey } from "@/lib/favorites";
+import { getFavorites, favoriteTeamNamesForLeague, gameIsFavorite, favoritesFirst, byDayThenFavorites, teamKey } from "@/lib/favorites";
 import { FavoriteStar } from "@/components/favorite-star";
 import { LEAGUES, leagueBySlug, espnGameUrl } from "@/lib/leagues";
-import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameState, stillToPlay } from "@/lib/sports-status";
+import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameState, stillToPlay, wholeDays } from "@/lib/sports-status";
 import { latestSeasonOnly, groupStandings, type StandingRow } from "@/lib/standings";
 import { formatDate } from "@/lib/format-date";
 import { UP_TEXT } from "@/lib/contrast";
@@ -20,6 +20,20 @@ export function generateStaticParams() {
 
 /** Leagues whose table is decided by points, not win percentage. */
 const RANKED_BY_POINTS = new Set(["eng.1", "nhl"]);
+
+/** Games shown each side of now, before the last day is filled out; and how many rows are read to fill it (a big college
+ *  day is 100+ games). */
+const MIN_GAMES = 24;
+const GAMES_READ = 300;
+/** A favorite team's nearest games each side of now, read by name so a busy day never leaves them out. */
+const FAVORITE_GAMES = 8;
+
+/** Both lists in one, each game once, in date order. */
+function withFavorites(games: Score[], favoriteGames: Score[], direction: 1 | -1): Score[] {
+  const have = new Set(games.map((g) => g.id));
+  const at = (g: Score) => new Date(g.game_date ?? 0).getTime();
+  return [...games, ...favoriteGames.filter((g) => !have.has(g.id))].sort((a, b) => (at(a) - at(b)) * direction);
+}
 
 type Score = {
   id: string;
@@ -75,21 +89,36 @@ export default async function LeaguePage({
   const STANDING_COLS =
     "team_name, team_abbrev, logo, conference, division, wins, losses, ties, win_percent, games_behind, streak, playoff_seed, point_differential, points, rank, season";
 
-  const [playedRes, upcomingRes, newsRes, standingsRes] = await Promise.all([
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const favorites = await getFavorites(supabase, claimsData?.claims?.sub as string | undefined);
+  const isFavTeam = (name: string) => favorites.teams.has(teamKey(meta.slug, name));
+
+  const playedGames = () =>
     supabase
       .from("sports_scores")
       .select(SCORE_COLS)
       .eq("league_id", leagueRow.id)
       .lte("game_date", nowIso)
-      .order("game_date", { ascending: false })
-      .limit(24),
+      .order("game_date", { ascending: false });
+  const upcomingGames = () =>
     supabase
       .from("sports_scores")
       .select(SCORE_COLS)
       .eq("league_id", leagueRow.id)
       .gt("game_date", nowIso)
-      .order("game_date", { ascending: true })
-      .limit(24),
+      .order("game_date", { ascending: true });
+  // Names are held lowercased, hence ilike; quoted, because a name may hold a comma or a bracket.
+  const favoriteFilter = [...favoriteTeamNamesForLeague(favorites, meta.slug)]
+    .map((n) => `"${n.replace(/["\\]/g, "\\$&")}"`)
+    .flatMap((n) => [`home_team.ilike.${n}`, `away_team.ilike.${n}`])
+    .join(",");
+  const none = Promise.resolve({ data: [], error: null });
+
+  const [playedRes, upcomingRes, favPlayedRes, favUpcomingRes, newsRes, standingsRes] = await Promise.all([
+    playedGames().limit(GAMES_READ),
+    upcomingGames().limit(GAMES_READ),
+    favoriteFilter ? playedGames().or(favoriteFilter).limit(FAVORITE_GAMES) : none,
+    favoriteFilter ? upcomingGames().or(favoriteFilter).limit(FAVORITE_GAMES) : none,
     supabase
       .from("sports_news")
       .select("id, title, description, url, image_url, published_at")
@@ -102,19 +131,18 @@ export default async function LeaguePage({
       .eq("league_id", leagueRow.id),
   ]);
 
-  const played = (rowsOf("sports_scores", playedRes) ?? []) as Score[];
-  const upcoming = (rowsOf("sports_scores", upcomingRes) ?? []) as Score[];
+  const games = (res: Parameters<typeof rowsOf>[1]) => (rowsOf("sports_scores", res) ?? []) as Score[];
+  const played = withFavorites(wholeDays(games(playedRes), GAMES_READ, MIN_GAMES), games(favPlayedRes), -1);
+  const upcoming = withFavorites(wholeDays(games(upcomingRes), GAMES_READ, MIN_GAMES), games(favUpcomingRes), 1);
   const news = rowsOf("sports_news", newsRes) ?? [];
   const scores = [...played, ...upcoming];
-  const standingsGroups = groupStandings(latestSeasonOnly((rowsOf("sports_standings", standingsRes) ?? []) as StandingRow[]));
+  const standings = latestSeasonOnly((rowsOf("sports_standings", standingsRes) ?? []) as StandingRow[]);
+  const standingsGroups = groupStandings(standings);
 
   // Scores = games that have actually been played or are in progress.
   // A game whose start time has passed but that ESPN still reports as
   // Scheduled (a postponement, or a row we have not refreshed yet) is NOT a
   // result — it was previously shown under "Recent Results" with no score.
-  const { data: claimsData } = await supabase.auth.getClaims();
-  const favorites = await getFavorites(supabase, claimsData?.claims?.sub as string | undefined);
-  const isFavTeam = (name: string) => favorites.teams.has(teamKey(meta.slug, name));
 
   // Day is the primary sort; favorites only break ties within the same day.
   const isFavGame = (g: Score) => gameIsFavorite(favorites, meta.slug, g);
@@ -140,11 +168,14 @@ export default async function LeaguePage({
     "asc",
   );
 
-  // Teams seen in this league's games, for the directory
+  // The directory: every team in the standings, or those seen in the games when the league has none.
   const teamMap = new Map<string, string>(); // name → abbrev
-  for (const s of scores) {
-    if (s.home_team) teamMap.set(s.home_team, s.home_abbrev ?? s.home_team.slice(0, 3).toUpperCase());
-    if (s.away_team) teamMap.set(s.away_team, s.away_abbrev ?? s.away_team.slice(0, 3).toUpperCase());
+  for (const t of standings) if (t.team_name) teamMap.set(t.team_name, t.team_abbrev);
+  if (teamMap.size === 0) {
+    for (const s of scores) {
+      if (s.home_team) teamMap.set(s.home_team, s.home_abbrev ?? s.home_team.slice(0, 3).toUpperCase());
+      if (s.away_team) teamMap.set(s.away_team, s.away_abbrev ?? s.away_team.slice(0, 3).toUpperCase());
+    }
   }
   const teams = favoritesFirst(
     [...teamMap.entries()].sort(([a], [b]) => a.localeCompare(b)),
@@ -233,7 +264,7 @@ export default async function LeaguePage({
           </h2>
           <div className="flex items-center gap-3">
             <span className="text-xs font-mono text-muted-foreground">
-              {scores.length} games · {news.length} articles
+              {finished.length + schedule.length} games · {news.length} articles
             </span>
             <a
               href={`https://www.espn.com/${meta.espn}/`}
