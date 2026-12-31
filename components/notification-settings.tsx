@@ -192,7 +192,7 @@ export function NotificationSettings() {
                 TAP,
                 "relative shrink-0 text-[9px] font-mono tracking-widest uppercase font-bold border px-2 py-1 transition-colors disabled:opacity-50",
                 on
-                  ? "border-[hsl(142_65%_42%)] text-[hsl(142_65%_42%)]"
+                  ? "border-[hsl(142_65%_42%)] text-[hsl(var(--up-text))]"
                   : "border-border text-muted-foreground hover:border-foreground",
               )}
             >
@@ -206,7 +206,7 @@ export function NotificationSettings() {
         <p
           className={cn(
             "px-3 py-2 text-[11px] font-mono",
-            message.error ? "text-destructive" : "text-muted-foreground",
+            message.error ? "text-red-500" : "text-muted-foreground",
           )}
         >
           {message.text}
