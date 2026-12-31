@@ -399,6 +399,15 @@ html { overscroll-behavior: none; }
   }
 }
 
+/* Short stage: a phone on its side. A story card takes the width (clear of the notch) and trims its padding, and its
+   text has fixed sizes with a floor instead of shrinking with the height (lib/scroll/fit.ts storySizesShort). */
+.scroll-story-text { font-size: var(--story-fs); }
+@media (min-width: 640px) and (max-height: 500px) and (orientation: landscape) {
+  .scroll-story-text { font-size: var(--story-fs-short); }
+  .scroll-story[data-depth] { max-width: min(56rem, calc(100vw - 2 * env(safe-area-inset-left, 0px))); }
+  .scroll-story .scroll-story-body { padding-top: 1rem; padding-bottom: 1rem; }
+}
+
 /* Scroll depth: the resting look of each card by its slot, matching what use-swipe.ts writes for a card one stage
    away (DEPTH_SCALE, DEPTH_DIM, PARALLAX, ROLL there). The card on screen (slot 0) rests at none of these. */
 [data-slot]:not([data-slot="0"]) [data-depth] { transform: scale(0.94); }

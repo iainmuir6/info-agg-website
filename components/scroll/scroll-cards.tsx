@@ -30,7 +30,7 @@ import { leagueBySlug } from "@/lib/leagues";
 import { formatDuration, formatViews } from "@/lib/media-format";
 import { clockLabel, countdownLabel, rangeBar } from "@/lib/scroll/almanac";
 import type { Card } from "@/lib/scroll/deck";
-import { storyFontCss, storySizes } from "@/lib/scroll/fit";
+import { storyFontCss, storySizes, storySizesShort } from "@/lib/scroll/fit";
 import { episodeAge, episodeDuration } from "@/lib/scroll/episodes";
 import { formatQuoteChange, formatQuotePrice } from "@/lib/scroll/items";
 import type { SparkPoint } from "@/lib/scroll/queries";
@@ -277,9 +277,11 @@ function sectionName(slug: string): string {
  *  2026-12-09: "for news show the full abstract too"; lib/scroll/fit.ts). */
 function storyFonts(title: string, body: string | null, reservePx = 0): { head: CSSProperties; body: CSSProperties } {
   const f = storySizes(title.length, body?.length ?? 0, reservePx);
+  const short = storySizesShort(title.length, body?.length ?? 0, reservePx);
+  const size = (css: string, shortPx: number) => ({ "--story-fs": css, "--story-fs-short": `${shortPx}px` }) as CSSProperties;
   return {
-    head: { ...SERIF, fontSize: storyFontCss(f.head, f.head * 1.6) },
-    body: { fontSize: storyFontCss(f.body, Math.max(f.body * 1.15, 17)) },
+    head: { ...SERIF, ...size(storyFontCss(f.head, f.head * 1.6), short.head) },
+    body: size(storyFontCss(f.body, Math.max(f.body * 1.15, 17)), short.body),
   };
 }
 
@@ -292,6 +294,7 @@ function storyLook(item: StoryItem): Look {
     bg: <Photo src={item.imageUrl} fallback={<Glow accent={accent} />} />,
     ambient: <Photo src={item.imageUrl} blur fallback={<Glow accent={accent} />} />,
     scrim: <PhotoScrim />,
+    contentClass: "scroll-story-body",
     content: (
       <div className="mt-auto flex min-h-0 flex-col gap-4">
         <div className="flex min-w-0 items-center gap-3">
@@ -299,14 +302,14 @@ function storyLook(item: StoryItem): Look {
           <span className="shrink-0 text-xs font-medium text-foreground/75 tabular-nums">{formatDateTime(item.publishedAt)}</span>
         </div>
         <h2
-          className="font-black leading-[1.03] tracking-[-0.02em] [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)]"
+          className="scroll-story-text font-black leading-[1.03] tracking-[-0.02em] [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)]"
           style={fonts.head}
         >
           {item.title}
         </h2>
         {item.abstract && (
           <div className={cn(GLASS, "px-4 py-3.5")}>
-            <p className="leading-relaxed text-foreground/85 [text-wrap:pretty]" style={fonts.body}>
+            <p className="scroll-story-text leading-relaxed text-foreground/85 [text-wrap:pretty]" style={fonts.body}>
               {item.abstract}
             </p>
           </div>
@@ -326,6 +329,7 @@ function marketStoryLook(item: MarketStoryItem): Look {
     bg: <Photo src={item.imageUrl} fallback={<Glow accent={accent} />} />,
     ambient: <Photo src={item.imageUrl} blur fallback={<Glow accent={accent} />} />,
     scrim: <PhotoScrim />,
+    contentClass: "scroll-story-body",
     content: (
       <div className="mt-auto flex min-h-0 flex-col gap-4">
         <div className="flex min-w-0 items-center gap-3">
@@ -334,7 +338,7 @@ function marketStoryLook(item: MarketStoryItem): Look {
           <FavoriteStar show={item.favorite} className="ml-auto" />
         </div>
         <h2
-          className="font-black leading-[1.03] tracking-[-0.02em] [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)]"
+          className="scroll-story-text font-black leading-[1.03] tracking-[-0.02em] [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)]"
           style={fonts.head}
         >
           {item.headline}
@@ -342,7 +346,7 @@ function marketStoryLook(item: MarketStoryItem): Look {
         {(item.summary || item.tickers.length > 0) && (
           <div className={cn(GLASS, "flex flex-col gap-3 px-4 py-3.5")}>
             {item.summary && (
-              <p className="leading-relaxed text-foreground/85 [text-wrap:pretty]" style={fonts.body}>
+              <p className="scroll-story-text leading-relaxed text-foreground/85 [text-wrap:pretty]" style={fonts.body}>
                 {item.summary}
               </p>
             )}
@@ -1477,7 +1481,11 @@ export function ScrollCard({ card, current, linkRef, sparkFor, favoriteSides, ga
 
   const look = lookFor(item, sparkFor, favoriteSides, gameDetail);
   const label = cardLabel(item);
-  const windowClass = cn(WINDOW, look.tone === "theme" ? "bg-background" : "bg-neutral-950");
+  const windowClass = cn(
+    WINDOW,
+    look.tone === "theme" ? "bg-background" : "bg-neutral-950",
+    (item.kind === "story" || item.kind === "marketStory") && "scroll-story",
+  );
   const layers = (
     <Layers bg={look.bg} scrim={look.scrim} className={look.contentClass}>
       {look.content}
