@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { rowsOf } from "@/lib/supabase/read";
+import { easternDayKey } from "@/lib/format-date";
 import { demoWeather } from "@/lib/demo/weather";
 import { isDemoViewer } from "@/lib/demo/viewer";
 
@@ -155,8 +156,11 @@ function asHolidays(p: unknown): Holiday[] {
   // Calendarific lists a holiday once per observance type (Christmas Day came
   // back four times for Dec 25), so keep one row per name and date.
   const seen = new Set<string>();
+  // The stored list is only as fresh as the last holiday fetch, so days already past are left out here.
+  const today = easternDayKey(new Date());
   return (p.holidays as unknown[]).filter((h): h is Holiday => {
     if (!isRecord(h) || typeof h.name !== "string" || typeof h.date !== "string") return false;
+    if (h.date.slice(0, 10) < today) return false;
     const k = `${h.name}|${h.date}`;
     if (seen.has(k)) return false;
     seen.add(k);

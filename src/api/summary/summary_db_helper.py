@@ -570,7 +570,10 @@ def _upcoming_holidays(supabase: Client, limit: int = 4) -> List[Dict[str, Any]]
     rows = res.data or []
     if not rows:
         return []
-    holidays = ((rows[0].get('payload') or {}).get('holidays') or [])[:limit]
+    # The stored list is only as fresh as the last holiday fetch.
+    today = et_now().date().isoformat()
+    holidays = [h for h in ((rows[0].get('payload') or {}).get('holidays') or [])
+                if (h.get('date') or '')[:10] >= today][:limit]
     return [{'name': h.get('name'), 'date': h.get('date')} for h in holidays]
 
 
