@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { categoryTabClass } from "@/components/category-tabs";
 import { BackButton } from "@/components/shell/back-button";
-import { Chrome, ScrollCard, ScrollScreen, SkeletonCard } from "@/components/scroll/scroll-cards";
+import { cardLabel, Chrome, ScrollCard, ScrollScreen, SkeletonCard } from "@/components/scroll/scroll-cards";
 import { useGameDetail } from "@/components/scroll/use-game-detail";
 import { readCachedLocalWeather, useLocalWeather } from "@/components/use-local-weather";
 import { useSwipe } from "@/components/scroll/use-swipe";
@@ -469,7 +469,17 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
     deck && list && !deck.caughtUp && list.items.length > 0
       ? `${Math.min(idx + 1, list.items.length)} / ${list.items.length}${list.hasMore ? "+" : ""}`
       : "";
-  const live = deck && !deck.caughtUp && list ? `${CATEGORY_LABEL[cat]} ${Math.min(idx + 1, Math.max(list.items.length, 1))} of ${list.items.length}` : "";
+  // What a screen reader hears on each step: the card's own name, then its place.
+  const live =
+    !current || !list
+      ? ""
+      : current.kind === "caughtUp"
+        ? "All Caught Up"
+        : current.kind === "loading"
+          ? `${CATEGORY_LABEL[cat]}, Loading`
+          : current.kind === "error"
+            ? `${CATEGORY_LABEL[cat]}, Failed To Load`
+            : `${cardLabel(current.item)}, ${CATEGORY_LABEL[cat]} ${Math.min(idx + 1, list.items.length)} of ${list.items.length}`;
 
   return (
     <ScrollScreen className="select-none">
@@ -531,9 +541,6 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
         style={{ touchAction: "none" }}
         {...swipe.handlers}
       >
-        <span className="sr-only" aria-live="polite">
-          {live}
-        </span>
         {!deck || !current ? (
           <SkeletonCard />
         ) : (
@@ -565,6 +572,18 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
             </div>
           </div>
         )}
+      </div>
+
+      {/* For a screen reader, which takes the swipes for itself: the same steps as up and down. Outside the stage, so
+          focus stays on the button and the live region names the card. Out of the tab order: the arrow keys do this. */}
+      <div className="sr-only">
+        <button type="button" tabIndex={-1} aria-disabled={!near?.up} onClick={() => slide("up")}>
+          Previous
+        </button>
+        <button type="button" tabIndex={-1} aria-disabled={!near?.down} onClick={() => slide("down")}>
+          Next
+        </button>
+        <span aria-live="polite">{live}</span>
       </div>
     </ScrollScreen>
   );

@@ -1550,7 +1550,7 @@ export function ScrollCard({ card, current, linkRef, sparkFor, favoriteSides, ga
 }
 
 /** The card's accessible name: its headline, not every label inside it. */
-function cardLabel(item: ScrollItem): string {
+export function cardLabel(item: ScrollItem): string {
   switch (item.kind) {
     case "story":
       return item.title;
