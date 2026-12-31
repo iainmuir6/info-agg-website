@@ -324,6 +324,12 @@
 /* No rubber-band at the page's ends: it slides the whole page over empty space on macOS and iOS. */
 html { overscroll-behavior: none; }
 
+/* Anything scrolled to (a focused link, an anchor) lands clear of the fixed header and footer tickers. */
+:root:has([data-site-header]) {
+  scroll-padding-top: var(--site-header-h, 105px);
+  scroll-padding-bottom: var(--site-footer-h, 0px);
+}
+
 /* ── Scroll chrome (components/shell/scroll-chrome.tsx; app-stack pinned-chrome.md "Phone Scroll States") ──
    The site header is fixed; its strip is the page's own background at the very top and a frosted one from the first
    pixel of scroll (scroll-driven, on the compositor). On a phone, scrolling down fades the header's tools (the ETL dot,

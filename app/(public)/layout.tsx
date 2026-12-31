@@ -136,6 +136,12 @@ export default async function PublicLayout({ children }: { children: React.React
           phone and shimmers at fractional scale: app-stack pinned-chrome.md). The strip behind it frosts from the first
           pixel of scroll. On a phone, as NYT does, scrolling down slides the masthead row away and leaves the five sections
           pinned at the top; any scroll up brings it back (ScrollChrome, app/globals.css "Scroll chrome"). */}
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-[calc(var(--safe-top)+0.5rem)] focus:z-[60] focus:border focus:border-foreground focus:bg-background focus:px-3 focus:py-2 focus:text-[10px] focus:font-mono focus:uppercase focus:tracking-widest"
+      >
+        Skip To Content
+      </a>
       <RefreshOnReturn />
       <ScrollChrome />
       <HeaderHeight />
@@ -212,7 +218,7 @@ export default async function PublicLayout({ children }: { children: React.React
       </header>
 
       <div aria-hidden className="h-[var(--site-header-h,105px)] shrink-0" />
-      <main className="flex-1">{children}</main>
+      <main id="main" tabIndex={-1} className="flex-1 outline-none">{children}</main>
 
       <Suspense fallback={null}>
         <Footer />

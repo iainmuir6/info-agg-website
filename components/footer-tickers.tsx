@@ -38,11 +38,19 @@ export function FooterTickers({
   useEffect(() => {
     const el = barRef.current;
     if (!el) return;
-    const update = () => setBarHeight(el.getBoundingClientRect().height);
+    const root = document.documentElement;
+    const update = () => {
+      const h = el.getBoundingClientRect().height;
+      setBarHeight(h);
+      root.style.setProperty("--site-footer-h", `${h}px`);
+    };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty("--site-footer-h");
+    };
   }, []);
 
   const tickers = (
