@@ -44,6 +44,8 @@ export function CategoryNav({ links }: { links: NavLink[] }) {
                 ? (e) => {
                     e.preventDefault();
                     setActive(item.domain);
+                    // The list just changed length: start at its top, under the header.
+                    window.scrollTo({ top: 0 });
                   }
                 : undefined
             }

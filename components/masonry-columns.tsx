@@ -237,12 +237,15 @@ export function MasonryColumns({
   children,
   weights,
   hints,
+  hidden,
 }: {
   children: ReactNode;
   /** Estimated height per child, in the same order as `children`. */
   weights?: number[];
   /** Optional placement overrides, in the same order as `children`. */
   hints?: PackHint[];
+  /** Cards to leave out of sight without unmounting them, in the same order as `children`. */
+  hidden?: boolean[];
 }) {
   const cols = useSyncExternalStore(subscribeToResize, getColCount, () => UNKNOWN);
 
@@ -257,7 +260,7 @@ export function MasonryColumns({
         {items.map((item, i) => (
           <div
             key={isValidElement(item) ? item.key : i}
-            className={`flex flex-col${unknown ? " break-inside-avoid mb-3" : ""}`}
+            className={hidden?.[i] ? "hidden" : `flex flex-col${unknown ? " break-inside-avoid mb-3" : ""}`}
           >
             {item}
           </div>
@@ -271,8 +274,16 @@ export function MasonryColumns({
   return (
     <div className="flex gap-3 items-start">
       {columns.map((indices, ci) => (
-        <div key={ci} className="flex-1 flex flex-col gap-3 min-w-0">
-          {indices.map((i) => items[i])}
+        // A column with nothing left to show gives its width to the others.
+        <div key={ci} className={indices.length > 0 && indices.every((i) => hidden?.[i]) ? "hidden" : "flex-1 flex flex-col gap-3 min-w-0"}>
+          {indices.map((i) => {
+            const item = items[i];
+            return (
+              <div key={isValidElement(item) ? item.key : i} className={hidden?.[i] ? "hidden" : "flex flex-col"}>
+                {item}
+              </div>
+            );
+          })}
         </div>
       ))}
     </div>
