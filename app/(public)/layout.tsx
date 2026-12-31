@@ -19,6 +19,7 @@ import { ScrollChrome } from "@/components/shell/scroll-chrome";
 import { HeaderHeight } from "@/components/shell/header-height";
 import { MastheadMark } from "@/components/shell/masthead-mark";
 import "../back-menu.css";
+import { bubbleInitials } from "@/lib/initials";
 import { readSportsTicker, type SportsTickerItem } from "@/lib/sports-ticker";
 import { readMarketTicker, type TickerItem } from "@/lib/market-ticker";
 import { APP_TIME_ZONE } from "@/lib/format-date";
@@ -121,20 +122,10 @@ export default async function PublicLayout({ children }: { children: React.React
   const { data: claimsData } = await supabase.auth.getClaims();
   const isAuthenticated = !!claimsData?.claims;
 
-  // Profile bubble: FL initials when a display name is set, first two email
-  // characters otherwise.
   const displayName = (
     claimsData?.claims?.user_metadata as { display_name?: string } | undefined
-  )?.display_name?.trim();
-  let bubbleInitials: string | undefined;
-  if (displayName) {
-    const parts = displayName.split(/\s+/);
-    bubbleInitials = (
-      parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")
-    ).toUpperCase();
-  }
-  bubbleInitials ??=
-    (claimsData?.claims?.email as string | undefined)?.slice(0, 2).toUpperCase() ?? "??";
+  )?.display_name;
+  const initials = bubbleInitials(displayName, claimsData?.claims?.email as string | undefined);
 
   return (
     // The nav sets the mobile dashboard filter and the card list inside
@@ -207,7 +198,7 @@ export default async function PublicLayout({ children }: { children: React.React
               </Link>
             ) : (
               /* On a phone the bubble opens a menu with the theme and Profile (Iain, 2026-12-09). */
-              <ProfileMenu initials={bubbleInitials} />
+              <ProfileMenu initials={initials} />
             )}
             {/* Signed in, a phone keeps the theme inside the profile menu instead. */}
             <div className={isAuthenticated ? "max-sm:hidden" : undefined}>
