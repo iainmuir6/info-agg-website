@@ -41,8 +41,28 @@ function localDateLabel(variant: Variant): string {
   return cachedLocalDate[variant]!;
 }
 
-/** Nothing to subscribe to — the local date is read once after hydration. */
-const NO_OP_SUBSCRIBE = () => () => {};
+/** The date is worked out again when the page is shown again, and at the next local midnight while it stays open. */
+function subscribe(onChange: () => void) {
+  let timer: number | undefined;
+  const refresh = () => {
+    delete cachedLocalDate.long;
+    delete cachedLocalDate.short;
+    onChange();
+    window.clearTimeout(timer);
+    const now = new Date();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    timer = window.setTimeout(refresh, midnight.getTime() - now.getTime() + 1000);
+  };
+  const onVisibility = () => {
+    if (document.visibilityState === "visible") refresh();
+  };
+  refresh();
+  document.addEventListener("visibilitychange", onVisibility);
+  return () => {
+    window.clearTimeout(timer);
+    document.removeEventListener("visibilitychange", onVisibility);
+  };
+}
 
 export function HeaderDate({
   initialLong,
@@ -52,12 +72,12 @@ export function HeaderDate({
   initialShort: string;
 }) {
   const longLabel = useSyncExternalStore(
-    NO_OP_SUBSCRIBE,
+    subscribe,
     () => localDateLabel("long") || initialLong,
     () => initialLong,
   );
   const shortLabel = useSyncExternalStore(
-    NO_OP_SUBSCRIBE,
+    subscribe,
     () => localDateLabel("short") || initialShort,
     () => initialShort,
   );
