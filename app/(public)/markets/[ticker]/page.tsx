@@ -217,7 +217,7 @@ export default async function StockDetailPage({
           ) : (
             <div className="border border-border px-4 py-4 flex-1 min-h-0 flex items-center justify-center text-center">
               <p className="text-[10px] font-mono text-muted-foreground">
-                Not enough history to display chart — run ETL to accumulate data
+                No Price History Yet
               </p>
             </div>
           )}

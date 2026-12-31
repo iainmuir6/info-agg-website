@@ -218,7 +218,7 @@ export function TickerHoverChart({
             />
           ) : (
             <p className="text-[10px] font-mono text-muted-foreground py-8 text-center">
-              No price history yet
+              No Price History Yet
             </p>
           )}
         </div>
