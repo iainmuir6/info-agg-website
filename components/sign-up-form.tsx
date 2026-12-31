@@ -102,7 +102,10 @@ export function SignUpForm({
             required
             revealable
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              setError(null);
+            }}
           />
 
           <AuthField
@@ -114,7 +117,10 @@ export function SignUpForm({
             placeholder="••••••••"
             required
             value={repeatPassword}
-            onChange={(e) => setRepeatPassword(e.target.value)}
+            onChange={(e) => {
+              setRepeatPassword(e.target.value);
+              setError(null);
+            }}
           />
 
           {mismatch && !error && (
