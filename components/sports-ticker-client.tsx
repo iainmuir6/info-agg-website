@@ -49,8 +49,8 @@ export function SportsTickerClient({ items: initialItems }: { items: SportsTicke
   }, []);
 
   useEffect(() => {
-    // An empty server snapshot (a cold cache that failed) fills on mount, not a minute later.
-    const first = initialItems.length === 0 ? window.setTimeout(refresh, 0) : undefined;
+    // On mount too: a page returned to keeps its first snapshot, which can be long out of date.
+    const first = window.setTimeout(refresh, 0);
     const id = setInterval(refresh, POLL_INTERVAL_MS);
     const onVisible = () => {
       if (document.visibilityState === "visible") refresh();
@@ -61,7 +61,7 @@ export function SportsTickerClient({ items: initialItems }: { items: SportsTicke
       clearInterval(id);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refresh, initialItems.length]);
+  }, [refresh]);
 
   if (items.length === 0) return null;
 
