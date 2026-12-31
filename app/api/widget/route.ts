@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { NextResponse } from "next/server";
 import { espnGameUrl, leagueShort } from "@/lib/leagues";
+import { isStockOrFund } from "@/lib/price";
 import { getSiteUrl } from "@/lib/site-url";
 import { compactStatus, gameState, teamNickname } from "@/lib/sports-status";
 import { createStaticClient } from "@/lib/supabase/server";
@@ -131,7 +132,7 @@ async function loadWidgetData(userId: string) {
   const service = createServiceRoleClient().schema("info_agg");
   const { data: watched, error: watchedError } = await service
     .from("watchlist_stocks")
-    .select("stock_id, stocks(ticker, name)")
+    .select("stock_id, stocks(ticker, name, asset_type)")
     .eq("user_id", userId)
     .order("added_at", { ascending: true })
     .limit(MAX_STOCKS);
@@ -170,7 +171,9 @@ async function loadWidgetData(userId: string) {
       .limit(MAX_HEADLINES),
     Promise.all(
       (watched ?? []).map(async (row) => {
-        const stock = (Array.isArray(row.stocks) ? row.stocks[0] : row.stocks) as { ticker: string; name: string | null } | null;
+        const stock = (Array.isArray(row.stocks) ? row.stocks[0] : row.stocks) as
+          | { ticker: string; name: string | null; asset_type: string | null }
+          | null;
         const { data } = await anon
           .from("stock_quotes")
           .select("current_price, percent_change")
@@ -190,8 +193,12 @@ async function loadWidgetData(userId: string) {
           price: quote.current_price === null ? null : Number(quote.current_price),
           pct: Number(quote.percent_change),
           spark,
-          // The stock on Robinhood, which opens the Robinhood app where it is installed (Iain, 2026-12-30).
-          url: /^[A-Z]{1,5}$/.test(stock.ticker) ? `https://robinhood.com/stocks/${stock.ticker}` : `${site}/markets`,
+          // The stock on Robinhood, which opens the Robinhood app where it is installed (Iain, 2026-12-30); anything that is
+          // not a stock or fund (BTC, GCUSD) has no page there, so it opens its own page here.
+          url:
+            isStockOrFund(stock.asset_type) && /^[A-Z]{1,5}$/.test(stock.ticker)
+              ? `https://robinhood.com/stocks/${stock.ticker}`
+              : `${site}/markets/${encodeURIComponent(stock.ticker)}`,
         };
       }),
     ),
@@ -209,7 +216,7 @@ async function loadWidgetData(userId: string) {
 }
 
 // One minute, and refreshed with the rest of the site's data when an ETL run lands (tag: etl-data).
-const cachedWidgetData = unstable_cache(loadWidgetData, ["widget-feed-v3"], { revalidate: 60, tags: ["etl-data"] });
+const cachedWidgetData = unstable_cache(loadWidgetData, ["widget-feed-v4"], { revalidate: 60, tags: ["etl-data"] });
 
 export async function GET() {
   const userId = process.env.WIDGET_USER_ID;
