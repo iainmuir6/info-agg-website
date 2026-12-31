@@ -849,9 +849,9 @@ function HubCap({ label }: { label: string }) {
     <span
       className="inline-flex shrink-0 items-center justify-center min-w-[8ch] w-[8ch] px-0.5 py-0.5 rounded text-[7px] font-mono leading-none whitespace-nowrap text-center text-[color:var(--cap)] dark:text-[color:var(--cap-dark)]"
       style={{ backgroundColor: bg, "--cap": fg, "--cap-dark": fgDark } as React.CSSProperties}
-      title={label}
     >
-      {hubCapText(label)}
+      <span aria-hidden>{hubCapText(label)}</span>
+      <span className="sr-only">{label}</span>
     </span>
   );
 }

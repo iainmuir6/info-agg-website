@@ -95,7 +95,7 @@ function SourceLink({
   // Movers link to the site's own ticker page, in the same tab.
   if (isInternalSourceUrl(source.url)) {
     return (
-      <Link href={source.url} className={className} style={style} aria-label={label} title={source.title}>
+      <Link href={source.url} className={className} style={style} aria-label={label}>
         {children}
       </Link>
     );
@@ -108,7 +108,6 @@ function SourceLink({
       className={className}
       style={style}
       aria-label={label}
-      title={source.title}
     >
       {children}
     </a>
@@ -185,7 +184,7 @@ function SourceList({
           )}
           <SourceLink
             source={s}
-            className={`${text} min-w-0 flex-1 line-clamp-1 break-words hover:underline`}
+            className={`${text} min-w-0 flex-1 line-clamp-2 break-words hover:underline`}
           >
             {s.title}
           </SourceLink>

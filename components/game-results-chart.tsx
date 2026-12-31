@@ -201,7 +201,6 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
                       className: "flex flex-col min-w-2 sm:min-w-1 flex-1 basis-0",
                       onMouseEnter: () => setHover(i),
                       onFocus: () => setHover(i),
-                      title: label,
                     };
 
                     return g.url ? (
@@ -216,7 +215,7 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
                         {bar}
                       </a>
                     ) : (
-                      <div key={g.id} {...shared} aria-label={label}>
+                      <div key={g.id} {...shared} role="img" aria-label={label}>
                         {bar}
                       </div>
                     );
