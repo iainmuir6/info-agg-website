@@ -18,6 +18,9 @@ export function generateStaticParams() {
   return LEAGUES.map((l) => ({ league: l.slug }));
 }
 
+/** Leagues whose table is decided by points, not win percentage. */
+const RANKED_BY_POINTS = new Set(["eng.1", "nhl"]);
+
 type Score = {
   id: string;
   event_id: string | null;
@@ -147,6 +150,7 @@ export default async function LeaguePage({
   );
 
   const accent = meta.accent;
+  const byPoints = RANKED_BY_POINTS.has(meta.slug);
 
   function GameCell({ g }: { g: Score }) {
     const state = gameState(g.status);
@@ -270,7 +274,7 @@ export default async function LeaguePage({
                       {group.teams.some((t) => t.ties != null) && (
                         <th className="text-right font-normal px-1.5 py-1">T</th>
                       )}
-                      <th className="text-right font-normal px-1.5 py-1">PCT</th>
+                      <th className="text-right font-normal px-1.5 py-1">{byPoints ? "PTS" : "PCT"}</th>
                       <th className="text-right font-normal px-3 py-1">GB</th>
                       <th className="text-right font-normal px-3 py-1">Streak</th>
                     </tr>
@@ -295,10 +299,10 @@ export default async function LeaguePage({
                           <td className="text-right px-1.5 py-1.5 tabular-nums">{t.ties ?? "–"}</td>
                         )}
                         <td className="text-right px-1.5 py-1.5 tabular-nums">
-                          {t.win_percent != null
-                            ? t.win_percent.toFixed(3).replace(/^0/, "")
-                            : t.points != null
-                              ? t.points
+                          {byPoints
+                            ? t.points ?? "–"
+                            : t.win_percent != null
+                              ? t.win_percent.toFixed(3).replace(/^0/, "")
                               : "–"}
                         </td>
                         <td className="text-right px-3 py-1.5 text-muted-foreground">{t.games_behind ?? "–"}</td>
