@@ -432,9 +432,9 @@ def sync_stock_data(
 
         if fetch_quotes:
             if asset_type == 'crypto':
-                quote = fetch_crypto_quote(ticker, api_key)
+                quote = fetch_crypto_quote(ticker, api_key, stats['errors'])
             else:
-                quote = fetch_stock_quote(ticker, api_key)
+                quote = fetch_stock_quote(ticker, api_key, stats['errors'])
             if quote:
                 if write_quotes:
                     if insert_stock_quote(supabase, stock_id, quote):
