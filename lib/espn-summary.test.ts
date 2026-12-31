@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import {
   chartColors,
+  detailBehind,
   MAX_LEADERS,
   MAX_WIN_POINTS,
   parseGameSummary,
@@ -15,6 +16,16 @@ import {
 // Real ESPN summaries, trimmed to the parts the parser reads (lib/__fixtures__/espn/).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const fixture = (name: string): any => JSON.parse(readFileSync(join(process.cwd(), "lib/__fixtures__/espn", `${name}.json`), "utf8"));
+
+test("detail is behind only when the stored game is further along", () => {
+  assert.equal(detailBehind("pre", "live"), true);
+  assert.equal(detailBehind("pre", "final"), true);
+  assert.equal(detailBehind("in", "final"), true);
+  assert.equal(detailBehind("post", "final"), false);
+  assert.equal(detailBehind("post", "scheduled"), false);
+  assert.equal(detailBehind("in", "live"), false);
+  assert.equal(detailBehind("pre", "postponed"), false);
+});
 
 test("nba final: teams, linescore, win probability with play context, leaders, key stats", () => {
   const d = parseGameSummary(fixture("nba-final"), "basketball")!;

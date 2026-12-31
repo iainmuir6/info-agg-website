@@ -8,6 +8,15 @@
 
 export type GameDetailState = "pre" | "in" | "post";
 
+const DETAIL_STAGE: Record<GameDetailState, number> = { pre: 0, in: 1, post: 2 };
+const STORED_STAGE: Record<string, number> = { scheduled: 0, live: 1, final: 2 };
+
+/** ESPN's detail is an old copy: it has not started, or not finished, a game the database already has further along.
+ *  A postponed or canceled game has no stage, so detail is never behind it. */
+export function detailBehind(detail: GameDetailState, stored: string): boolean {
+  return DETAIL_STAGE[detail] < (STORED_STAGE[stored] ?? 0);
+}
+
 export type GameDetailTeam = {
   id: string;
   abbr: string;
