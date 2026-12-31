@@ -264,7 +264,7 @@ export default async function TeamPage({
               {liveStatus.bottom && <span className="truncate max-w-full">{liveStatus.bottom}</span>}
             </span>
           ) : (
-            <span className="text-[9px] text-muted-foreground truncate flex items-center gap-1">
+            <span className="text-[9px] leading-tight text-muted-foreground whitespace-nowrap flex flex-col items-start">
               {when}
               {isPreseason && (
                 <span className="text-[7px] font-bold px-0.5 border border-muted-foreground/40 text-muted-foreground/70 leading-tight">
