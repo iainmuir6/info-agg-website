@@ -656,33 +656,37 @@ function videoLook(item: VideoItem): Look {
       </>
     ),
     ambient: blurred,
+    contentClass: "scroll-video-body",
     content: (
       <>
         <div className="flex min-w-0 shrink-0 items-center gap-3">
           <Chip accent={accent}>YouTube</Chip>
           {item.publishedAt && <span className="shrink-0 text-xs font-medium text-foreground/75 tabular-nums">{formatDateTime(item.publishedAt)}</span>}
         </div>
-        <div className="my-auto py-5">
-          <div className="relative mx-auto aspect-video w-full max-w-[520px] overflow-hidden rounded-2xl bg-black shadow-[0_30px_70px_-20px_rgba(0,0,0,0.85)] ring-1 ring-white/15">
-            <Photo src={item.thumbnailUrl} youtube fallback={<Glow accent={accent} />} />
-            <span className="absolute inset-0 grid place-items-center">
-              <span className="grid size-16 place-items-center rounded-full bg-white/90 text-black shadow-xl sm:size-20">
-                <Play aria-hidden className="size-7 translate-x-0.5 fill-current sm:size-8" />
+        {/* No box of its own, except on a phone on its side, where the picture and the title sit side by side. */}
+        <div className="scroll-video-row contents">
+          <div className="my-auto py-5">
+            <div className="relative mx-auto aspect-video w-full max-w-[520px] overflow-hidden rounded-2xl bg-black shadow-[0_30px_70px_-20px_rgba(0,0,0,0.85)] ring-1 ring-white/15">
+              <Photo src={item.thumbnailUrl} youtube fallback={<Glow accent={accent} />} />
+              <span className="absolute inset-0 grid place-items-center">
+                <span className="grid size-16 place-items-center rounded-full bg-white/90 text-black shadow-xl sm:size-20">
+                  <Play aria-hidden className="size-7 translate-x-0.5 fill-current sm:size-8" />
+                </span>
               </span>
-            </span>
-            {dur && (
-              <span className="absolute bottom-2.5 right-2.5 rounded-md bg-black/80 px-1.5 py-0.5 font-mono text-xs text-white tabular-nums">{dur}</span>
-            )}
+              {dur && (
+                <span className="absolute bottom-2.5 right-2.5 rounded-md bg-black/80 px-1.5 py-0.5 font-mono text-xs text-white tabular-nums">{dur}</span>
+              )}
+            </div>
           </div>
-        </div>
-        <div className="flex shrink-0 flex-col gap-3">
-          <h2 className={cn("font-black leading-[1.05] tracking-[-0.015em] [text-wrap:balance]", headlineSize(item.title))} style={SERIF}>
-            {item.title}
-          </h2>
-          <p className="truncate text-sm text-foreground/75 tabular-nums">
-            {item.channel}
-            {views && <span> · {views} Views</span>}
-          </p>
+          <div className="flex shrink-0 flex-col gap-3">
+            <h2 className={cn("font-black leading-[1.05] tracking-[-0.015em] [text-wrap:balance]", headlineSize(item.title))} style={SERIF}>
+              {item.title}
+            </h2>
+            <p className="truncate text-sm text-foreground/75 tabular-nums">
+              {item.channel}
+              {views && <span> · {views} Views</span>}
+            </p>
+          </div>
         </div>
       </>
     ),
@@ -1485,6 +1489,7 @@ export function ScrollCard({ card, current, linkRef, sparkFor, favoriteSides, ga
     WINDOW,
     look.tone === "theme" ? "bg-background" : "bg-neutral-950",
     (item.kind === "story" || item.kind === "marketStory") && "scroll-story",
+    item.kind === "video" && "scroll-video",
   );
   const layers = (
     <Layers bg={look.bg} scrim={look.scrim} className={look.contentClass}>
