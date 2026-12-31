@@ -470,27 +470,72 @@ def _is_final(status: Optional[str]) -> bool:
     return s == 'post' or re.search(r'final|full[ -]?time', s) is not None
 
 
+# Leagues in the order they take places when a day has more games than the
+# briefing holds; any league not listed goes last.
+LEAGUE_PRIORITY = ['nfl', 'nba', 'mlb', 'nhl', 'eng.1', 'wnba', 'college-football',
+                   'mens-college-basketball']
+
+_SCORE_PAGE_SIZE = 1000
+_SCORE_PAGES = 5
+
+
+def _row_league(row: Dict[str, Any]) -> Optional[str]:
+    return (row.get('leagues') or {}).get('league')
+
+
+def _share_by_league(rows: List[Dict[str, Any]], limit: int) -> List[Dict[str, Any]]:
+    """At most `limit` rows, one from each league in turn, major leagues first.
+
+    Each league gives up its rows in the order they came, and the result keeps
+    that order overall.
+    """
+    if len(rows) <= limit:
+        return rows
+    by_league: Dict[str, List[int]] = {}
+    for i, row in enumerate(rows):
+        by_league.setdefault(_row_league(row) or '', []).append(i)
+
+    def rank(league: str) -> int:
+        return LEAGUE_PRIORITY.index(league) if league in LEAGUE_PRIORITY else len(LEAGUE_PRIORITY)
+
+    queues = [by_league[k] for k in sorted(by_league, key=rank)]
+    picked: List[int] = []
+    turn = 0
+    while len(picked) < limit:
+        for q in queues:
+            if turn < len(q) and len(picked) < limit:
+                picked.append(q[turn])
+        turn += 1
+    return [rows[i] for i in sorted(picked)]
+
+
 def _score_rows(
     supabase: Client, start: datetime, end: datetime, limit: int, finished: bool,
     registry: SourceRegistry,
 ) -> List[Dict[str, Any]]:
-    res = (
-        supabase.table('sports_scores')
-        .select('event_id, home_team, away_team, home_score, away_score, status, '
-                'status_detail, game_date, broadcast, leagues(league)')
-        .gte('game_date', start.isoformat())
-        .lte('game_date', end.isoformat())
-        # Results newest first, fixtures soonest first: the cap below must not
-        # cut tonight's games in favour of tomorrow's.
-        .order('game_date', desc=finished)
-        .limit(limit * 3)
-        .execute()
-    )
+    # The whole window, a page at a time (PostgREST returns 1000 rows at most):
+    # capping the read itself let one busy college day use every place.
+    rows: List[Dict[str, Any]] = []
+    for page in range(_SCORE_PAGES):
+        res = (
+            supabase.table('sports_scores')
+            .select('event_id, home_team, away_team, home_score, away_score, status, '
+                    'status_detail, game_date, broadcast, leagues(league)')
+            .gte('game_date', start.isoformat())
+            .lte('game_date', end.isoformat())
+            # Results newest first, fixtures soonest first, within each league.
+            .order('game_date', desc=finished)
+            .order('id')
+            .range(page * _SCORE_PAGE_SIZE, (page + 1) * _SCORE_PAGE_SIZE - 1)
+            .execute()
+        )
+        batch = res.data or []
+        rows.extend(r for r in batch if _is_final(r.get('status')) == finished)
+        if len(batch) < _SCORE_PAGE_SIZE:
+            break
     out: List[Dict[str, Any]] = []
-    for r in res.data or []:
-        if _is_final(r.get('status')) != finished:
-            continue
-        league = ((r.get('leagues') or {}) or {}).get('league')
+    for r in _share_by_league(rows, limit):
+        league = _row_league(r)
         url = espn_game_url(league, r.get('event_id'))
         label = LEAGUE_LABELS.get(league or '', (league or '').upper())
         if finished:
@@ -511,8 +556,6 @@ def _score_rows(
                 'starts': r.get('game_date'),
                 'broadcast': r.get('broadcast'),
             }, n))
-        if len(out) >= limit:
-            break
     return out
 
 
