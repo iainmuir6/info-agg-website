@@ -7,6 +7,7 @@ import { ActivityChart } from "@/components/activity-chart";
 import {
   DIMENSIONS,
   RANGES,
+  breakdownCount,
   getActivityReport,
   isDimension,
   isRangeKey,
@@ -357,7 +358,7 @@ function Report({
 }) {
   const { totals, previous, series, breakdowns, bucket } = report;
   const perVisitor = (t: Totals) => (t.visitors > 0 ? t.pageviews / t.visitors : 0);
-  const topPage = breakdowns.requestPath[0];
+  const topPage = breakdowns.requestPath.find((r) => r.key !== "Others");
   const topReferrer = breakdowns.referrerHostname.find((r) => r.key !== "(none)" && r.key !== "Others");
   const mobile = breakdowns.deviceType.find((r) => r.key.toLowerCase() === "mobile")?.pageviews ?? 0;
 
@@ -404,7 +405,7 @@ function Report({
             {[
               ["Top page", topPage ? `${topPage.key} · ${topPage.pageviews.toLocaleString()}` : "—"],
               ["Top referrer", topReferrer ? `${topReferrer.key} · ${topReferrer.pageviews.toLocaleString()}` : "Direct only"],
-              ["Countries", breakdowns.country.filter((r) => r.key !== "Others").length.toLocaleString()],
+              ["Countries", breakdownCount(breakdowns.country)],
               ["Previous period", `${previous.pageviews.toLocaleString()} views · ${previous.visitors.toLocaleString()} visitors`],
             ].map(([k, v]) => (
               <div key={k} className="min-w-0">
@@ -429,7 +430,7 @@ function Report({
             accent={accent}
             meta={
               <span className="text-[9px] font-mono text-muted-foreground tracking-wider tabular-nums">
-                {breakdowns[dim].length} values
+                {breakdownCount(breakdowns[dim])} {breakdowns[dim].length === 1 ? "value" : "values"}
               </span>
             }
           >

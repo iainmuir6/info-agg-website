@@ -163,6 +163,15 @@ async function series(
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
 }
 
+/** Rows asked for in each breakdown; past it the API rolls the rest into one "Others" row. */
+const BREAKDOWN_LIMIT = 25;
+
+/** How many values a breakdown holds, without the rolled-up "Others" row: "25+" when the list is full. */
+export function breakdownCount(rows: BreakdownRow[]): string {
+  const named = rows.filter((r) => r.key !== "Others");
+  return rows.length >= BREAKDOWN_LIMIT || named.length < rows.length ? `${BREAKDOWN_LIMIT}+` : String(named.length);
+}
+
 async function breakdown(
   dim: Dimension,
   since: Date,
@@ -172,7 +181,7 @@ async function breakdown(
 ): Promise<BreakdownRow[]> {
   const body = (await query(
     "visits/aggregate",
-    { since: since.toISOString(), until: until.toISOString(), by: dim, filter, limit: "25" },
+    { since: since.toISOString(), until: until.toISOString(), by: dim, filter, limit: String(BREAKDOWN_LIMIT) },
     token
   )) as { data?: Record<string, unknown>[] };
   return (body.data ?? [])
