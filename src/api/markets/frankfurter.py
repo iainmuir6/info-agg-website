@@ -18,6 +18,7 @@ published day forward). Commodities stay on FMP, which is live.
 from typing import Any, Dict, Optional
 from datetime import datetime, timedelta, timezone
 import threading
+from concurrent.futures import Future
 import requests
 
 from dotenv import load_dotenv
@@ -39,9 +40,12 @@ FOREX_PAIRS = [
 
 # One HTTP call serves every pair, so the result is memoized for the life of
 # the process. sync_asset_daily() is called per ticker and would otherwise
-# refetch the same payload ten times.
-_cache: Optional[Dict[str, Dict[str, Any]]] = None
-_cache_lock = threading.Lock()
+# refetch the same payload ten times. A failure is kept too: retrying a stalled
+# service once per pair costs 15s each. The first caller fetches and the others
+# wait on its Future; the lock only picks who is first and is never held
+# across the request.
+_fetch: Optional["Future[Dict[str, Dict[str, Any]]]"] = None
+_fetch_lock = threading.Lock()
 
 
 def _symbols() -> list:
@@ -77,13 +81,26 @@ def fetch_forex_rates(force: bool = False) -> Dict[str, Dict[str, Any]]:
 
     Returns {ticker: quote-dict} shaped like fetch_fmp_quote's output so the
     caller can swap one for the other. Empty dict on failure — the caller
-    treats that as "no quote", not as a pipeline error.
+    treats that as "no quote", not as a pipeline error. One request per
+    process, whether it worked or not, unless `force`.
     """
-    global _cache
-    with _cache_lock:
-        if _cache is not None and not force:
-            return _cache
+    global _fetch
+    with _fetch_lock:
+        first = _fetch is None or force
+        if first:
+            _fetch = Future()
+        pending = _fetch
+    if first:
+        try:
+            pending.set_result(_request_rates())
+        except Exception as e:
+            print(f"Error reading Frankfurter rates: {e}")
+            pending.set_result({})
+    return pending.result()
 
+
+def _request_rates() -> Dict[str, Dict[str, Any]]:
+    """The request behind fetch_forex_rates; empty dict on failure."""
     # A short window rather than /latest: the second-newest published day is
     # the previous close, which is what change and percent_change need. ECB
     # skips weekends and holidays, so 10 days always contains two entries.
@@ -147,8 +164,6 @@ def fetch_forex_rates(force: bool = False) -> Dict[str, Dict[str, Any]]:
             "rate_date": latest_date,
         }
 
-    with _cache_lock:
-        _cache = out
     return out
 
 
