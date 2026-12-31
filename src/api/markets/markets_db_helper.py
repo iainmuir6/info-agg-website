@@ -355,6 +355,12 @@ def sync_stock_data(
         'errors': [],
     }
 
+    def _note_missing_quote() -> None:
+        # The fetchers print an upstream failure and return nothing. Without a
+        # line here the old price stays and the run still reads as a success.
+        if not stats['errors']:
+            stats['errors'].append(f"{ticker}: no {asset_type} quote returned")
+
     def _fmp_quote_as_insert_shape(q: Dict[str, Any]) -> Dict[str, Any]:
         return {
             'current_price': q.get('current_price'),
@@ -407,6 +413,8 @@ def sync_stock_data(
                             stats['quotes_inserted'] = 1
                     else:
                         stats['pending_quotes'] = [_shape_quote_row(stock_id, quote_mapped)]
+                else:
+                    _note_missing_quote()
             return stats
 
         api_key = get_finnhub_api_key()
@@ -441,6 +449,8 @@ def sync_stock_data(
                         stats['quotes_inserted'] = 1
                 else:
                     stats['pending_quotes'] = [_shape_quote_row(stock_id, quote)]
+            else:
+                _note_missing_quote()
 
         if fetch_news and asset_type not in ('crypto', 'etf', 'forex', 'commodity'):
             news = fetch_company_news(ticker, days_back=7, api_key=api_key)

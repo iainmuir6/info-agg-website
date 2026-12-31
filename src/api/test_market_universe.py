@@ -20,6 +20,7 @@ if _API_DIR not in sys.path:
     sys.path.insert(0, _API_DIR)
 
 import run_etl  # noqa: E402
+from markets import markets_db_helper  # noqa: E402
 import run_quick_refresh  # noqa: E402,F401  (import check: it must use market_universe)
 
 BASKETS = {
@@ -175,6 +176,31 @@ class SyncCoreMarksTest(unittest.TestCase):
         rows = [{'ticker': 'SPY', 'is_core': True}, {'ticker': 'SPCX', 'is_core': False},
                 {'ticker': 'GONE', 'is_core': True}]
         self.assertEqual(self._run(rows), [(True, ['SPCX']), (False, ['GONE'])])
+
+
+class MissingQuoteTest(unittest.TestCase):
+    def _sync(self, asset_type, fetcher, returns):
+        with mock.patch.object(markets_db_helper, fetcher, side_effect=returns), \
+                mock.patch.object(markets_db_helper, 'get_fmp_api_key', return_value='k'), \
+                mock.patch.object(markets_db_helper, 'get_finnhub_api_key', return_value='k'):
+            return markets_db_helper.sync_stock_data(
+                None, 'X', fetch_news=False, fetch_profile=False, asset_type=asset_type,
+                write_quotes=False, stock_id='1')
+
+    def test_empty_quote_names_the_ticker(self):
+        for asset_type, fetcher in (('forex', 'fetch_forex_quote'), ('commodity', 'fetch_fmp_quote'),
+                                    ('stock', 'fetch_stock_quote'), ('crypto', 'fetch_crypto_quote')):
+            stats = self._sync(asset_type, fetcher, lambda *a: None)
+            self.assertEqual(stats['errors'], [f'X: no {asset_type} quote returned'])
+
+    def test_recorded_reason_is_not_repeated(self):
+        stats = self._sync('stock', 'fetch_stock_quote', lambda t, k, errors: errors.append('X: why'))
+        self.assertEqual(stats['errors'], ['X: why'])
+
+    def test_a_quote_adds_no_error(self):
+        stats = self._sync('forex', 'fetch_forex_quote', lambda *a: {'current_price': 1.0})
+        self.assertEqual(stats['errors'], [])
+        self.assertEqual(len(stats['pending_quotes']), 1)
 
 
 class CapParityTest(unittest.TestCase):

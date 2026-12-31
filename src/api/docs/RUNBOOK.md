@@ -260,7 +260,7 @@ domain fell over.
 | Domain  | Fails the run when                                  | Reported but non-fatal                                    |
 |---------|-----------------------------------------------------|-----------------------------------------------------------|
 | sports  | every league failed, or rows fetched but none written | individual league errors; a quiet night with no games; on the intraday tiers, an isolated ESPN outage (see below) |
-| markets | 0 quote rows                                        | market news / econ writing 0 rows; on the intraday tiers, an isolated Finnhub outage |
+| markets | 0 quote rows                                        | a ticker with no quote; market news / econ writing 0 rows; on the intraday tiers, an isolated Finnhub outage |
 | news    | 0 articles                                          | per-feed errors; feeds skipped after a `nyt:rss` breaker trip; on the intraday tiers, an isolated NYT RSS outage |
 | media   | never                                               | 0 videos → domain state `WARN`, run status `partial`       |
 | misc    | never                                               | each of the six feeds degrades on its own; a missing key is a note, not an error |
