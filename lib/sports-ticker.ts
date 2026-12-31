@@ -2,18 +2,57 @@
 // ticker component: a Server Component that imports a function from a "use client" module gets a client reference,
 // and calling it throws ("Attempted to call ... from the server"). The layout's footer snapshot and /scroll both call
 // normalizeSportsRows on the server.
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { leagueShort } from "@/lib/leagues";
-import { compactStatus, formatGameTime, gameState, isGameToday, type GameState } from "@/lib/sports-status";
+import { calledOffLabel, compactStatus, formatGameTime, gameState, isGameToday, type GameState } from "@/lib/sports-status";
 import { APP_TIME_ZONE } from "@/lib/format-date";
 
-/** One select for the server snapshot (app/(public)/layout.tsx) and the poll, so the two can never disagree. */
-export const SPORTS_TICKER_SELECT =
+const SPORTS_TICKER_SELECT =
   "id, home_team, away_team, home_abbrev, away_abbrev, home_logo, away_logo, home_score, away_score, status, status_detail, game_date, leagues(league)";
 /** Games from the last 36h to the next 24h. */
-export const sportsTickerWindow = () => ({
-  from: new Date(Date.now() - 36 * 3600 * 1000).toISOString(),
-  to: new Date(Date.now() + 24 * 3600 * 1000).toISOString(),
-});
+const BACK_MS = 36 * 3600_000;
+const AHEAD_MS = 24 * 3600_000;
+/** How long after its start a game can still be live. */
+const LIVE_LOOKBACK_MS = 8 * 3600_000;
+/** Results and fixtures shown; every live game is. */
+const RESULTS = 15;
+const FIXTURES = 15;
+
+/** The ticker's games, for the server snapshot (app/(public)/layout.tsx) and the browser's poll alike. Live games,
+ *  results and fixtures are separate reads: one capped read fills with fixtures on a busy day and drops the live games.
+ *  Throws when a read fails. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function readSportsTicker(sb: SupabaseClient<any, any, any>, now = Date.now()): Promise<SportsTickerItem[]> {
+  const at = (ms: number) => new Date(now + ms).toISOString();
+  const games = () => sb.from("sports_scores").select(SPORTS_TICKER_SELECT);
+  const [started, finished, upcoming] = await Promise.all([
+    games()
+      .gte("game_date", at(-LIVE_LOOKBACK_MS))
+      .lte("game_date", at(0))
+      .not("status", "ilike", "%final%")
+      .order("game_date", { ascending: false })
+      .limit(200),
+    // Finals: ESPN's "Final" and soccer's "Full Time" (gameState).
+    games()
+      .gte("game_date", at(-BACK_MS))
+      .lte("game_date", at(0))
+      .or("status.ilike.%final%,status.ilike.%full%time%")
+      .order("game_date", { ascending: false })
+      .limit(RESULTS),
+    games()
+      .gt("game_date", at(0))
+      .lte("game_date", at(AHEAD_MS))
+      .order("game_date", { ascending: true })
+      .limit(FIXTURES),
+  ]);
+  const failed = [started, finished, upcoming].find((r) => r.error);
+  if (failed?.error) throw new Error(failed.error.message);
+  const inPlay = (started.data ?? []).filter((r) => gameState(r.status) !== "final");
+  const rows = new Map(
+    [...inPlay, ...(finished.data ?? []), ...(upcoming.data ?? [])].map((r) => [r.id, r]),
+  );
+  return normalizeSportsRows([...rows.values()]);
+}
 
 export type SportsSide = { abbr: string; name: string; logo: string | null; score: number | null };
 
@@ -32,7 +71,7 @@ export type SportsTickerItem = {
   eventId?: string | null;
 };
 
-const STATE_ORDER = { live: 0, scheduled: 1, final: 2 } as const;
+const STATE_ORDER = { live: 0, scheduled: 1, final: 2, postponed: 3, canceled: 3 } as const;
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export function normalizeSportsRows(rows: any[]): SportsTickerItem[] {
@@ -47,8 +86,10 @@ export function normalizeSportsRows(rows: any[]): SportsTickerItem[] {
       logo: logo ?? null,
       score,
     });
+    const calledOff = calledOffLabel(state);
     let text: string;
-    if (isFinal) text = "F";
+    if (calledOff) text = calledOff;
+    else if (isFinal) text = "F";
     else if (isLive) {
       const c = compactStatus(r.status_detail ?? "LIVE");
       text = [c.top, c.bottom].filter(Boolean).join(" ");

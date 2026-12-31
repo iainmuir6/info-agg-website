@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { HOME_SECTIONS, sectionLabel } from "@/lib/home-sections";
+import { homeSectionOrder, sectionLabel } from "@/lib/home-sections";
 import { TAP, TAP_Y } from "@/components/tap-area";
 
 type Props = {
@@ -13,13 +13,7 @@ type Props = {
 /** Profile-page editor for the Command Center layout: reorder sections with
  *  up/down arrows and toggle visibility. Persists to user_home_prefs. */
 export function HomeSectionPrefs({ initialOrder, initialHidden }: Props) {
-  const defaultKeys = HOME_SECTIONS.map((s) => s.key as string);
-  const normalize = (order: string[] | null) => {
-    const known = (order ?? []).filter((k) => defaultKeys.includes(k));
-    return [...known, ...defaultKeys.filter((k) => !known.includes(k))];
-  };
-
-  const [order, setOrder] = useState<string[]>(normalize(initialOrder));
+  const [order, setOrder] = useState<string[]>(() => homeSectionOrder(initialOrder));
   const [hidden, setHidden] = useState<Set<string>>(new Set(initialHidden));
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
 
@@ -78,6 +72,7 @@ export function HomeSectionPrefs({ initialOrder, initialHidden }: Props) {
   }
 
   function reset() {
+    const defaultKeys = homeSectionOrder(null);
     setOrder(defaultKeys);
     const none = new Set<string>();
     setHidden(none);

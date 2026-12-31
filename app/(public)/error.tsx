@@ -4,10 +4,11 @@ import { useEffect } from "react";
 
 export default function PublicError({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  /** Fetches the page again; `reset` would only redraw the failed one. */
+  retry: () => void;
 }) {
   useEffect(() => {
     console.error("Page error:", error);
@@ -20,14 +21,14 @@ export default function PublicError({
         className="text-2xl font-black tracking-tight mb-2"
         style={{ fontFamily: "Georgia, serif" }}
       >
-        Something went wrong
+        Something Went Wrong
       </h2>
       <p className="text-sm text-muted-foreground font-mono mb-6">
         This section failed to load. The rest of the site is unaffected — try
         again, or come back in a moment.
       </p>
       <button
-        onClick={reset}
+        onClick={() => retry()}
         className="text-[10px] font-mono tracking-widest uppercase border border-border px-4 py-2 hover:border-foreground transition-colors"
       >
         Try again

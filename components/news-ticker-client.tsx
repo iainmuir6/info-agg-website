@@ -2,40 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { readMarketTicker, type TickerItem } from "@/lib/market-ticker";
 import { TickerShell } from "@/components/ticker-shell";
 import { TickerHoverChart } from "@/components/ticker-hover-chart";
-
-export type TickerItem = {
-  label: string;
-  value: string;
-  change: number;
-};
-
-// Shared with the server-side initial fetch in app/(public)/layout.tsx
-export const TICKER_MAG7 = ["AAPL", "GOOGL", "MSFT", "AMZN", "NVDA", "META", "TSLA"];
-export const TICKER_ETFS = ["SPY", "QQQ", "DIA", "IWM", "VTI"];
+import { changeColor, NO_VALUE } from "@/lib/price";
 
 const POLL_INTERVAL_MS = 60_000;
-
-/* eslint-disable @typescript-eslint/no-explicit-any */
-export function normalizeTickerRows(rows: any[], order: string[]): TickerItem[] {
-  return (rows ?? [])
-    .map((s: any) => {
-      const quotes = (s.stock_quotes ?? []).sort(
-        (a: any, b: any) => new Date(b.quote_timestamp).getTime() - new Date(a.quote_timestamp).getTime()
-      );
-      const latest = quotes[0];
-      if (!latest) return null;
-      return {
-        label: s.ticker as string,
-        value: `$${parseFloat(latest.current_price ?? 0).toFixed(2)}`,
-        change: parseFloat(latest.percent_change ?? 0),
-      };
-    })
-    .filter((x): x is TickerItem => x !== null)
-    .sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label));
-}
-/* eslint-enable @typescript-eslint/no-explicit-any */
 
 export function NewsTickerClient({ items: initialItems }: { items: TickerItem[] }) {
   const [items, setItems] = useState<TickerItem[]>(initialItems);
@@ -43,27 +15,7 @@ export function NewsTickerClient({ items: initialItems }: { items: TickerItem[] 
   const refresh = useCallback(async () => {
     if (document.visibilityState !== "visible") return;
     try {
-      const supabase = createClient();
-      const [equitiesRes, etfsRes] = await Promise.all([
-        supabase
-          .from("stocks")
-          .select("ticker, stock_quotes(current_price, percent_change, quote_timestamp)")
-          .in("ticker", TICKER_MAG7)
-          .eq("is_active", true)
-          .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
-          .limit(1, { referencedTable: "stock_quotes" }),
-        supabase
-          .from("stocks")
-          .select("ticker, stock_quotes(current_price, percent_change, quote_timestamp)")
-          .in("ticker", TICKER_ETFS)
-          .eq("is_active", true)
-          .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
-          .limit(1, { referencedTable: "stock_quotes" }),
-      ]);
-      const next = [
-        ...normalizeTickerRows(equitiesRes.data ?? [], TICKER_MAG7),
-        ...normalizeTickerRows(etfsRes.data ?? [], TICKER_ETFS),
-      ];
+      const next = await readMarketTicker(createClient());
       if (next.length > 0) setItems(next);
     } catch {
       // keep showing the last good snapshot
@@ -72,8 +24,8 @@ export function NewsTickerClient({ items: initialItems }: { items: TickerItem[] 
 
   // Poll while the tab is visible; catch up immediately when it becomes visible
   useEffect(() => {
-    // An empty server snapshot (a cold cache that failed) fills on mount, not a minute later.
-    const first = initialItems.length === 0 ? window.setTimeout(refresh, 0) : undefined;
+    // On mount too: a page returned to keeps its first snapshot, which can be long out of date.
+    const first = window.setTimeout(refresh, 0);
     const id = setInterval(refresh, POLL_INTERVAL_MS);
     const onVisible = () => {
       if (document.visibilityState === "visible") refresh();
@@ -84,7 +36,7 @@ export function NewsTickerClient({ items: initialItems }: { items: TickerItem[] 
       clearInterval(id);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refresh, initialItems.length]);
+  }, [refresh]);
 
   if (items.length === 0) return null;
 
@@ -99,7 +51,6 @@ export function NewsTickerClient({ items: initialItems }: { items: TickerItem[] 
         style={{ animationDuration: `${Math.max(30, items.length * 4)}s` }}
       >
         {looped.map((item, i) => {
-          const isPos = item.change >= 0;
           return (
             <span
               key={i}
@@ -122,9 +73,9 @@ export function NewsTickerClient({ items: initialItems }: { items: TickerItem[] 
               <span className="text-[10px] sm:text-xs font-mono text-muted-foreground tabular-nums">{item.value}</span>
               <span
                 className="text-[10px] sm:text-xs font-mono tabular-nums"
-                style={{ color: isPos ? "hsl(142 65% 42%)" : "hsl(0 72% 50%)" }}
+                style={{ color: changeColor(item.change) }}
               >
-                {isPos ? "▲" : "▼"} {Math.abs(item.change).toFixed(2)}%
+                {item.change == null ? NO_VALUE : `${item.change >= 0 ? "▲" : "▼"} ${Math.abs(item.change).toFixed(2)}%`}
               </span>
               <span className="text-muted-foreground/30">·</span>
             </span>

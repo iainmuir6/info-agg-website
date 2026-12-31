@@ -5,6 +5,7 @@ import {
   STATE_LABEL,
   type EtlRun,
 } from "@/lib/etl-runs";
+import { GOLD_TEXT, accentText } from "@/lib/contrast";
 
 /**
  * Per-domain breakdown of one ETL run: outcome, counters, errors and notes.
@@ -25,6 +26,13 @@ export function EtlRunBreakdown({
   // (--news-only, or an intraday tier that carries no news) look like a full
   // run that had failed three quarters of its work.
   const ran = DOMAIN_ORDER.filter((key) => run.domains[key]);
+  // A part this page has no row for still shows what went wrong in it.
+  const known: readonly string[] = DOMAIN_ORDER;
+  const otherErrors = Object.entries(run.domains)
+    .filter(([key]) => !known.includes(key))
+    .flatMap(([key, d]) => [...(d.error ? [d.error] : []), ...d.errors].map((e) => `${key}: ${e}`));
+  // Results are stored when a run ends, so until then a part with none is still running, not left out.
+  const running = run.status === "running";
   const notRun = DOMAIN_ORDER.filter((key) => !run.domains[key]);
 
   return (
@@ -43,7 +51,7 @@ export function EtlRunBreakdown({
               </span>
               <span
                 className="text-[9px] font-mono tracking-widest font-bold shrink-0"
-                style={{ color: STATE_COLOR[d.state] }}
+                style={{ color: accentText(STATE_COLOR[d.state]) }}
               >
                 {STATE_LABEL[d.state]}
               </span>
@@ -73,7 +81,7 @@ export function EtlRunBreakdown({
               <p
                 key={e}
                 className="mt-1 text-[10px] font-mono break-words"
-                style={{ color: "hsl(45 90% 45%)" }}
+                style={{ color: GOLD_TEXT }}
               >
                 ↳ {e}
               </p>
@@ -87,10 +95,21 @@ export function EtlRunBreakdown({
         );
       })}
 
+      {otherErrors.length > 0 && (
+        <div className="px-3 py-1.5 border-l-[3px] border-l-border">
+          <span className="text-[10px] font-mono uppercase tracking-wider font-bold">Other</span>
+          {otherErrors.map((e) => (
+            <p key={e} className="mt-1 text-[10px] font-mono break-words" style={{ color: GOLD_TEXT }}>
+              ↳ {e}
+            </p>
+          ))}
+        </div>
+      )}
+
       {notRun.length > 0 && (
         <div className="px-3 py-1.5">
           <span className="text-[10px] font-mono text-muted-foreground">
-            Out of scope for this run:{" "}
+            {running ? "Running:" : "Out of scope for this run:"}{" "}
             <span className="uppercase tracking-wider">{notRun.join(" · ")}</span>
           </span>
         </div>
@@ -100,7 +119,9 @@ export function EtlRunBreakdown({
         <span className="text-[10px] font-mono text-muted-foreground tracking-wider uppercase">
           {run.errors.length
             ? `${run.errors.length} error${run.errors.length === 1 ? "" : "s"} recorded`
-            : "No errors recorded"}
+            : running
+              ? null
+              : "No errors recorded"}
         </span>
         {run.cleanupTotal != null && (
           <span className="text-[10px] font-mono text-muted-foreground">

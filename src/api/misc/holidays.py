@@ -136,6 +136,19 @@ def fetch_upcoming_holidays(
     if holidays is None:
         return None
 
+    upcoming = _upcoming_christian(holidays, today)
+    if len(upcoming) < limit:
+        # Late in the year the list runs into January. If next year can't be
+        # read, what is left of this one still shows.
+        next_year = fetch_holidays(
+            country=country, year=today.year + 1, types=["religious"], api_key=api_key,
+        )
+        upcoming += _upcoming_christian(next_year or [], today)
+    return upcoming[:limit]
+
+
+def _upcoming_christian(holidays: List[Dict[str, Any]], today: date) -> List[Dict[str, Any]]:
+    """The Christian holidays from today on, soonest first."""
     upcoming: List[Dict[str, Any]] = []
     for h in holidays:
         iso = h.get("date")
@@ -156,7 +169,7 @@ def fetch_upcoming_holidays(
             upcoming.append(h)
 
     upcoming.sort(key=lambda h: h.get("date") or "")
-    return upcoming[:limit]
+    return upcoming
 
 
 if __name__ == "__main__":

@@ -10,6 +10,9 @@
  */
 export const TRACKED_STOCKS_CAP = 10;
 
+/** Tracked stocks one person can add. Mirrors track_and_favorite in supabase/17_tracked_stocks_per_person.sql. */
+export const TRACKED_STOCKS_PER_PERSON = 3;
+
 /**
  * - `quoted`: the ETL already quotes it (basket or tracked), favorite directly
  * - `addable`: a US listing nobody tracks yet; Add tracks and favorites it
@@ -26,6 +29,8 @@ export type StockSearchHit = {
 
 export type StockSearchResponse = {
   results: StockSearchHit[];
+  /** The outside lookup did not answer, so the results are the app's own list alone. */
+  lookupFailed?: boolean;
   tracked: number;
   cap: number;
 };
@@ -35,6 +40,7 @@ export type AddedStock = {
   stock_id: string;
   ticker: string;
   name: string;
+  asset_type: string | null;
   current_price: number | null;
   percent_change: number | null;
 };

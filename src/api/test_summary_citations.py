@@ -42,9 +42,47 @@ class ScoreRowOrderTest(unittest.TestCase):
         for finished in (True, False):
             sb = mock.MagicMock()
             ordered = sb.table().select().gte().lte().order
-            ordered().limit().execute.return_value = mock.Mock(data=[])
+            ordered().order().range().execute.return_value = mock.Mock(data=[])
             h._score_rows(sb, now, now, 5, finished, h.SourceRegistry())
             ordered.assert_called_with('game_date', desc=finished)
+
+
+def _game(i: int, league: str, hour: int, status: str = 'Scheduled') -> dict:
+    return {'event_id': str(i), 'home_team': f'H{i}', 'away_team': f'A{i}', 'home_score': 1,
+            'away_score': 0, 'status': status, 'status_detail': status,
+            'game_date': f'2026-11-14T{hour:02d}:00:00+00:00', 'broadcast': None,
+            'leagues': {'league': league}}
+
+
+class CrowdedDayTest(unittest.TestCase):
+    """A college Saturday must not use every place in the briefing."""
+
+    def _leagues(self, rows, limit, finished):
+        sb = mock.MagicMock()
+        sb.table().select().gte().lte().order().order().range().execute.return_value = mock.Mock(data=rows)
+        now = datetime(2026, 11, 14, tzinfo=timezone.utc)
+        out = h._score_rows(sb, now, now, limit, finished, h.SourceRegistry())
+        self.assertEqual(len(out), min(limit, len(rows)))
+        return [r['league'] for r in out]
+
+    def test_evening_games_survive_an_afternoon_slate(self):
+        rows = [_game(i, 'college-football', 17) for i in range(60)]
+        rows += [_game(100 + i, 'nba', 23) for i in range(8)]
+        rows += [_game(200, 'nhl', 23)]
+        got = self._leagues(rows, 25, False)
+        self.assertEqual(got.count('nba'), 8)
+        self.assertEqual(got.count('nhl'), 1)
+        self.assertEqual(got.count('college-football'), 16)
+        self.assertEqual(got[0], 'college-football')  # still soonest first
+
+    def test_results_share_the_places_too(self):
+        rows = [_game(i, 'mens-college-basketball', 23, 'Final') for i in range(90)]
+        rows += [_game(300, 'eng.1', 15, 'Full Time')]
+        self.assertIn('eng.1', self._leagues(rows, 30, True))
+
+    def test_major_leagues_take_the_first_places(self):
+        rows = [_game(1, 'college-football', 17), _game(2, 'nba', 23), _game(3, 'nfl', 23)]
+        self.assertEqual(self._leagues(rows, 2, False), ['nba', 'nfl'])
 
 
 class RegistryTest(unittest.TestCase):

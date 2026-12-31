@@ -384,6 +384,8 @@ All tables live in the `info_agg` schema. Apply migrations in order:
    favorite goes, and the `watchlist_stocks` policies rewritten with `(select auth.uid())`.
 16. `16_generic_live_titles.sql` — one-off data cleanup of the stored "Here's the latest." rows by
    the ETL's own rule (see `news/` above). No schema change; run it after that ETL code is live.
+17. `17_tracked_stocks_per_person.sql` — `track_and_favorite` also holds each person to 3 tracked stocks
+   (`TRACKED_STOCKS_PER_PERSON`), so one account can't take all 10 slots.
 
 > This Supabase project is shared with other apps, separated by schema. Keep `info_agg` migrations
 > scoped to `info_agg` — do not modify `public` or another app's schema from this repo.

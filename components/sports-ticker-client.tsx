@@ -4,13 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { TickerShell } from "@/components/ticker-shell";
-import {
-  normalizeSportsRows,
-  SPORTS_TICKER_SELECT,
-  sportsTickerWindow,
-  type SportsTickerItem,
-  type SportsSide as Side,
-} from "@/lib/sports-ticker";
+import { readSportsTicker, type SportsTickerItem, type SportsSide as Side } from "@/lib/sports-ticker";
+import { UP_TEXT } from "@/lib/contrast";
 
 export type { SportsTickerItem };
 
@@ -46,16 +41,7 @@ export function SportsTickerClient({ items: initialItems }: { items: SportsTicke
   const refresh = useCallback(async () => {
     if (document.visibilityState !== "visible") return;
     try {
-      const supabase = createClient();
-      const { from, to } = sportsTickerWindow();
-      const { data } = await supabase
-        .from("sports_scores")
-        .select(SPORTS_TICKER_SELECT)
-        .gte("game_date", from)
-        .lte("game_date", to)
-        .order("game_date", { ascending: false })
-        .limit(30);
-      const next = normalizeSportsRows(data ?? []);
+      const next = await readSportsTicker(createClient());
       if (next.length > 0) setItems(next);
     } catch {
       // keep the last good snapshot
@@ -63,8 +49,8 @@ export function SportsTickerClient({ items: initialItems }: { items: SportsTicke
   }, []);
 
   useEffect(() => {
-    // An empty server snapshot (a cold cache that failed) fills on mount, not a minute later.
-    const first = initialItems.length === 0 ? window.setTimeout(refresh, 0) : undefined;
+    // On mount too: a page returned to keeps its first snapshot, which can be long out of date.
+    const first = window.setTimeout(refresh, 0);
     const id = setInterval(refresh, POLL_INTERVAL_MS);
     const onVisible = () => {
       if (document.visibilityState === "visible") refresh();
@@ -75,11 +61,17 @@ export function SportsTickerClient({ items: initialItems }: { items: SportsTicke
       clearInterval(id);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [refresh, initialItems.length]);
+  }, [refresh]);
 
   if (items.length === 0) return null;
 
-  const looped = [...items, ...items];
+  // The league's tag once per run of its games, not on every game. Worked out for one copy, whose first game always has
+  // it, so both copies are the same width and the loop point never jumps.
+  const tagged = items.map((g, i) => {
+    const prev = items[i - 1];
+    return { g, tag: !prev || prev.leagueSlug !== g.leagueSlug || prev.state !== g.state };
+  });
+  const looped = [...tagged, ...tagged];
 
   return (
     <TickerShell label="Sports" className="bg-secondary/20">
@@ -87,11 +79,9 @@ export function SportsTickerClient({ items: initialItems }: { items: SportsTicke
         className="animate-ticker flex items-center h-full"
         style={{ animationDuration: `${Math.max(40, items.length * 5)}s` }}
       >
-        {looped.map((g, i) => {
+        {looped.map(({ g, tag }, i) => {
           const hidden = i >= items.length;
-          const prev = looped[i - 1];
-          // The league's tag once per run of its games, not on every game.
-          const tag = !prev || prev.leagueSlug !== g.leagueSlug || prev.state !== g.state;
+          const scored = g.state === "live" || g.state === "final";
           const done = g.state === "final" && g.away.score != null && g.home.score != null;
           const awayWon = done && g.away.score! > g.home.score!;
           const homeWon = done && g.home.score! > g.away.score!;
@@ -112,13 +102,13 @@ export function SportsTickerClient({ items: initialItems }: { items: SportsTicke
               )}
               <span className="inline-flex items-center gap-1.5 px-2 sm:px-2.5">
                 <Team side={g.away} slug={g.leagueSlug} won={awayWon} lost={homeWon} hidden={hidden} />
-                {g.state !== "scheduled" && <span className={homeWon ? "text-muted-foreground" : ""}>{g.away.score ?? "–"}</span>}
-                <span className="text-muted-foreground/60">{g.state === "scheduled" ? "@" : "–"}</span>
-                {g.state !== "scheduled" && <span className={awayWon ? "text-muted-foreground" : ""}>{g.home.score ?? "–"}</span>}
+                {scored && <span className={homeWon ? "text-muted-foreground" : ""}>{g.away.score ?? "–"}</span>}
+                <span className="text-muted-foreground/60">{scored ? "–" : "@"}</span>
+                {scored && <span className={awayWon ? "text-muted-foreground" : ""}>{g.home.score ?? "–"}</span>}
                 <Team side={g.home} slug={g.leagueSlug} won={homeWon} lost={awayWon} hidden={hidden} />
                 <span
                   className={`inline-flex items-center gap-1 text-[9px] sm:text-[10px] ${g.state === "live" ? "" : "text-muted-foreground"}`}
-                  style={g.state === "live" ? { color: "hsl(142 65% 42%)" } : undefined}
+                  style={g.state === "live" ? { color: UP_TEXT } : undefined}
                 >
                   {g.state === "live" && <span aria-hidden className="size-1.5 rounded-full bg-current animate-pulse-dot" />}
                   {g.status}

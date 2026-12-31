@@ -53,6 +53,10 @@ export function useIsMobile(): boolean {
   );
 }
 
+/** Smooth, unless the reader asked for less motion. */
+export const scrollMotion = (): ScrollBehavior =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+
 export function SectionFilterProvider({ children }: { children: React.ReactNode }) {
   const [active, setActiveRaw] = useState<string | null>(null);
   const isMobile = useIsMobile();
@@ -68,9 +72,10 @@ export function SectionFilterProvider({ children }: { children: React.ReactNode 
     const onClick = (e: MouseEvent) => {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const a = e.target instanceof Element ? e.target.closest("a[href]") : null;
-      if (!a || new URL(a.getAttribute("href")!, location.href).pathname !== "/" || a.getAttribute("target") === "_blank") return;
+      // An in-page link (Skip To Content) stays on this page's own place.
+      if (!a || a.getAttribute("href")!.startsWith("#") || new URL(a.getAttribute("href")!, location.href).pathname !== "/" || a.getAttribute("target") === "_blank") return;
       setActiveRaw(null);
-      if (location.pathname === "/") window.scrollTo({ top: 0, behavior: "smooth" });
+      if (location.pathname === "/") window.scrollTo({ top: 0, behavior: scrollMotion() });
     };
     // Capture: Next's <Link> marks the click handled (preventDefault) before it would bubble here.
     document.addEventListener("click", onClick, true);

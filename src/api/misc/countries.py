@@ -149,8 +149,8 @@ def fetch_all_countries(
     while True:
         data = _get("", params)
         if data is None:
-            # Return what we have rather than losing a near-complete page set.
-            return out or None
+            # Ranks worked out from a partial list would be wrong, so a failed page fails the whole list.
+            return None
 
         out.extend(_normalize_country(o) for o in (data.get("objects") or []))
 

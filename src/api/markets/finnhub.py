@@ -113,9 +113,14 @@ def get_finnhub_api_key() -> str:
     return key
 
 
-def fetch_stock_quote(ticker: str, api_key: Optional[str] = None) -> Optional[Dict[str, Any]]:
+def fetch_stock_quote(
+    ticker: str, api_key: Optional[str] = None, errors: Optional[List[str]] = None,
+) -> Optional[Dict[str, Any]]:
     """
     Fetch real-time quote data for a stock.
+
+    A ticker Finnhub no longer prices (delisted, renamed) answers 200 with a
+    price of 0: that is no quote, and is noted in `errors` when given.
 
     Returns:
         Dict with current_price, change, percent_change, high/low/open, previous_close, timestamp
@@ -137,9 +142,17 @@ def fetch_stock_quote(ticker: str, api_key: Optional[str] = None) -> Optional[Di
         if data.get('s') == 'no_data':
             return None
 
+        price = data.get('c')
+        if not isinstance(price, (int, float)) or price <= 0:
+            msg = f"{ticker}: Finnhub has no price for it"
+            print(msg)
+            if errors is not None:
+                errors.append(msg)
+            return None
+
         return {
             'ticker': ticker,
-            'current_price': data.get('c'),
+            'current_price': price,
             'change': data.get('d'),
             'percent_change': data.get('dp'),
             'high_price': data.get('h'),
@@ -161,7 +174,9 @@ def fetch_stock_quote(ticker: str, api_key: Optional[str] = None) -> Optional[Di
         return None
 
 
-def fetch_crypto_quote(symbol: str, api_key: Optional[str] = None) -> Optional[Dict[str, Any]]:
+def fetch_crypto_quote(
+    symbol: str, api_key: Optional[str] = None, errors: Optional[List[str]] = None,
+) -> Optional[Dict[str, Any]]:
     """
     Fetch real-time quote for a crypto asset via Finnhub /quote.
 
@@ -184,7 +199,7 @@ def fetch_crypto_quote(symbol: str, api_key: Optional[str] = None) -> Optional[D
         api_key = get_finnhub_api_key()
 
     fh_symbol = CRYPTO_SYMBOL_MAP[symbol]
-    quote = fetch_stock_quote(fh_symbol, api_key)
+    quote = fetch_stock_quote(fh_symbol, api_key, errors)
     if quote is None:
         return None
 

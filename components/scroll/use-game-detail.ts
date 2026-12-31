@@ -5,13 +5,17 @@
 //    and stopped when the card leaves the screen or the game goes final.
 //  - A final game is fetched once and kept for the session; an upcoming game is fetched once (no polling).
 //  - The cards one swipe away get their one fetch ahead of time (never a poll), so a final card settles complete.
+//  - Detail behind the stored game (an old cached copy of a game that has since started or ended) is never shown; a
+//    finished game asks once more a moment later, when the server has refreshed its copy.
 //  - A failed fetch leaves the card on its scoreboard view; a final or upcoming game retries after a minute.
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GameDetail } from "@/lib/espn-summary";
+import { detailBehind, type GameDetail } from "@/lib/espn-summary";
 import type { GameItem } from "@/lib/scroll/types";
 
 export const GAME_POLL_MS = 15_000;
 const RETRY_MS = 60_000;
+/** The server hands back its old copy while it refreshes; by now the new one is in. */
+const STALE_MS = 1_500;
 
 type Entry = { detail: GameDetail | null; at: number; failedAt: number | null; inFlight: boolean };
 
@@ -20,19 +24,26 @@ const cache = new Map<string, Entry>();
 
 const keyOf = (item: GameItem) => (item.eventId ? `${item.game.leagueSlug}/${item.eventId}` : null);
 
-async function load(key: string, signal?: AbortSignal): Promise<boolean> {
+async function load(key: string, stored: string, signal?: AbortSignal): Promise<boolean> {
   const prev = cache.get(key);
   if (prev?.inFlight) return false;
   cache.set(key, { detail: prev?.detail ?? null, at: prev?.at ?? 0, failedAt: prev?.failedAt ?? null, inFlight: true });
   try {
     const [league, event] = key.split("/");
-    const res = await fetch(`/api/games/${encodeURIComponent(league)}/${encodeURIComponent(event)}`, {
-      signal,
-      cache: "no-store",
-      credentials: "same-origin",
-    });
-    if (!res.ok) throw new Error(String(res.status));
-    const detail = (await res.json()) as GameDetail;
+    const ask = async () => {
+      const res = await fetch(`/api/games/${encodeURIComponent(league)}/${encodeURIComponent(event)}`, {
+        signal,
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      return (await res.json()) as GameDetail;
+    };
+    let detail = await ask();
+    if (stored === "final" && detailBehind(detail.state, stored)) {
+      await new Promise((resolve) => setTimeout(resolve, STALE_MS));
+      detail = await ask();
+    }
     cache.set(key, { detail, at: Date.now(), failedAt: null, inFlight: false });
     return true;
   } catch {
@@ -44,11 +55,12 @@ async function load(key: string, signal?: AbortSignal): Promise<boolean> {
   }
 }
 
-/** Whether a one-off fetch is due: never fetched, or failed over a minute ago. */
-function due(key: string, now: number) {
+/** Whether a one-off fetch is due: never fetched, or over a minute since it failed or came back behind the stored game. */
+function due(key: string, stored: string, now: number) {
   const e = cache.get(key);
   if (!e) return true;
-  if (e.inFlight || e.detail) return false;
+  if (e.inFlight) return false;
+  if (e.detail) return detailBehind(e.detail.state, stored) && now - e.at > RETRY_MS;
   return e.failedAt == null || now - e.failedAt > RETRY_MS;
 }
 
@@ -69,7 +81,10 @@ export function useGameDetail(current: GameItem | null, nearby: (GameItem | null
 
   const currentKey = current ? keyOf(current) : null;
   const nearbyKeys = nearby
-    .map((g) => (g && g.game.state !== "live" ? keyOf(g) : null))
+    .map((g) => {
+      const k = g && g.game.state !== "live" ? keyOf(g) : null;
+      return k ? `${k}|${g!.game.state}` : null;
+    })
     .filter((k): k is string => !!k)
     .join(",");
 
@@ -77,23 +92,26 @@ export function useGameDetail(current: GameItem | null, nearby: (GameItem | null
   useEffect(() => {
     if (!nearbyKeys) return;
     const now = Date.now();
-    for (const k of nearbyKeys.split(",")) {
-      if (due(k, now)) void load(k).then((ok) => ok && mounted.current && bump());
+    for (const entry of nearbyKeys.split(",")) {
+      const [k, stored] = entry.split("|");
+      if (due(k, stored, now)) void load(k, stored).then((ok) => ok && mounted.current && bump());
     }
   }, [nearbyKeys, bump]);
 
   // The card on screen: live polls, anything else fetches once.
-  const dbLive = current?.game.state === "live";
-  const cachedState = currentKey ? cache.get(currentKey)?.detail?.state : undefined;
+  const stored = current?.game.state ?? "";
+  const dbLive = stored === "live";
+  const cached = currentKey ? cache.get(currentKey)?.detail?.state : undefined;
+  const cachedState = cached && !detailBehind(cached, stored) ? cached : undefined;
   const live = currentKey != null && cachedState !== "post" && (dbLive || cachedState === "in");
 
   useEffect(() => {
     if (!currentKey) return;
     const ctrl = new AbortController();
-    const run = () => load(currentKey, ctrl.signal).then((ok) => ok && !ctrl.signal.aborted && bump());
+    const run = () => load(currentKey, stored, ctrl.signal).then((ok) => ok && !ctrl.signal.aborted && bump());
 
     if (!live) {
-      if (due(currentKey, Date.now())) void run();
+      if (due(currentKey, stored, Date.now())) void run();
       return () => ctrl.abort();
     }
 
@@ -116,10 +134,11 @@ export function useGameDetail(current: GameItem | null, nearby: (GameItem | null
       document.removeEventListener("visibilitychange", onVis);
       ctrl.abort();
     };
-  }, [currentKey, live, bump]);
+  }, [currentKey, stored, live, bump]);
 
   return useCallback((item: GameItem): GameDetail | null => {
     const k = keyOf(item);
-    return k ? (cache.get(k)?.detail ?? null) : null;
+    const detail = k ? (cache.get(k)?.detail ?? null) : null;
+    return detail && !detailBehind(detail.state, item.game.state) ? detail : null;
   }, []);
 }

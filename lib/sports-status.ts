@@ -1,16 +1,36 @@
-import { APP_TIME_ZONE, easternDayKey, isTodayEastern } from "@/lib/format-date";
+import { APP_TIME_ZONE, easternDayKey, formatDate, isTodayEastern } from "@/lib/format-date";
 
-export type GameState = "final" | "live" | "scheduled";
+export type GameState = "final" | "live" | "scheduled" | "postponed" | "canceled";
 
 /** A game's state from ESPN's status description, as `sports_scores.status` stores it. Soccer ends as "Full Time" and
- *  never says "final"; a break in play ("Halftime", "End of Period") is still a live game. Anything else, a
- *  postponement included, has no result to show. The AI briefing mirrors the final rule
+ *  never says "final"; a break in play ("Halftime", "End of Period") is still a live game. A postponed or canceled game
+ *  is neither played nor coming up. Anything else, a delay included, is still to be played. The AI briefing mirrors the final rule
  *  (`_is_final` in src/api/summary/summary_db_helper.py). */
 export function gameState(status: string | null | undefined): GameState {
   const s = (status ?? "").toLowerCase();
+  if (/postpon/.test(s)) return "postponed";
+  if (/cancel/.test(s)) return "canceled";
   if (/final|full[ -]?time/.test(s)) return "final";
   if (/progress|live|half|end of|overtime|extra time|shootout/.test(s)) return "live";
   return "scheduled";
+}
+
+/** No sync runs overnight, so after midnight a late game can stay stored as Scheduled until the morning one: the day
+ *  turns over this much later. */
+const DAY_GRACE_MS = 8 * 3600_000;
+
+/** Whether a game is still to come: not played or called off, today (or last night) or later in Eastern time. One whose
+ *  start has passed stays until a sync marks it live, so it is never on no list. Shared by the league and team pages. */
+export function stillToPlay(g: { status: string | null; game_date: string | null }, now: string | Date): boolean {
+  return gameState(g.status) === "scheduled" && easternDay(g.game_date) >= easternDayKey(new Date(new Date(now).getTime() - DAY_GRACE_MS));
+}
+
+/** What a postponed or canceled game shows where its start time would go; null for any other game. `short` is for the
+ *  narrow score rows. */
+export function calledOffLabel(state: GameState, short = false): string | null {
+  if (state === "postponed") return short ? "PPD" : "Postponed";
+  if (state === "canceled") return short ? "CANC" : "Canceled";
+  return null;
 }
 
 /** Game start time in Eastern, tight-packed with no space before AM/PM
@@ -20,6 +40,25 @@ export function formatGameTime(dateStr: string | null | undefined): string {
   return new Date(dateStr)
     .toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: APP_TIME_ZONE })
     .replace(" ", "");
+}
+
+/** A game link's spoken name: both teams, then the score and status, or when it starts. */
+export function gameLinkLabel(g: {
+  home_team: string;
+  away_team: string;
+  home_score: number | string | null;
+  away_score: number | string | null;
+  status: string | null;
+  status_detail: string | null;
+  game_date: string | null;
+}): string {
+  const state = gameState(g.status);
+  const teams = `${g.away_team} at ${g.home_team}`;
+  const calledOff = calledOffLabel(state);
+  if (calledOff) return `${teams}, ${calledOff}`;
+  if (state === "scheduled") return [teams, `${formatDate(g.game_date)} ${formatGameTime(g.game_date)}`.trim()].filter(Boolean).join(", ");
+  const score = `${g.away_team} ${g.away_score ?? "–"}, ${g.home_team} ${g.home_score ?? "–"}`;
+  return `${score}, ${state === "final" ? "Final" : g.status_detail ?? "Live"}`;
 }
 
 /** True when a game's Eastern calendar date matches today's — compares by
@@ -105,6 +144,32 @@ export function leadingDaySlate<T>(
   }
   if (nearestDay === null) return leading;
   return [...leading, ...items.filter((i) => easternDay(getDate(i)) === nearestDay && isFavorite(i))];
+}
+
+/** The results side of a league's card: the leading day of games actually played, plus any called off on the days it
+ *  shows. A postponed game alone never becomes the leading day and hides the last real results. */
+export function resultsSlate<T extends { status: string | null; game_date: string | null }>(
+  items: T[],
+  isFavorite?: (item: T) => boolean,
+): T[] {
+  const calledOff = (g: T) => calledOffLabel(gameState(g.status)) !== null;
+  const slate = leadingDaySlate(items.filter((g) => !calledOff(g)), (g) => g.game_date, "desc", isFavorite);
+  const days = new Set(slate.map((g) => easternDay(g.game_date)));
+  return [...slate, ...items.filter((g) => calledOff(g) && days.has(easternDay(g.game_date)))];
+}
+
+/** The first whole days of a date-ordered read, enough to hold `atLeast` games: a day is never cut partway. A read that
+ *  filled its `limit` may have stopped inside its last day, so that day is dropped unless it is the only one. */
+export function wholeDays<T extends { game_date: string | null }>(rows: T[], limit: number, atLeast: number): T[] {
+  const day = (g: T) => easternDay(g.game_date);
+  let full = rows;
+  if (rows.length >= limit) {
+    const earlier = rows.filter((g) => day(g) !== day(rows[rows.length - 1]));
+    if (earlier.length > 0) full = earlier;
+  }
+  let end = atLeast;
+  while (end < full.length && day(full[end]) === day(full[end - 1])) end++;
+  return full.slice(0, end);
 }
 
 /** Human label for a day key from `easternDay` ("2026-07-29" → "Jul 29"). */

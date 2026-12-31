@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { LineChart, type ChartPoint } from "@/components/line-chart";
 import { readIndicators } from "@/lib/economy";
 import { formatDateOnly, formatDateOnlyLong, formatMonthOnly } from "@/lib/format-date";
+import { UP_TEXT } from "@/lib/contrast";
 
 export const metadata: Metadata = { title: "Economy" };
 
@@ -81,9 +82,9 @@ export default async function EconomyPage() {
       <div>
         <div className="rule-double mb-3" />
         <div className="flex items-baseline justify-between">
-          <h2 className="text-2xl font-black tracking-tight" style={{ fontFamily: "Georgia, serif" }}>
+          <h1 className="text-2xl font-black tracking-tight" style={{ fontFamily: "Georgia, serif" }}>
             <span style={{ color: "hsl(142 65% 42%)" }}>◆</span> ECONOMY
-          </h2>
+          </h1>
           {curveDate && (
             <span className="text-xs font-mono text-muted-foreground">
               as of {formatDateOnlyLong(curveDate)}
@@ -114,7 +115,7 @@ export default async function EconomyPage() {
                 {latestSpread != null && (
                   <span className="text-[10px] font-mono text-muted-foreground">
                     10Y–2Y spread:{" "}
-                    <span className="font-bold" style={{ color: latestSpread >= 0 ? "hsl(142 65% 42%)" : "hsl(0 72% 50%)" }}>
+                    <span className="font-bold" style={{ color: latestSpread >= 0 ? UP_TEXT : "hsl(0 72% 50%)" }}>
                       {latestSpread >= 0 ? "+" : ""}{latestSpread.toFixed(2)}%
                     </span>
                   </span>

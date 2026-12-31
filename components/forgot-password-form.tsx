@@ -3,7 +3,7 @@
 import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { useState } from "react";
-import { getAuthCallbackUrl } from "@/lib/site-url";
+import { getAuthCallbackUrl, withNext } from "@/lib/site-url";
 import {
   AuthError,
   AuthField,
@@ -13,9 +13,12 @@ import {
 } from "@/components/auth/auth-ui";
 
 export function ForgotPasswordForm({
+  next,
   className,
   ...props
-}: React.ComponentPropsWithoutRef<"div">) {
+}: React.ComponentPropsWithoutRef<"div"> & {
+  next?: string;
+}) {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
@@ -30,7 +33,7 @@ export function ForgotPasswordForm({
     try {
       // This URL must also be listed under Supabase → Auth → URL configuration.
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${getAuthCallbackUrl()}?next=${encodeURIComponent("/auth/update-password")}`,
+        redirectTo: withNext(getAuthCallbackUrl(), withNext("/auth/update-password", next)),
       });
       if (error) throw error;
       setSuccess(true);
@@ -54,7 +57,7 @@ export function ForgotPasswordForm({
               on its way. It expires in an hour.
             </>
           }
-          footer={<AuthLink href="/auth/login">Back to sign in</AuthLink>}
+          footer={<AuthLink href={withNext("/auth/login", next)}>Back to sign in</AuthLink>}
         >
           <ol className="flex flex-col gap-2 text-[11px] font-mono text-muted-foreground">
             {[
@@ -83,7 +86,7 @@ export function ForgotPasswordForm({
         description="Give us the address on the account and we'll send a single-use link to set a new password."
         footer={
           <>
-            Remembered it? <AuthLink href="/auth/login">Sign in</AuthLink>
+            Remembered it? <AuthLink href={withNext("/auth/login", next)}>Sign in</AuthLink>
           </>
         }
       >

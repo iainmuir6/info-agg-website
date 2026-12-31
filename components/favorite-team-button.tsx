@@ -1,7 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { signedInUserId } from "@/lib/signed-in-user";
+import { TAP_Y } from "@/components/tap-area";
+import { GOLD_TEXT } from "@/lib/contrast";
 
 type Props = {
   leagueId: string;
@@ -15,6 +19,7 @@ export function FavoriteTeamButton({ leagueId, teamName, initialFavorited, signe
   const [favorited, setFavorited] = useState(initialFavorited);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
 
   if (!signedIn) return null;
 
@@ -23,8 +28,8 @@ export function FavoriteTeamButton({ leagueId, teamName, initialFavorited, signe
     setError(null);
     try {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      const userId = await signedInUserId(supabase);
+      if (!userId) return;
       if (favorited) {
         const { error: deleteError } = await supabase
           .from("watchlist_teams")
@@ -32,20 +37,25 @@ export function FavoriteTeamButton({ leagueId, teamName, initialFavorited, signe
           .eq("league_id", leagueId)
           .eq("team_name", teamName);
         if (deleteError) {
-          setError(deleteError.message);
+          setError("Couldn't Save");
         } else {
           setFavorited(false);
         }
       } else {
         const { error: insertError } = await supabase
           .from("watchlist_teams")
-          .insert({ user_id: user.id, league_id: leagueId, team_name: teamName });
-        if (insertError) {
-          setError(insertError.message);
+          .insert({ user_id: userId, league_id: leagueId, team_name: teamName });
+        // 23505: already saved, from another tab or device.
+        const already = insertError?.code === "23505";
+        if (insertError && !already) {
+          setError("Couldn't Save");
         } else {
           setFavorited(true);
+          if (already) router.refresh();
         }
       }
+    } catch {
+      setError("Couldn't Save");
     } finally {
       setBusy(false);
     }
@@ -57,8 +67,8 @@ export function FavoriteTeamButton({ leagueId, teamName, initialFavorited, signe
         onClick={toggle}
         disabled={busy}
         title={favorited ? "Remove from favorites" : "Add to favorites"}
-        className="text-sm font-mono border border-border px-2 py-1 hover:border-foreground transition-colors disabled:opacity-50"
-        style={favorited ? { color: "hsl(45 90% 52%)", borderColor: "hsl(45 90% 52%)" } : undefined}
+        className={`${TAP_Y} before:inset-x-0 relative text-sm font-mono border border-border px-2 py-1 hover:border-foreground transition-colors disabled:opacity-50`}
+        style={favorited ? { color: GOLD_TEXT, borderColor: "hsl(45 90% 52%)" } : undefined}
       >
         {favorited ? "★ Favorited" : "☆ Favorite"}
       </button>

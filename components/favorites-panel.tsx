@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { goToSignIn, signedInUserId } from "@/lib/signed-in-user";
 import { leagueLabel } from "@/lib/leagues";
 import { TAP_Y } from "@/components/tap-area";
 import {
@@ -11,11 +12,14 @@ import {
   type StockSearchHit,
   type StockSearchResponse,
 } from "@/lib/tracked-stocks-shared";
+import { accentText } from "@/lib/contrast";
+import { changeColor, formatPercent, formatPrice } from "@/lib/price";
 
 export type FavoriteStock = {
   stock_id: string;
   ticker: string;
   name: string;
+  asset_type: string | null;
   current_price: number | null;
   percent_change: number | null;
 };
@@ -171,11 +175,22 @@ export function FavoritesPanel({
   const [podcastHits, setPodcastHits] = useState<PodcastResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [noResults, setNoResults] = useState(false);
+  /** The results list can be put away (Escape, a press outside) without losing the search. */
+  const [open, setOpen] = useState(true);
+  const searchBox = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => () => {
     if (searchTimer.current) clearTimeout(searchTimer.current);
+  }, []);
+
+  useEffect(() => {
+    const onPress = (e: PointerEvent) => {
+      if (!searchBox.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPress);
+    return () => document.removeEventListener("pointerdown", onPress);
   }, []);
 
   function clearHits() {
@@ -196,6 +211,7 @@ export function FavoritesPanel({
 
   function handleSearch(value: string) {
     setQuery(value);
+    setOpen(true);
     setError(null);
     setNoResults(false);
     if (searchTimer.current) clearTimeout(searchTimer.current);
@@ -217,6 +233,8 @@ export function FavoritesPanel({
           setStockHits(data.results ?? []);
           setTracked(data.tracked);
           found = data.results?.length ?? 0;
+          // Nothing of our own matched and the lookup was down: that is not "No Results".
+          if (found === 0 && data.lookupFailed) throw new Error("stock lookup failed");
         } else if (mode === "team") {
           const hits = await searchTeams(q);
           if (seq !== searchSeq.current) return;
@@ -252,7 +270,10 @@ export function FavoritesPanel({
       });
       const data = (await res.json()) as AddStockResult | { error: string };
       if (!res.ok || !("ok" in data) || !data.ok) {
-        setError("error" in data ? data.error : "message" in data ? data.message : "Add Failed");
+        if (res.status === 401) return goToSignIn();
+        // Only a refusal (unknown ticker, no room) has words of its own to show.
+        const reason = "error" in data ? data.error : "message" in data ? data.message : null;
+        setError((res.status < 500 && reason) || "Couldn't Save");
         return;
       }
       setTracked(data.tracked);
@@ -261,7 +282,7 @@ export function FavoritesPanel({
       );
       resetSearch();
     } catch {
-      setError("Add Failed");
+      setError("Couldn't Save");
     } finally {
       setBusy(false);
     }
@@ -272,10 +293,11 @@ export function FavoritesPanel({
     setError(null);
     try {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const userId = await signedInUserId(supabase);
+      if (!userId) return;
       const { data: inserted, error: insertError } = await supabase
         .from("watchlist_teams")
-        .insert({ user_id: user?.id, league_id: hit.leagueId, team_name: hit.teamName })
+        .insert({ user_id: userId, league_id: hit.leagueId, team_name: hit.teamName })
         .select("id")
         .single();
       if (insertError) {
@@ -284,7 +306,7 @@ export function FavoritesPanel({
         setError(
           insertError.code === "23505"
             ? `${hit.teamName} is already in your favorites.`
-            : insertError.message,
+            : "Couldn't Save",
         );
       } else if (inserted) {
         setTeams((prev) => [
@@ -299,7 +321,7 @@ export function FavoritesPanel({
         resetSearch();
       }
     } catch {
-      setError("Add Failed");
+      setError("Couldn't Save");
     } finally {
       setBusy(false);
     }
@@ -310,52 +332,69 @@ export function FavoritesPanel({
     setError(null);
     try {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const userId = await signedInUserId(supabase);
+      if (!userId) return;
       const { data: inserted, error: insertError } = await supabase
         .from("watchlist_podcasts")
-        .insert({ user_id: user?.id, show_id: hit.showId, name: hit.name, image_url: hit.imageUrl })
+        .insert({ user_id: userId, show_id: hit.showId, name: hit.name, image_url: hit.imageUrl })
         .select("id, show_id, name, image_url")
         .single();
-      if (insertError) {
-        setError(insertError.message);
-      } else if (inserted) {
-        setPodcasts((prev) => [...prev, inserted as FavoritePodcastRow]);
+      // 23505: already saved, from another tab or device, so its stored row joins the list.
+      const { data: saved, error: saveError } =
+        insertError?.code === "23505"
+          ? await supabase
+              .from("watchlist_podcasts")
+              .select("id, show_id, name, image_url")
+              .eq("user_id", userId)
+              .eq("show_id", hit.showId)
+              .single()
+          : { data: inserted, error: insertError };
+      if (saveError) {
+        setError("Couldn't Save");
+      } else if (saved) {
+        const row = saved as FavoritePodcastRow;
+        setPodcasts((prev) => (prev.some((p) => p.id === row.id) ? prev : [...prev, row]));
         resetSearch();
       }
     } catch {
-      setError("Add Failed");
+      setError("Couldn't Save");
     } finally {
       setBusy(false);
     }
   }
 
-  async function removeStock(stockId: string) {
+  /** Deletes one favorite's row; false (with the reason shown) when it could not. */
+  async function removeRow(table: string, column: string, id: string): Promise<boolean> {
     setError(null);
-    const supabase = createClient();
-    const { error: e } = await supabase.from("watchlist_stocks").delete().eq("stock_id", stockId);
-    if (e) return setError(e.message);
+    try {
+      const supabase = createClient();
+      // Signed out, the delete would match no row and still answer without an error.
+      if (!(await signedInUserId(supabase))) return false;
+      const { error: e } = await supabase.from(table).delete().eq(column, id);
+      if (e) throw e;
+      return true;
+    } catch {
+      setError("Couldn't Save");
+      return false;
+    }
+  }
+
+  async function removeStock(stockId: string) {
+    if (!(await removeRow("watchlist_stocks", "stock_id", stockId))) return;
     setStocks((prev) => prev.filter((s) => s.stock_id !== stockId));
     // Removing the last favorite can auto-untrack it (supabase/15).
-    const { count } = await supabase
+    const { count } = await createClient()
       .from("tracked_stocks")
       .select("stock_id", { count: "exact", head: true });
     if (count != null) setTracked(count);
   }
 
   async function removeTeam(id: string) {
-    setError(null);
-    const supabase = createClient();
-    const { error: e } = await supabase.from("watchlist_teams").delete().eq("id", id);
-    if (e) return setError(e.message);
-    setTeams((prev) => prev.filter((t) => t.id !== id));
+    if (await removeRow("watchlist_teams", "id", id)) setTeams((prev) => prev.filter((t) => t.id !== id));
   }
 
   async function removePodcast(id: string) {
-    setError(null);
-    const supabase = createClient();
-    const { error: e } = await supabase.from("watchlist_podcasts").delete().eq("id", id);
-    if (e) return setError(e.message);
-    setPodcasts((prev) => prev.filter((p) => p.id !== id));
+    if (await removeRow("watchlist_podcasts", "id", id)) setPodcasts((prev) => prev.filter((p) => p.id !== id));
   }
 
   const total = stocks.length + teams.length + podcasts.length;
@@ -405,14 +444,14 @@ export function FavoritesPanel({
                 <span className="text-[10px] font-mono text-muted-foreground truncate">{s.name}</span>
               </Link>
               {s.current_price != null && (
-                <span className="text-[11px] font-mono tabular-nums shrink-0">${s.current_price.toFixed(2)}</span>
+                <span className="text-[11px] font-mono tabular-nums shrink-0">{formatPrice(s.current_price, s.asset_type)}</span>
               )}
               {s.percent_change != null && (
                 <span
                   className="text-[10px] font-mono tabular-nums shrink-0"
-                  style={{ color: s.percent_change >= 0 ? "hsl(142 65% 42%)" : "hsl(0 72% 50%)" }}
+                  style={{ color: changeColor(s.percent_change) }}
                 >
-                  {s.percent_change >= 0 ? "+" : ""}{s.percent_change.toFixed(2)}%
+                  {formatPercent(s.percent_change)}
                 </span>
               )}
             </Row>
@@ -444,9 +483,11 @@ export function FavoritesPanel({
               onRemove={() => removePodcast(p.id)}
               removeLabel={`Remove ${p.name} from favorites`}
             >
-              {p.image_url && (
+              {p.image_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={p.image_url} alt="" className="w-5 h-5 shrink-0 object-cover rounded-sm" />
+              ) : (
+                <span className="w-5 h-5 shrink-0" />
               )}
               <span className="text-[11px] font-mono truncate">{p.name}</span>
             </Row>
@@ -455,13 +496,20 @@ export function FavoritesPanel({
       )}
 
       {/* Add row — one search box, switched between the three kinds */}
-      <div className="px-3 py-2 border-t border-border relative">
+      <div
+        ref={searchBox}
+        className="px-3 py-2 border-t border-border relative"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setOpen(false);
+        }}
+      >
         <div className="flex items-center gap-2">
           <div className={`flex items-stretch gap-0.5 shrink-0 ${CONTROL_H}`}>
             {(["stock", "team", "podcast"] as const).map((m) => (
               <button
                 key={m}
                 onClick={() => { setMode(m); resetSearch(); }}
+                aria-pressed={mode === m}
                 className={`text-[9px] font-mono uppercase tracking-wider px-1.5 transition-colors ${
                   mode === m ? "bg-foreground text-background font-bold" : "text-muted-foreground hover:text-foreground"
                 }`}
@@ -474,6 +522,7 @@ export function FavoritesPanel({
             type="text"
             value={query}
             onChange={(e) => handleSearch(e.target.value)}
+            onFocus={() => setOpen(true)}
             placeholder={
               mode === "stock" ? "Ticker" : mode === "team" ? "Team" : "Podcast"
             }
@@ -485,7 +534,7 @@ export function FavoritesPanel({
         {searching && <p className="text-[10px] font-mono text-muted-foreground mt-1">Searching…</p>}
         {noResults && !searching && <p className="text-[10px] font-mono text-muted-foreground mt-1">No Results</p>}
 
-        {mode === "stock" && stockHits.length > 0 && (
+        {open && mode === "stock" && stockHits.length > 0 && (
           <div className="absolute left-3 right-3 top-full z-10 border border-border bg-background divide-y divide-border shadow-sm max-h-64 overflow-y-auto">
             {stockHits.map((s) => {
               const added = s.status === "favorite" || (!!s.stockId && addedStockIds.has(s.stockId));
@@ -500,11 +549,11 @@ export function FavoritesPanel({
                 >
                   <span className="text-[11px] font-mono font-bold shrink-0">{s.ticker}</span>
                   <span className="text-[10px] font-mono text-muted-foreground truncate">{s.name}</span>
-                  {added && <span className="text-[9px] font-mono text-muted-foreground ml-auto shrink-0">added</span>}
+                  {added && <span className="text-[9px] font-mono text-muted-foreground ml-auto shrink-0">Added</span>}
                   {addable && (
                     <span
                       className="text-[9px] font-mono uppercase tracking-wider ml-auto shrink-0 border px-1.5 py-0.5"
-                      style={full ? undefined : { color: ACCENT.stock, borderColor: ACCENT.stock }}
+                      style={full ? undefined : { color: accentText(ACCENT.stock), borderColor: ACCENT.stock }}
                     >
                       {full ? "Full" : "Add"}
                     </span>
@@ -515,7 +564,7 @@ export function FavoritesPanel({
           </div>
         )}
 
-        {mode === "team" && teamHits.length > 0 && (
+        {open && mode === "team" && teamHits.length > 0 && (
           <div className="absolute left-3 right-3 top-full z-10 border border-border bg-background divide-y divide-border shadow-sm max-h-64 overflow-y-auto">
             {teamHits.map((t) => {
               const added = addedTeamKeys.has(`${t.league}:${t.teamName}`);
@@ -536,14 +585,14 @@ export function FavoritesPanel({
                     {t.league.toUpperCase()}
                   </span>
                   <span className="text-[11px] font-mono truncate">{t.teamName}</span>
-                  {added && <span className="text-[9px] font-mono text-muted-foreground ml-auto shrink-0">added</span>}
+                  {added && <span className="text-[9px] font-mono text-muted-foreground ml-auto shrink-0">Added</span>}
                 </button>
               );
             })}
           </div>
         )}
 
-        {mode === "podcast" && podcastHits.length > 0 && (
+        {open && mode === "podcast" && podcastHits.length > 0 && (
           <div className="absolute left-3 right-3 top-full z-10 border border-border bg-background divide-y divide-border shadow-sm max-h-64 overflow-y-auto">
             {podcastHits.map((s) => {
               const added = addedShowIds.has(s.showId);
@@ -554,9 +603,11 @@ export function FavoritesPanel({
                   onClick={() => addPodcast(s)}
                   className="w-full text-left px-3 py-1.5 flex items-center gap-2 hover:bg-muted transition-colors disabled:opacity-50"
                 >
-                  {s.imageUrl && (
+                  {s.imageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={s.imageUrl} alt="" className="w-6 h-6 shrink-0 object-cover rounded-sm" />
+                  ) : (
+                    <span className="w-6 h-6 shrink-0" />
                   )}
                   <span className="min-w-0 flex-1">
                     <span className="block text-[11px] font-mono truncate">{s.name}</span>
@@ -564,7 +615,7 @@ export function FavoritesPanel({
                       <span className="block text-[9px] font-mono text-muted-foreground truncate">{s.publisher}</span>
                     )}
                   </span>
-                  {added && <span className="text-[9px] font-mono text-muted-foreground shrink-0">added</span>}
+                  {added && <span className="text-[9px] font-mono text-muted-foreground shrink-0">Added</span>}
                 </button>
               );
             })}

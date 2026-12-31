@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { UP_TEXT } from "@/lib/contrast";
 
 /**
  * Chromeless password form — no card, no heading of its own. It renders in two
@@ -14,12 +15,15 @@ import { useState } from "react";
 export function UpdatePasswordForm({
   className,
   email,
+  next = "/profile",
   ...props
 }: React.ComponentPropsWithoutRef<"form"> & {
   /** The signed-in account's address. Rendered as a hidden `username` field so
    *  iOS Keychain / Chrome can attach the new password to the right account —
    *  a lone password input gives them nothing to key the save on. */
   email?: string;
+  /** Where a saved password leads. */
+  next?: string;
 }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +46,7 @@ export function UpdatePasswordForm({
       // used to give no feedback at all.
       setSaved(true);
       setPassword("");
-      router.push("/profile");
+      router.push(next);
       router.refresh();
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "An error occurred");
@@ -101,7 +105,7 @@ export function UpdatePasswordForm({
         </p>
       )}
       {saved && !error && (
-        <p className="text-[10px] font-mono" style={{ color: "hsl(142 65% 42%)" }}>
+        <p className="text-[10px] font-mono" style={{ color: UP_TEXT }}>
           Password updated.
         </p>
       )}

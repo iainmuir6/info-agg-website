@@ -63,6 +63,13 @@ export function formatMonthDay(value: string | Date | null | undefined): string 
   return d.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: APP_TIME_ZONE });
 }
 
+/** "July 30", in UTC: the day the sync picks On This Day's events by. */
+export function formatMonthDayUtc(value: string | Date | null | undefined): string {
+  const d = safeDate(value);
+  if (!d) return "";
+  return d.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
+}
+
 /** "Thursday, July 30" */
 export function formatWeekdayLong(value: string | Date | null | undefined): string {
   const d = safeDate(value);
@@ -165,6 +172,24 @@ export function formatDateOnlyLong(value: string | null | undefined): string {
     year: "numeric",
     timeZone: "UTC",
   });
+}
+
+/* ── Quote times (stock_quotes.quote_timestamp) ──────────────────────────────
+ * An exchange rate is one published figure per day, stamped midnight UTC: a date, not a moment. Everything else is the
+ * instant of the trade. */
+
+/** The day a quote is for: "Jul 30". */
+export function formatQuoteDay(value: string | null | undefined, assetType: string | null | undefined): string {
+  return assetType === "forex" ? formatDateOnly(value) : formatDate(value);
+}
+
+/** When a quote is from: "Jul 30, 4:00 PM", or the day alone for an exchange rate. */
+export function formatQuoteAsOf(
+  value: string | null | undefined,
+  assetType: string | null | undefined,
+  withZone = false,
+): string {
+  return assetType === "forex" ? formatDateOnly(value) : formatDateTime(value, withZone);
 }
 
 /** "Jul '26" for a "2026-07-30" string — compact axis label for monthly series. */

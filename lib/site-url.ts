@@ -1,3 +1,5 @@
+import { LEAGUES } from "@/lib/leagues";
+
 /**
  * Canonical public site origin (no trailing slash).
  * Set NEXT_PUBLIC_SITE_URL in production (e.g. https://your-app.vercel.app).
@@ -25,6 +27,11 @@ export function getAuthCallbackUrl(): string {
   return `${getSiteUrl()}/auth/callback`;
 }
 
+/** An auth page that carries where the reader was going; `next` must already be a safe path. */
+export function withNext(path: string, next: string | undefined): string {
+  return next ? `${path}?next=${encodeURIComponent(next)}` : path;
+}
+
 /** Same-origin path only; avoids open redirects after auth callback. */
 export function isSafeAuthNextPath(path: string): boolean {
   if (!path.startsWith("/") || path.startsWith("//")) return false;
@@ -40,6 +47,10 @@ export function isSafeAuthNextPath(path: string): boolean {
     "/premium",
     "/dashboard",
     "/scroll",
+    // Where a favorite can be saved: an ended session returns to the page the star was on.
+    "/markets",
+    "/media",
+    ...LEAGUES.map((l) => `/${l.slug}`),
   ];
 
   return prefixes.some((p) =>

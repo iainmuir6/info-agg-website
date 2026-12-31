@@ -41,15 +41,16 @@ if _API_DIR not in sys.path:
     sys.path.insert(0, _API_DIR)
 
 from supabase import create_client, Client, ClientOptions
-from dotenv import load_dotenv
+
+from env_files import load_env
+
+load_env()
 
 from etl_lib import et_today
 from sports.espn import (
     SPORT_CONFIGS, DAILY_ONLY_LEAGUES, MONTH_LIMIT, fetch_espn_scores, months_spanning,
 )
 from sports.sports_db_helper import _sports_score_records, _upsert_sports_score_records
-
-load_dotenv()
 
 # Months each league actually plays (1-12). Chunks entirely outside these are
 # skipped, which removes most of the wasted calls in a season-long backfill.
@@ -97,7 +98,8 @@ def month_in_season(league: str, month: str) -> bool:
 
 def _fetch(sport: str, league: str, span: str, stats: Dict[str, Any]) -> List[Dict[str, Any]]:
     try:
-        games = fetch_espn_scores(sport, league, dates=span, limit=MONTH_LIMIT)
+        games = fetch_espn_scores(sport, league, dates=span, limit=MONTH_LIMIT,
+                                  errors=stats['errors'])
         stats['requests'] += 1
         return games
     except Exception as e:
@@ -190,11 +192,13 @@ def backfill_league(
     return stats
 
 
-def parse_season_arg(value: str) -> List[int]:
+def parse_season_arg(value: str, league: str) -> List[int]:
     if value.strip().lower() == 'current':
         today = et_today()
-        # July onward starts the next split-year season; either way the
-        # current calendar year is the right anchor.
+        # A split-year season is named for the year it starts in, so until
+        # July the one being played is last year's.
+        if league in SPLIT_YEAR_LEAGUES and today.month < 7:
+            return [today.year - 1]
         return [today.year]
     out: List[int] = []
     for part in value.split(','):
@@ -249,7 +253,7 @@ def main() -> int:
                 datetime.strptime(args.end, '%Y-%m-%d').date(),
             )]
         else:
-            windows = [season_window(league, s) for s in parse_season_arg(args.season)]
+            windows = [season_window(league, s) for s in parse_season_arg(args.season, league)]
 
         league_id = league_id_map.get(league)
         if not args.dry_run and not league_id:
@@ -260,6 +264,7 @@ def main() -> int:
             # Never ask ESPN for the future beyond the next couple of weeks.
             end = min(end, et_today() + timedelta(days=14))
             if start > end:
+                print(f"  ! {league}: nothing to fetch, the window starts {start} — skipping")
                 continue
             print(f"→ {league}: {start} .. {end}", flush=True)
             stats = backfill_league(

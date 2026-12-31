@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { storyFontCss, storySizes } from "@/lib/scroll/fit";
+import { storyFontCss, storySizes, storySizesShort } from "@/lib/scroll/fit";
 
 test("short headline and abstract keep the full sizes", () => {
   assert.deepEqual(storySizes(50, 120), { head: 32, body: 16 });
@@ -19,6 +19,12 @@ test("long headline plus long abstract shrink together, never below the floor", 
 
 test("reserved rows (ticker chips) leave less room", () => {
   assert.ok(storySizes(120, 400, 40).body < storySizes(120, 400).body);
+});
+
+test("a short stage has its own sizes with a readable floor", () => {
+  assert.deepEqual(storySizesShort(40, 60), { head: 32, body: 16 });
+  assert.deepEqual(storySizesShort(200, 5000), { head: 16, body: 11 });
+  assert.ok(storySizesShort(100, 300).body < storySizesShort(70, 150).body);
 });
 
 test("the CSS scales by the smaller of the width and height ratios, capped", () => {

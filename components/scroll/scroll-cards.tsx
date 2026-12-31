@@ -25,12 +25,12 @@ import { PriceChart } from "@/components/scroll/sparkline";
 import { ThumbImage } from "@/components/thumb-image";
 import { forexPairName } from "@/lib/currencies";
 import { chartColors, type GameDetail, type GameDetailTeam } from "@/lib/espn-summary";
-import { easternDayKey, formatDateTime } from "@/lib/format-date";
+import { easternDayKey, formatDateTime, formatMonthDay, formatMonthDayUtc, formatQuoteAsOf } from "@/lib/format-date";
 import { leagueBySlug } from "@/lib/leagues";
 import { formatDuration, formatViews } from "@/lib/media-format";
 import { clockLabel, countdownLabel, rangeBar } from "@/lib/scroll/almanac";
 import type { Card } from "@/lib/scroll/deck";
-import { storyFontCss, storySizes } from "@/lib/scroll/fit";
+import { storyFontCss, storySizes, storySizesShort } from "@/lib/scroll/fit";
 import { episodeAge, episodeDuration } from "@/lib/scroll/episodes";
 import { formatQuoteChange, formatQuotePrice } from "@/lib/scroll/items";
 import type { SparkPoint } from "@/lib/scroll/queries";
@@ -50,6 +50,7 @@ import {
   type StoryItem,
   type VideoItem,
 } from "@/lib/scroll/types";
+import { calledOffLabel } from "@/lib/sports-status";
 import { cn } from "@/lib/utils";
 
 const SERIF = { fontFamily: "Georgia, serif" } as const;
@@ -276,9 +277,11 @@ function sectionName(slug: string): string {
  *  2026-12-09: "for news show the full abstract too"; lib/scroll/fit.ts). */
 function storyFonts(title: string, body: string | null, reservePx = 0): { head: CSSProperties; body: CSSProperties } {
   const f = storySizes(title.length, body?.length ?? 0, reservePx);
+  const short = storySizesShort(title.length, body?.length ?? 0, reservePx);
+  const size = (css: string, shortPx: number) => ({ "--story-fs": css, "--story-fs-short": `${shortPx}px` }) as CSSProperties;
   return {
-    head: { ...SERIF, fontSize: storyFontCss(f.head, f.head * 1.6) },
-    body: { fontSize: storyFontCss(f.body, Math.max(f.body * 1.15, 17)) },
+    head: { ...SERIF, ...size(storyFontCss(f.head, f.head * 1.6), short.head) },
+    body: size(storyFontCss(f.body, Math.max(f.body * 1.15, 17)), short.body),
   };
 }
 
@@ -291,6 +294,7 @@ function storyLook(item: StoryItem): Look {
     bg: <Photo src={item.imageUrl} fallback={<Glow accent={accent} />} />,
     ambient: <Photo src={item.imageUrl} blur fallback={<Glow accent={accent} />} />,
     scrim: <PhotoScrim />,
+    contentClass: "scroll-story-body",
     content: (
       <div className="mt-auto flex min-h-0 flex-col gap-4">
         <div className="flex min-w-0 items-center gap-3">
@@ -298,14 +302,14 @@ function storyLook(item: StoryItem): Look {
           <span className="shrink-0 text-xs font-medium text-foreground/75 tabular-nums">{formatDateTime(item.publishedAt)}</span>
         </div>
         <h2
-          className="font-black leading-[1.03] tracking-[-0.02em] [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)]"
+          className="scroll-story-text font-black leading-[1.03] tracking-[-0.02em] [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)]"
           style={fonts.head}
         >
           {item.title}
         </h2>
         {item.abstract && (
           <div className={cn(GLASS, "px-4 py-3.5")}>
-            <p className="leading-relaxed text-foreground/85 [text-wrap:pretty]" style={fonts.body}>
+            <p className="scroll-story-text leading-relaxed text-foreground/85 [text-wrap:pretty]" style={fonts.body}>
               {item.abstract}
             </p>
           </div>
@@ -325,6 +329,7 @@ function marketStoryLook(item: MarketStoryItem): Look {
     bg: <Photo src={item.imageUrl} fallback={<Glow accent={accent} />} />,
     ambient: <Photo src={item.imageUrl} blur fallback={<Glow accent={accent} />} />,
     scrim: <PhotoScrim />,
+    contentClass: "scroll-story-body",
     content: (
       <div className="mt-auto flex min-h-0 flex-col gap-4">
         <div className="flex min-w-0 items-center gap-3">
@@ -333,7 +338,7 @@ function marketStoryLook(item: MarketStoryItem): Look {
           <FavoriteStar show={item.favorite} className="ml-auto" />
         </div>
         <h2
-          className="font-black leading-[1.03] tracking-[-0.02em] [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)]"
+          className="scroll-story-text font-black leading-[1.03] tracking-[-0.02em] [text-wrap:balance] drop-shadow-[0_2px_12px_rgba(0,0,0,0.5)]"
           style={fonts.head}
         >
           {item.headline}
@@ -341,7 +346,7 @@ function marketStoryLook(item: MarketStoryItem): Look {
         {(item.summary || item.tickers.length > 0) && (
           <div className={cn(GLASS, "flex flex-col gap-3 px-4 py-3.5")}>
             {item.summary && (
-              <p className="leading-relaxed text-foreground/85 [text-wrap:pretty]" style={fonts.body}>
+              <p className="scroll-story-text leading-relaxed text-foreground/85 [text-wrap:pretty]" style={fonts.body}>
                 {item.summary}
               </p>
             )}
@@ -404,7 +409,10 @@ function gameLook(item: GameItem, favoriteSides: { home: boolean; away: boolean 
   const league = leagueBySlug(g.leagueSlug);
   const accent = league?.accent ?? CATEGORY_ACCENT.games;
   // ESPN's state wins over the database's once loaded: it is seconds old, the row can be an hour old.
-  const state = detail ? (detail.state === "in" ? "live" : detail.state === "post" ? "final" : "scheduled") : g.state;
+  // A postponed or canceled game stays one: ESPN files it under "post", which is not a result.
+  const calledOff = calledOffLabel(g.state) !== null;
+  const state =
+    detail && !calledOff ? (detail.state === "in" ? "live" : detail.state === "post" ? "final" : "scheduled") : g.state;
   const awayScore = detail?.away.score ?? g.away.score;
   const homeScore = detail?.home.score ?? g.home.score;
   const done = state === "final" && awayScore != null && homeScore != null;
@@ -453,7 +461,7 @@ function gameLook(item: GameItem, favoriteSides: { home: boolean; away: boolean 
   const hero = (
     <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4">
       <GameSide side={g.away} team={detail?.away ?? null} favorite={favoriteSides.away} dim={homeWon} rich={rich} />
-      {state === "scheduled" ? (
+      {state === "scheduled" || calledOff ? (
         <Roll className="text-center font-mono text-2xl font-bold leading-none tabular-nums sm:text-3xl">{g.status}</Roll>
       ) : (
         <div className={cn("flex items-center gap-1.5 font-mono font-bold leading-none tracking-tighter tabular-nums sm:gap-3", scoreSize)}>
@@ -564,8 +572,8 @@ function quoteLook(item: QuoteItem, spark: SparkPoint[] | null): Look {
             </span>
           )}
         </div>
-        <PriceChart points={spark} format={format} className="mt-6 min-h-[110px] flex-1" />
-        <p className="mt-4 shrink-0 text-xs text-muted-foreground tabular-nums">As Of {formatDateTime(item.quoteTimestamp)}</p>
+        <PriceChart points={spark} format={format} assetType={item.assetType} className="mt-6 min-h-[110px] flex-1" />
+        <p className="mt-4 shrink-0 text-xs text-muted-foreground tabular-nums">As Of {formatQuoteAsOf(item.quoteTimestamp, item.assetType)}</p>
       </>
     ),
   };
@@ -611,7 +619,7 @@ function IndexTile({ box, spark, tab }: { box: IndexBox; spark: SparkPoint[] | n
         </p>
       )}
       </div>
-      <PriceChart points={spark} format={format} className="min-h-[48px] min-w-0 flex-1" />
+      <PriceChart points={spark} format={format} assetType={box.assetType} className="min-h-[48px] min-w-0 flex-1" />
     </Link>
   );
 }
@@ -1123,15 +1131,16 @@ function holidaysLook(holidays: Extract<AlmanacItem["almanac"], { type: "holiday
   );
 }
 
-function onThisDayLook(events: Extract<AlmanacItem["almanac"], { type: "onthisday" }>["events"]): Look {
+function onThisDayLook({ events, fetchedAt }: Extract<AlmanacItem["almanac"], { type: "onthisday" }>): Look {
   const tint = TINT.onthisday;
-  const today = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric" });
+  // The day the events are for, not the reader's own date.
+  const day = fetchedAt ? formatMonthDayUtc(fetchedAt) : formatMonthDay(new Date());
   return typeLook(
     "On This Day",
     <Field tint={tint} texture={HATCH} />,
     <>
       <p className="text-[clamp(2.5rem,12vw,4.25rem)] font-black leading-none tracking-tight" style={SERIF}>
-        {today}
+        {day}
       </p>
       <ol className="relative mt-6 flex flex-col gap-3.5 before:absolute before:bottom-2 before:left-[1.75rem] before:top-2 before:w-0.5 before:rounded-full before:bg-[color:var(--otd)] before:opacity-40" style={{ "--otd": tint } as CSSProperties}>
         {events.slice(0, ONTHISDAY_SHOWN).map((e, i) => {
@@ -1282,7 +1291,7 @@ function almanacLook(item: AlmanacItem): Look {
     case "holidays":
       return holidaysLook(a.holidays);
     case "onthisday":
-      return onThisDayLook(a.events);
+      return onThisDayLook(a);
     case "wikipedia":
       return wikipediaLook(a.page);
     case "country":
@@ -1472,7 +1481,11 @@ export function ScrollCard({ card, current, linkRef, sparkFor, favoriteSides, ga
 
   const look = lookFor(item, sparkFor, favoriteSides, gameDetail);
   const label = cardLabel(item);
-  const windowClass = cn(WINDOW, look.tone === "theme" ? "bg-background" : "bg-neutral-950");
+  const windowClass = cn(
+    WINDOW,
+    look.tone === "theme" ? "bg-background" : "bg-neutral-950",
+    (item.kind === "story" || item.kind === "marketStory") && "scroll-story",
+  );
   const layers = (
     <Layers bg={look.bg} scrim={look.scrim} className={look.contentClass}>
       {look.content}
@@ -1546,7 +1559,7 @@ export function ScrollCard({ card, current, linkRef, sparkFor, favoriteSides, ga
 }
 
 /** The card's accessible name: its headline, not every label inside it. */
-function cardLabel(item: ScrollItem): string {
+export function cardLabel(item: ScrollItem): string {
   switch (item.kind) {
     case "story":
       return item.title;

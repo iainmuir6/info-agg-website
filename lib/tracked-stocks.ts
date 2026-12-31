@@ -9,6 +9,7 @@ import {
 import { normalizeSymbol } from "@/lib/finnhub-utils";
 import {
   TRACKED_STOCKS_CAP,
+  TRACKED_STOCKS_PER_PERSON,
   type AddStockResult,
   type AddedStock,
   type StockSearchHit,
@@ -35,6 +36,7 @@ function db() {
 type Db = ReturnType<typeof db>;
 
 const CAP_ERROR = "tracked_stocks cap reached";
+const PER_PERSON_ERROR = "tracked_stocks per-person limit reached";
 
 export async function countTracked(client: Db = db()): Promise<number> {
   const { count, error } = await client
@@ -44,7 +46,7 @@ export async function countTracked(client: Db = db()): Promise<number> {
   return count ?? 0;
 }
 
-type StockRow = { id: string; ticker: string; name: string | null; is_core: boolean };
+type StockRow = { id: string; ticker: string; name: string | null; asset_type: string | null; is_core: boolean };
 
 async function latestQuote(client: Db, stockId: string) {
   const { data } = await client
@@ -68,11 +70,18 @@ async function favorite(client: Db, userId: string, stockId: string) {
 
 const FULL = { ok: false, code: "full", message: `Tracking Full (${TRACKED_STOCKS_CAP}/${TRACKED_STOCKS_CAP})` } as const;
 
+const PERSON_FULL = {
+  ok: false,
+  code: "full",
+  message: `Your Limit Is ${TRACKED_STOCKS_PER_PERSON} Added Stocks`,
+} as const;
+
 /**
  * Tracks and favorites in one DB transaction under the tracked_stocks lock
- * (info_agg.track_and_favorite, supabase/15), so a concurrent removal can't
+ * (info_agg.track_and_favorite, supabase/17), so a concurrent removal can't
  * untrack between the two writes and a crash can't leave a cap slot with no
- * favorite. The cap trigger still applies. Returns the tracked count.
+ * favorite. The cap trigger still applies, and the function holds each person
+ * to TRACKED_STOCKS_PER_PERSON. Returns the tracked count.
  */
 async function trackAndFavorite(
   client: Db,
@@ -82,6 +91,7 @@ async function trackAndFavorite(
   const { data, error } = await client.rpc("track_and_favorite", { p_stock: stockId, p_user: userId });
   if (error) {
     if (error.message.includes(CAP_ERROR)) return { error: FULL };
+    if (error.message.includes(PER_PERSON_ERROR)) return { error: PERSON_FULL };
     return { error: { ok: false, code: "error", message: error.message } };
   }
   return { tracked: Number(data ?? 0) };
@@ -119,7 +129,7 @@ export async function addTrackedStock(symbol: string, userId: string): Promise<A
 
   const { data: existing, error: lookupError } = await client
     .from("stocks")
-    .select("id, ticker, name, is_core")
+    .select("id, ticker, name, asset_type, is_core")
     .eq("ticker", ticker)
     .maybeSingle<StockRow>();
   if (lookupError) return { ok: false, code: "error", message: lookupError.message };
@@ -148,6 +158,7 @@ export async function addTrackedStock(symbol: string, userId: string): Promise<A
         stock_id: existing.id,
         ticker: existing.ticker,
         name: existing.name ?? existing.ticker,
+        asset_type: existing.asset_type,
         ...(await latestQuote(client, existing.id)),
       };
       return { ok: true, stock, newlyTracked: false, tracked };
@@ -199,6 +210,7 @@ export async function addTrackedStock(symbol: string, userId: string): Promise<A
       stock_id: stockId,
       ticker,
       name: upserted.name ?? v.stock.name,
+      asset_type: v.assetType,
       current_price: firstQuote.current_price,
       percent_change: firstQuote.percent_change,
     },
@@ -218,19 +230,20 @@ export async function searchStocksForUser(query: string, userId: string): Promis
   if (!q) return { results: [], tracked: await countTracked(client).catch(() => 0), cap: TRACKED_STOCKS_CAP };
 
   const likeSafe = q.replace(/[%_\\,()]/g, "");
-  const [localRes, trackedRes, favRes, finnhubHits] = await Promise.all([
+  const [localRes, trackedRes, favRes, lookup] = await Promise.all([
     client
       .from("stocks")
-      .select("id, ticker, name, is_core")
+      .select("id, ticker, name, asset_type, is_core")
       .ilike("ticker", `${likeSafe}%`)
       .eq("is_active", true)
       .order("ticker")
       .limit(25),
     client.from("tracked_stocks").select("stock_id"),
     client.from("watchlist_stocks").select("stock_id").eq("user_id", userId),
-    searchSymbols(q).catch(() => []),
+    searchSymbols(q).catch(() => null),
   ]);
 
+  const finnhubHits = lookup ?? [];
   const trackedIds = new Set((trackedRes.data ?? []).map((r) => r.stock_id as string));
   const favIds = new Set((favRes.data ?? []).map((r) => r.stock_id as string));
   const local = (localRes.data ?? []) as StockRow[];
@@ -238,7 +251,7 @@ export async function searchStocksForUser(query: string, userId: string): Promis
   // Finnhub hits that already have a stocks row (any, not only prefix matches).
   const hitTickers = finnhubHits.map((h) => h.symbol).filter((t) => !local.some((l) => l.ticker === t));
   const { data: hitRows } = hitTickers.length
-    ? await client.from("stocks").select("id, ticker, name, is_core").in("ticker", hitTickers)
+    ? await client.from("stocks").select("id, ticker, name, asset_type, is_core").in("ticker", hitTickers)
     : { data: [] as StockRow[] };
   const byTicker = new Map<string, StockRow>();
   for (const r of [...local, ...((hitRows ?? []) as StockRow[])]) byTicker.set(r.ticker, r);
@@ -277,5 +290,5 @@ export async function searchStocksForUser(query: string, userId: string): Promis
     push({ ticker: h.symbol, name: row?.name ?? h.description, stockId: row?.id ?? null, status: statusFor(row) });
   }
 
-  return { results: results.slice(0, 8), tracked: trackedIds.size, cap: TRACKED_STOCKS_CAP };
+  return { results: results.slice(0, 8), lookupFailed: !lookup, tracked: trackedIds.size, cap: TRACKED_STOCKS_CAP };
 }

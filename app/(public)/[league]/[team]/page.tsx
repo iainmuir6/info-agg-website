@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient, createStaticClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
 import { leagueBySlug, espnGameUrl, espnTeamUrl } from "@/lib/leagues";
-import { compactStatus, formatGameTime, gameState } from "@/lib/sports-status";
+import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameLinkLabel, gameState, stillToPlay } from "@/lib/sports-status";
 import { FavoriteTeamButton } from "@/components/favorite-team-button";
 import { GameResultsChart, type GameResultBar } from "@/components/game-results-chart";
 import { formatDate } from "@/lib/format-date";
+import { UP_TEXT } from "@/lib/contrast";
+import { counted } from "@/lib/count";
 
 type Score = {
   id: string;
@@ -60,11 +63,15 @@ export default async function TeamPage({
 
   const supabase = await createClient();
 
-  const { data: leagueRow } = await supabase
-    .from("leagues")
-    .select("id, sport, league, display_name")
-    .eq("league", meta.slug)
-    .maybeSingle();
+  const [leagueRes, { data: claimsData }] = await Promise.all([
+    supabase
+      .from("leagues")
+      .select("id, sport, league, display_name")
+      .eq("league", meta.slug)
+      .maybeSingle(),
+    supabase.auth.getClaims(),
+  ]);
+  const leagueRow = rowsOf("leagues", leagueRes);
   if (!leagueRow) notFound();
 
   // Slugs are team abbreviations (e.g. /wnba/DAL). Legacy full-name links
@@ -102,8 +109,9 @@ export default async function TeamPage({
       .order("game_date", { ascending: false })
       .limit(400);
 
-  const { data: abbrevRows } = await byTeam().or(
-    `home_abbrev.eq.${slug},away_abbrev.eq.${slug}`,
+  const abbrevRows = rowsOf(
+    "sports_scores",
+    await byTeam().or(`home_abbrev.eq.${slug},away_abbrev.eq.${slug}`),
   );
 
   let all = (abbrevRows ?? []) as Score[];
@@ -114,7 +122,7 @@ export default async function TeamPage({
       byTeam().eq("home_team", raw),
       byTeam().eq("away_team", raw),
     ]);
-    all = [...((homeRes.data ?? []) as Score[]), ...((awayRes.data ?? []) as Score[])].sort(
+    all = [...((rowsOf("sports_scores", homeRes) ?? []) as Score[]), ...((rowsOf("sports_scores", awayRes) ?? []) as Score[])].sort(
       (a, b) => new Date(b.game_date ?? 0).getTime() - new Date(a.game_date ?? 0).getTime(),
     );
   }
@@ -169,7 +177,14 @@ export default async function TeamPage({
   // there is no pure way to ask "what time is it now" on the server.
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
-  const results = games.filter((g) => gameState(g.status) === "final").slice(0, 30);
+  // A postponed or canceled game sits with the results, up to today, and never under Upcoming.
+  const today = easternDay(new Date(now).toISOString());
+  const results = games
+    .filter((g) => {
+      const state = gameState(g.status);
+      return state === "final" || (!!calledOffLabel(state) && easternDay(g.game_date) <= today);
+    })
+    .slice(0, 30);
 
   // Margin-of-victory strip: every completed game oldest-first, not just the 30
   // in Recent Results. Preseason and prior seasons are excluded to match the
@@ -195,20 +210,22 @@ export default async function TeamPage({
     .reverse();
   const live = games.filter((g) => gameState(g.status) === "live");
   const upcoming = games
-    .filter((g) => gameState(g.status) === "scheduled" && new Date(g.game_date ?? 0).getTime() >= now)
+    .filter((g) => stillToPlay(g, new Date(now)))
     .sort((a, b) => new Date(a.game_date ?? 0).getTime() - new Date(b.game_date ?? 0).getTime())
     .slice(0, 8);
 
-  const { data: claimsData } = await supabase.auth.getClaims();
   const signedIn = !!claimsData?.claims;
   let initialFavorited = false;
   if (signedIn) {
-    const { data: fav } = await supabase
-      .from("watchlist_teams")
-      .select("id")
-      .eq("league_id", leagueRow.id)
-      .eq("team_name", teamName)
-      .maybeSingle();
+    const fav = rowsOf(
+      "watchlist_teams",
+      await supabase
+        .from("watchlist_teams")
+        .select("id")
+        .eq("league_id", leagueRow.id)
+        .eq("team_name", teamName)
+        .maybeSingle(),
+    );
     initialFavorited = !!fav;
   }
 
@@ -235,7 +252,7 @@ export default async function TeamPage({
       <div className="tap-row relative bg-background px-2 py-2 hover:bg-secondary/50 transition-colors">
         {url && (
           <a href={url} target="_blank" rel="noopener noreferrer"
-            aria-label="Open game on ESPN" className="absolute inset-0" />
+            aria-label={gameLinkLabel(g)} className="absolute inset-0" />
         )}
         {/* Grid rather than flex: these cells sit 4-5 up on wide screens, so
             the opponent column has to be able to shrink instead of pushing
@@ -243,12 +260,12 @@ export default async function TeamPage({
         <div className="grid items-center gap-x-1 text-[11px] font-mono overflow-hidden [grid-template-columns:2.6rem_0.8rem_1.3rem_minmax(3.5ch,1fr)_auto]">
           {state === "live" ? (
             <span className="flex flex-col leading-none text-[8px]"
-              style={{ color: "hsl(142 65% 42%)" }} title={g.status_detail ?? "Live"}>
+              style={{ color: UP_TEXT }} title={g.status_detail ?? "Live"}>
               <span className="truncate max-w-full">{liveStatus.top}</span>
               {liveStatus.bottom && <span className="truncate max-w-full">{liveStatus.bottom}</span>}
             </span>
           ) : (
-            <span className="text-[9px] text-muted-foreground truncate flex items-center gap-1">
+            <span className="text-[9px] leading-tight text-muted-foreground whitespace-nowrap flex flex-col items-start">
               {when}
               {isPreseason && (
                 <span className="text-[7px] font-bold px-0.5 border border-muted-foreground/40 text-muted-foreground/70 leading-tight">
@@ -259,7 +276,7 @@ export default async function TeamPage({
           )}
           {state === "final" ? (
             <span className="font-black"
-              style={{ color: won ? "hsl(142 65% 42%)" : lost ? "hsl(0 72% 50%)" : undefined }}>
+              style={{ color: won ? UP_TEXT : lost ? "hsl(0 72% 50%)" : undefined }}>
               {won ? "W" : lost ? "L" : "–"}
             </span>
           ) : (
@@ -275,7 +292,7 @@ export default async function TeamPage({
             <span className="truncate">{oppAbbrev}</span>
           </Link>
           <span className="tabular-nums font-bold text-right whitespace-nowrap">
-            {state === "scheduled" ? tip : `${own ?? "–"}–${opp ?? "–"}`}
+            {state === "scheduled" ? tip : calledOffLabel(state) ?? `${own ?? "–"}–${opp ?? "–"}`}
           </span>
         </div>
       </div>
@@ -354,7 +371,7 @@ export default async function TeamPage({
           {results.length > 0 && (
             <section className="min-w-0">
               <p className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mb-2">
-                Recent Results — {results.length} games
+                Recent Results — {counted(results.length, "game")}
               </p>
               {/* Grid keeps a full schedule compact instead of one row per game */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-border border border-border">

@@ -7,6 +7,7 @@ import { ActivityChart } from "@/components/activity-chart";
 import {
   DIMENSIONS,
   RANGES,
+  breakdownCount,
   getActivityReport,
   isDimension,
   isRangeKey,
@@ -17,6 +18,7 @@ import {
   type RangeKey,
   type Totals,
 } from "@/lib/web-analytics";
+import { UP_TEXT } from "@/lib/contrast";
 
 export const metadata: Metadata = { title: "Activity" };
 
@@ -89,16 +91,17 @@ function bucketLabel(iso: string, bucket: "hour" | "day"): string {
   const d = new Date(iso);
   return bucket === "hour"
     ? d.toLocaleString("en-US", { timeZone: TZ, weekday: "short", hour: "numeric" })
-    : d.toLocaleDateString("en-US", { timeZone: TZ, month: "short", day: "numeric", weekday: "short" });
+    : // A day's total is stamped at midnight UTC, which is still the evening before in New York.
+      d.toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", weekday: "short" });
 }
 
 function delta(now: number, before: number): { text: string; color: string } | null {
-  if (before === 0) return now === 0 ? null : { text: "new", color: "hsl(142 65% 42%)" };
+  if (before === 0) return now === 0 ? null : { text: "new", color: UP_TEXT };
   const pct = ((now - before) / before) * 100;
   const rounded = Math.abs(pct) < 10 ? pct.toFixed(1) : Math.round(pct).toString();
   if (Math.abs(pct) < 0.05) return { text: "±0%", color: "hsl(0 0% 50%)" };
   return pct > 0
-    ? { text: `▲ ${rounded}%`, color: "hsl(142 65% 42%)" }
+    ? { text: `▲ ${rounded}%`, color: UP_TEXT }
     : { text: `▼ ${rounded.replace("-", "")}%`, color: "hsl(0 72% 51%)" };
 }
 
@@ -355,7 +358,7 @@ function Report({
 }) {
   const { totals, previous, series, breakdowns, bucket } = report;
   const perVisitor = (t: Totals) => (t.visitors > 0 ? t.pageviews / t.visitors : 0);
-  const topPage = breakdowns.requestPath[0];
+  const topPage = breakdowns.requestPath.find((r) => r.key !== "Others");
   const topReferrer = breakdowns.referrerHostname.find((r) => r.key !== "(none)" && r.key !== "Others");
   const mobile = breakdowns.deviceType.find((r) => r.key.toLowerCase() === "mobile")?.pageviews ?? 0;
 
@@ -402,7 +405,7 @@ function Report({
             {[
               ["Top page", topPage ? `${topPage.key} · ${topPage.pageviews.toLocaleString()}` : "—"],
               ["Top referrer", topReferrer ? `${topReferrer.key} · ${topReferrer.pageviews.toLocaleString()}` : "Direct only"],
-              ["Countries", breakdowns.country.filter((r) => r.key !== "Others").length.toLocaleString()],
+              ["Countries", breakdownCount(breakdowns.country)],
               ["Previous period", `${previous.pageviews.toLocaleString()} views · ${previous.visitors.toLocaleString()} visitors`],
             ].map(([k, v]) => (
               <div key={k} className="min-w-0">
@@ -427,7 +430,7 @@ function Report({
             accent={accent}
             meta={
               <span className="text-[9px] font-mono text-muted-foreground tracking-wider tabular-nums">
-                {breakdowns[dim].length} values
+                {breakdownCount(breakdowns[dim])} {breakdowns[dim].length === 1 ? "value" : "values"}
               </span>
             }
           >

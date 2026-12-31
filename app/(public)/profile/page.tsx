@@ -3,6 +3,8 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
+import { quoteNumber } from "@/lib/price";
 import { isSuperAdmin } from "@/lib/rbac";
 import { UpdatePasswordForm } from "@/components/update-password-form";
 import { UpdateDisplayNameForm } from "@/components/update-display-name-form";
@@ -27,6 +29,7 @@ import { EtlTriggerButton } from "@/components/etl-trigger";
 import { formatDateLong } from "@/lib/format-date";
 import { leagueLabel } from "@/lib/leagues";
 import { OwnerMark } from "@/components/owner-mark";
+import { GOLD_TEXT, accentText } from "@/lib/contrast";
 
 export const metadata: Metadata = { title: "Profile" };
 
@@ -82,14 +85,14 @@ export default async function ProfilePage() {
   let latestRun: EtlRun | null = null;
   if (admin) {
     /* eslint-disable @typescript-eslint/no-explicit-any */
-    const { data: r } = (await supabase
+    const r = rowsOf("etl_runs", (await supabase
       .from("etl_runs")
       .select(
         "id, status, tier, triggered_by, started_at, finished_at, duration_seconds, stats, errors, cleanup",
       )
       .order("started_at", { ascending: false })
       .limit(1)
-      .maybeSingle()) as { data: any };
+      .maybeSingle()) as { data: any; error: { message: string } | null });
     if (r) {
       latestRun = {
         id: r.id,
@@ -116,7 +119,7 @@ export default async function ProfilePage() {
     await Promise.all([
       supabase
         .from("watchlist_stocks")
-        .select("id, stock_id, stocks(ticker, name, stock_quotes(current_price, percent_change, quote_timestamp))")
+        .select("id, stock_id, stocks(ticker, name, asset_type, stock_quotes(current_price, percent_change, quote_timestamp))")
         .eq("user_id", userId)
         .order("added_at", { ascending: true })
         .order("quote_timestamp", { ascending: false, referencedTable: "stocks.stock_quotes" })
@@ -141,7 +144,7 @@ export default async function ProfilePage() {
     ]);
 
   /* eslint-disable @typescript-eslint/no-explicit-any */
-  const stocks: FavoriteStock[] = (watchlistStocksRes.data ?? []).map((row: any) => {
+  const stocks: FavoriteStock[] = (rowsOf("watchlist_stocks", watchlistStocksRes) ?? []).map((row: any) => {
     const quotes = (row.stocks?.stock_quotes ?? []).sort(
       (a: any, b: any) => new Date(b.quote_timestamp).getTime() - new Date(a.quote_timestamp).getTime()
     );
@@ -150,12 +153,13 @@ export default async function ProfilePage() {
       stock_id: row.stock_id,
       ticker: row.stocks?.ticker ?? "",
       name: row.stocks?.name ?? "",
-      current_price: latest ? parseFloat(latest.current_price) : null,
-      percent_change: latest ? parseFloat(latest.percent_change) : null,
+      asset_type: row.stocks?.asset_type ?? null,
+      current_price: quoteNumber(latest?.current_price),
+      percent_change: quoteNumber(latest?.percent_change),
     };
   });
 
-  const favoriteTeams: FavoriteTeamRow[] = (favoriteTeamsRes.data ?? []).map((row: any) => ({
+  const favoriteTeams: FavoriteTeamRow[] = (rowsOf("watchlist_teams", favoriteTeamsRes) ?? []).map((row: any) => ({
     id: row.id,
     team_name: row.team_name,
     league: row.leagues?.league ?? "",
@@ -183,7 +187,7 @@ export default async function ProfilePage() {
               <p className="text-[8px] font-mono tracking-widest text-muted-foreground uppercase">Role</p>
               <p
                 className="text-[10px] font-mono tracking-wider uppercase font-bold mt-0.5"
-                style={{ color: admin ? "hsl(45 90% 52%)" : "hsl(220 90% 52%)" }}
+                style={{ color: admin ? GOLD_TEXT : "hsl(220 90% 52%)" }}
               >
                 {admin ? "Super Admin" : "User"}
               </p>
@@ -206,7 +210,7 @@ export default async function ProfilePage() {
           <FavoritesPanel
             initialStocks={stocks}
             initialTeams={favoriteTeams}
-            initialPodcasts={watchlistPodcastsRes.data ?? []}
+            initialPodcasts={rowsOf("watchlist_podcasts", watchlistPodcastsRes) ?? []}
             initialTracked={trackedRes.error ? null : (trackedRes.count ?? 0)}
           />
 
@@ -272,7 +276,7 @@ export default async function ProfilePage() {
                     <span
                       className="text-[9px] font-mono tracking-widest uppercase font-bold px-1.5 py-0.5 border"
                       style={{
-                        color: STATUS_COLOR[latestRun.status] ?? "hsl(0 0% 50%)",
+                        color: accentText(STATUS_COLOR[latestRun.status] ?? "hsl(0 0% 50%)"),
                         borderColor: STATUS_COLOR[latestRun.status] ?? "hsl(0 0% 50%)",
                       }}
                     >
@@ -293,6 +297,7 @@ export default async function ProfilePage() {
           )}
         </div>
 
+        <div id="layout">
         <SectionCard title="Command Center Layout" accent="hsl(220 90% 52%)">
           {homePrefsRes.error ? (
             <p className="px-3 py-2.5 text-[11px] font-mono text-red-500">Couldn&apos;t load your layout.</p>
@@ -303,6 +308,7 @@ export default async function ProfilePage() {
             />
           )}
         </SectionCard>
+        </div>
       </div>
     </div>
   );

@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { accentText } from "@/lib/contrast";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
 import { isSuperAdmin } from "@/lib/rbac";
 import { OwnerMark } from "@/components/owner-mark";
 import { EtlTriggerButton } from "@/components/etl-trigger";
@@ -36,14 +38,14 @@ const HISTORY_SHOWN = 12;
 
 async function getRuns(): Promise<EtlRun[]> {
   const supabase = await createClient();
-  const { data } = await supabase
+  const res = await supabase
     .from("etl_runs")
     .select("id, status, tier, triggered_by, started_at, finished_at, duration_seconds, stats, errors, cleanup")
     .order("started_at", { ascending: false })
     .limit(RUN_LOOKBACK);
 
   /* eslint-disable @typescript-eslint/no-explicit-any */
-  return (data ?? []).map((r: any) => ({
+  return (rowsOf("etl_runs", res) ?? []).map((r: any) => ({
     id: r.id,
     status: r.status,
     tier: r.tier,
@@ -143,7 +145,7 @@ function StatusPill({ status }: { status: string }) {
   return (
     <span
       className="text-[9px] font-mono tracking-widest uppercase font-bold px-1.5 py-0.5 border"
-      style={{ color, borderColor: color }}
+      style={{ color: accentText(color), borderColor: color }}
     >
       {status}
     </span>

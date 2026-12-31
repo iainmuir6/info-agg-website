@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { getAuthCallbackUrl } from "@/lib/site-url";
+import { getAuthCallbackUrl, withNext } from "@/lib/site-url";
 import {
   AuthError,
   AuthField,
@@ -12,11 +12,15 @@ import {
   AuthPanel,
   AuthSubmit,
 } from "@/components/auth/auth-ui";
+import { GOLD_TEXT } from "@/lib/contrast";
 
 export function SignUpForm({
+  next,
   className,
   ...props
-}: React.ComponentPropsWithoutRef<"div">) {
+}: React.ComponentPropsWithoutRef<"div"> & {
+  next?: string;
+}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [repeatPassword, setRepeatPassword] = useState("");
@@ -40,14 +44,20 @@ export function SignUpForm({
     }
 
     try {
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
-          emailRedirectTo: `${getAuthCallbackUrl()}?next=${encodeURIComponent("/")}`,
+          emailRedirectTo: withNext(getAuthCallbackUrl(), next ?? "/"),
         },
       });
       if (error) throw error;
+      // Signed in already when the project confirms on its own: there is no email to go and check.
+      if (data.session) {
+        router.push(next ?? "/");
+        router.refresh();
+        return;
+      }
       router.push("/auth/sign-up-success");
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "An error occurred");
@@ -64,7 +74,7 @@ export function SignUpForm({
         description="One account, one dashboard — pick the teams, tickers and podcasts you follow and the front page rearranges around them."
         footer={
           <>
-            Already registered? <AuthLink href="/auth/login">Sign in</AuthLink>
+            Already registered? <AuthLink href={withNext("/auth/login", next)}>Sign in</AuthLink>
           </>
         }
       >
@@ -95,7 +105,10 @@ export function SignUpForm({
             required
             revealable
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              setError(null);
+            }}
           />
 
           <AuthField
@@ -107,13 +120,16 @@ export function SignUpForm({
             placeholder="••••••••"
             required
             value={repeatPassword}
-            onChange={(e) => setRepeatPassword(e.target.value)}
+            onChange={(e) => {
+              setRepeatPassword(e.target.value);
+              setError(null);
+            }}
           />
 
           {mismatch && !error && (
             <p
               className="text-[10px] font-mono tracking-wider uppercase"
-              style={{ color: "hsl(45 90% 45%)" }}
+              style={{ color: GOLD_TEXT }}
             >
               Passwords do not match yet
             </p>

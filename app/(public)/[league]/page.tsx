@@ -2,18 +2,38 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getFavorites, gameIsFavorite, favoritesFirst, byDayThenFavorites, teamKey } from "@/lib/favorites";
+import { rowsOf } from "@/lib/supabase/read";
+import { getFavorites, favoriteTeamNamesForLeague, gameIsFavorite, favoritesFirst, byDayThenFavorites, teamKey } from "@/lib/favorites";
 import { FavoriteStar } from "@/components/favorite-star";
 import { LEAGUES, leagueBySlug, espnGameUrl } from "@/lib/leagues";
-import { compactStatus, formatGameTime, gameState } from "@/lib/sports-status";
+import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameLinkLabel, gameState, stillToPlay, wholeDays } from "@/lib/sports-status";
 import { latestSeasonOnly, groupStandings, type StandingRow } from "@/lib/standings";
 import { formatDate } from "@/lib/format-date";
+import { UP_TEXT } from "@/lib/contrast";
+import { counted } from "@/lib/count";
 
 // Top-level league routes: /nba, /wnba, /mlb … Static routes (/news, /markets,
 // /economy …) take precedence over this dynamic segment; anything not in the
 // league registry 404s.
 export function generateStaticParams() {
   return LEAGUES.map((l) => ({ league: l.slug }));
+}
+
+/** Leagues whose table is decided by points, not win percentage. */
+const RANKED_BY_POINTS = new Set(["eng.1", "nhl"]);
+
+/** Games shown each side of now, before the last day is filled out; and how many rows are read to fill it (a big college
+ *  day is 100+ games). */
+const MIN_GAMES = 24;
+const GAMES_READ = 300;
+/** A favorite team's nearest games each side of now, read by name so a busy day never leaves them out. */
+const FAVORITE_GAMES = 8;
+
+/** Both lists in one, each game once, in date order. */
+function withFavorites(games: Score[], favoriteGames: Score[], direction: 1 | -1): Score[] {
+  const have = new Set(games.map((g) => g.id));
+  const at = (g: Score) => new Date(g.game_date ?? 0).getTime();
+  return [...games, ...favoriteGames.filter((g) => !have.has(g.id))].sort((a, b) => (at(a) - at(b)) * direction);
 }
 
 type Score = {
@@ -49,11 +69,14 @@ export default async function LeaguePage({
 
   const supabase = await createClient();
 
-  const { data: leagueRow } = await supabase
-    .from("leagues")
-    .select("id, sport, league, display_name")
-    .eq("league", meta.slug)
-    .maybeSingle();
+  const leagueRow = rowsOf(
+    "leagues",
+    await supabase
+      .from("leagues")
+      .select("id, sport, league, display_name")
+      .eq("league", meta.slug)
+      .maybeSingle(),
+  );
 
   if (!leagueRow) notFound();
 
@@ -67,21 +90,36 @@ export default async function LeaguePage({
   const STANDING_COLS =
     "team_name, team_abbrev, logo, conference, division, wins, losses, ties, win_percent, games_behind, streak, playoff_seed, point_differential, points, rank, season";
 
-  const [playedRes, upcomingRes, newsRes, standingsRes] = await Promise.all([
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const favorites = await getFavorites(supabase, claimsData?.claims?.sub as string | undefined);
+  const isFavTeam = (name: string) => favorites.teams.has(teamKey(meta.slug, name));
+
+  const playedGames = () =>
     supabase
       .from("sports_scores")
       .select(SCORE_COLS)
       .eq("league_id", leagueRow.id)
       .lte("game_date", nowIso)
-      .order("game_date", { ascending: false })
-      .limit(24),
+      .order("game_date", { ascending: false });
+  const upcomingGames = () =>
     supabase
       .from("sports_scores")
       .select(SCORE_COLS)
       .eq("league_id", leagueRow.id)
       .gt("game_date", nowIso)
-      .order("game_date", { ascending: true })
-      .limit(24),
+      .order("game_date", { ascending: true });
+  // Names are held lowercased, hence ilike; quoted, because a name may hold a comma or a bracket.
+  const favoriteFilter = [...favoriteTeamNamesForLeague(favorites, meta.slug)]
+    .map((n) => `"${n.replace(/["\\]/g, "\\$&")}"`)
+    .flatMap((n) => [`home_team.ilike.${n}`, `away_team.ilike.${n}`])
+    .join(",");
+  const none = Promise.resolve({ data: [], error: null });
+
+  const [playedRes, upcomingRes, favPlayedRes, favUpcomingRes, newsRes, standingsRes] = await Promise.all([
+    playedGames().limit(GAMES_READ),
+    upcomingGames().limit(GAMES_READ),
+    favoriteFilter ? playedGames().or(favoriteFilter).limit(FAVORITE_GAMES) : none,
+    favoriteFilter ? upcomingGames().or(favoriteFilter).limit(FAVORITE_GAMES) : none,
     supabase
       .from("sports_news")
       .select("id, title, description, url, image_url, published_at")
@@ -94,42 +132,51 @@ export default async function LeaguePage({
       .eq("league_id", leagueRow.id),
   ]);
 
-  const played = (playedRes.data ?? []) as Score[];
-  const upcoming = (upcomingRes.data ?? []) as Score[];
-  const news = newsRes.data ?? [];
+  const games = (res: Parameters<typeof rowsOf>[1]) => (rowsOf("sports_scores", res) ?? []) as Score[];
+  const played = withFavorites(wholeDays(games(playedRes), GAMES_READ, MIN_GAMES), games(favPlayedRes), -1);
+  const upcoming = withFavorites(wholeDays(games(upcomingRes), GAMES_READ, MIN_GAMES), games(favUpcomingRes), 1);
+  const news = rowsOf("sports_news", newsRes) ?? [];
   const scores = [...played, ...upcoming];
-  const standingsGroups = groupStandings(latestSeasonOnly((standingsRes.data ?? []) as StandingRow[]));
+  const standings = latestSeasonOnly((rowsOf("sports_standings", standingsRes) ?? []) as StandingRow[]);
+  const standingsGroups = groupStandings(standings);
 
   // Scores = games that have actually been played or are in progress.
   // A game whose start time has passed but that ESPN still reports as
   // Scheduled (a postponement, or a row we have not refreshed yet) is NOT a
   // result — it was previously shown under "Recent Results" with no score.
-  const { data: claimsData } = await supabase.auth.getClaims();
-  const favorites = await getFavorites(supabase, claimsData?.claims?.sub as string | undefined);
-  const isFavTeam = (name: string) => favorites.teams.has(teamKey(meta.slug, name));
 
   // Day is the primary sort; favorites only break ties within the same day.
   const isFavGame = (g: Score) => gameIsFavorite(favorites, meta.slug, g);
+  // A postponed or canceled game sits with its day's scores, up to today, and never in the schedule.
+  const today = easternDay(nowIso);
+  const calledOffToday = upcoming.filter(
+    (s) => calledOffLabel(gameState(s.status)) && easternDay(s.game_date) <= today,
+  );
   const finished = byDayThenFavorites(
-    played.filter((s) => gameState(s.status) !== "scheduled"),
+    [...played.filter((s) => gameState(s.status) !== "scheduled"), ...calledOffToday],
     (s) => s.game_date,
     isFavGame,
     "desc",
   );
-  const unplayed = played.filter((s) => gameState(s.status) === "scheduled");
-  // Anything past its start time but still unplayed belongs with the schedule.
+  // Anything past its start time today (or last night) but still unplayed belongs with the schedule. `played` is newest first.
   const schedule = byDayThenFavorites(
-    [...unplayed, ...upcoming],
+    [
+      ...played.toReversed().filter((s) => stillToPlay(s, nowIso)),
+      ...upcoming.filter((s) => !calledOffLabel(gameState(s.status))),
+    ],
     (s) => s.game_date,
     isFavGame,
     "asc",
   );
 
-  // Teams seen in this league's games, for the directory
+  // The directory: every team in the standings, or those seen in the games when the league has none.
   const teamMap = new Map<string, string>(); // name → abbrev
-  for (const s of scores) {
-    if (s.home_team) teamMap.set(s.home_team, s.home_abbrev ?? s.home_team.slice(0, 3).toUpperCase());
-    if (s.away_team) teamMap.set(s.away_team, s.away_abbrev ?? s.away_team.slice(0, 3).toUpperCase());
+  for (const t of standings) if (t.team_name) teamMap.set(t.team_name, t.team_abbrev);
+  if (teamMap.size === 0) {
+    for (const s of scores) {
+      if (s.home_team) teamMap.set(s.home_team, s.home_abbrev ?? s.home_team.slice(0, 3).toUpperCase());
+      if (s.away_team) teamMap.set(s.away_team, s.away_abbrev ?? s.away_team.slice(0, 3).toUpperCase());
+    }
   }
   const teams = favoritesFirst(
     [...teamMap.entries()].sort(([a], [b]) => a.localeCompare(b)),
@@ -137,9 +184,12 @@ export default async function LeaguePage({
   );
 
   const accent = meta.accent;
+  const byPoints = RANKED_BY_POINTS.has(meta.slug);
 
   function GameCell({ g }: { g: Score }) {
     const state = gameState(g.status);
+    const calledOff = calledOffLabel(state, true);
+    const noScore = state === "scheduled" || !!calledOff;
     const url = g.event_id ? espnGameUrl(meta!.slug, g.event_id) : null;
     const away = (g.away_abbrev ?? g.away_team.slice(0, 3)).toUpperCase();
     const home = (g.home_abbrev ?? g.home_team.slice(0, 3)).toUpperCase();
@@ -155,7 +205,7 @@ export default async function LeaguePage({
       <div className="tap-row relative bg-background px-2 py-2 hover:bg-secondary/50 transition-colors">
         {url && (
           <a href={url} target="_blank" rel="noopener noreferrer"
-            aria-label="Open game on ESPN" className="absolute inset-0" />
+            aria-label={gameLinkLabel(g)} className="absolute inset-0" />
         )}
         {/* One grid across the row: the container allocates width and the
             team columns truncate under pressure. Fixed ch widths overflowed
@@ -172,13 +222,13 @@ export default async function LeaguePage({
             <FavoriteStar show={isFavTeam(g.away_team)} />
           </Link>
           <span className={`text-right tabular-nums ${state === "final" && !awayWon ? "text-muted-foreground" : "font-bold"}`}>
-            {state === "scheduled" ? "" : g.away_score ?? ""}
+            {noScore ? "" : g.away_score ?? ""}
           </span>
           <span className="text-[8px] text-center text-muted-foreground/50">
-            {state === "scheduled" ? "@" : "–"}
+            {noScore ? "@" : "–"}
           </span>
           <span className={`text-left tabular-nums ${state === "final" && !homeWon ? "text-muted-foreground" : "font-bold"}`}>
-            {state === "scheduled" ? "" : g.home_score ?? ""}
+            {noScore ? "" : g.home_score ?? ""}
           </span>
           <Link href={`/${meta!.slug}/${home}`}
             className={`relative z-10 flex items-center justify-start gap-1 font-black hover:underline text-left truncate ${state === "final" && !homeWon ? "text-muted-foreground" : ""}`}>
@@ -191,13 +241,13 @@ export default async function LeaguePage({
           </Link>
           {state === "live" ? (
             <span className="flex flex-col items-end leading-none text-[8px]"
-              style={{ color: "hsl(142 65% 42%)" }} title={g.status_detail ?? "Live"}>
+              style={{ color: UP_TEXT }} title={g.status_detail ?? "Live"}>
               <span className="truncate max-w-full">{liveStatus.top}</span>
               {liveStatus.bottom && <span className="truncate max-w-full">{liveStatus.bottom}</span>}
             </span>
           ) : (
             <span className="text-[8px] uppercase text-muted-foreground text-right truncate">
-              {state === "final" ? "Final" : tip}
+              {state === "final" ? "Final" : calledOff ?? tip}
             </span>
           )}
         </div>
@@ -210,12 +260,12 @@ export default async function LeaguePage({
       <div>
         <div className="rule-double mb-3" />
         <div className="flex items-baseline justify-between flex-wrap gap-2">
-          <h2 className="text-2xl font-black tracking-tight" style={{ fontFamily: "Georgia, serif" }}>
+          <h1 className="text-2xl font-black tracking-tight" style={{ fontFamily: "Georgia, serif" }}>
             <span style={{ color: accent }}>◉</span> {leagueRow.display_name}
-          </h2>
+          </h1>
           <div className="flex items-center gap-3">
             <span className="text-xs font-mono text-muted-foreground">
-              {scores.length} games · {news.length} articles
+              {counted(finished.length + schedule.length, "game")} · {counted(news.length, "article")}
             </span>
             <a
               href={`https://www.espn.com/${meta.espn}/`}
@@ -252,13 +302,13 @@ export default async function LeaguePage({
                 <table className="w-full text-[11px] font-mono">
                   <thead>
                     <tr className="text-muted-foreground text-[9px] uppercase">
-                      <th className="text-left font-normal px-3 py-1">Team</th>
+                      <th className="w-full text-left font-normal px-3 py-1">Team</th>
                       <th className="text-right font-normal px-1.5 py-1">W</th>
                       <th className="text-right font-normal px-1.5 py-1">L</th>
                       {group.teams.some((t) => t.ties != null) && (
                         <th className="text-right font-normal px-1.5 py-1">T</th>
                       )}
-                      <th className="text-right font-normal px-1.5 py-1">PCT</th>
+                      <th className="text-right font-normal px-1.5 py-1">{byPoints ? "PTS" : "PCT"}</th>
                       <th className="text-right font-normal px-3 py-1">GB</th>
                       <th className="text-right font-normal px-3 py-1">Streak</th>
                     </tr>
@@ -266,7 +316,8 @@ export default async function LeaguePage({
                   <tbody>
                     {group.teams.map((t) => (
                       <tr key={t.team_abbrev} className="border-t border-border hover:bg-secondary/50">
-                        <td className="px-3 py-1.5 truncate">
+                        {/* max-w-0: the name takes what the numbers leave and truncates, instead of widening the table. */}
+                        <td className="w-full max-w-0 px-3 py-1.5">
                           <Link href={`/${meta!.slug}/${t.team_abbrev}`} className="flex items-center gap-1.5 hover:underline">
                             {t.logo && (
                               // eslint-disable-next-line @next/next/no-img-element
@@ -282,10 +333,10 @@ export default async function LeaguePage({
                           <td className="text-right px-1.5 py-1.5 tabular-nums">{t.ties ?? "–"}</td>
                         )}
                         <td className="text-right px-1.5 py-1.5 tabular-nums">
-                          {t.win_percent != null
-                            ? t.win_percent.toFixed(3).replace(/^0/, "")
-                            : t.points != null
-                              ? t.points
+                          {byPoints
+                            ? t.points ?? "–"
+                            : t.win_percent != null
+                              ? t.win_percent.toFixed(3).replace(/^0/, "")
                               : "–"}
                         </td>
                         <td className="text-right px-3 py-1.5 text-muted-foreground">{t.games_behind ?? "–"}</td>

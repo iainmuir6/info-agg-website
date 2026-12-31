@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ThumbImage } from "@/components/thumb-image";
 import { createClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
 import {
   SPOTIFY_HOME_PLAYLISTS,
   SPOTIFY_EMBED_ALLOW,
@@ -11,7 +12,8 @@ import {
 import { buildPodcastList } from "@/lib/podcast-list";
 import { FavoritePodcastButton } from "@/components/favorite-podcast-button";
 import { CollapsibleSection } from "@/components/collapsible-section";
-import { formatDuration, formatViews } from "@/lib/media-format";
+import { formatDuration, formatViews, hoursAgo, VIDEO_FRESH_H } from "@/lib/media-format";
+import { counted } from "@/lib/count";
 
 export const metadata: Metadata = { title: "Media" };
 
@@ -28,13 +30,14 @@ type YouTubeVideo = {
 };
 
 async function getMediaData(supabase: Awaited<ReturnType<typeof createClient>>) {
-  const { data } = await supabase
+  const res = await supabase
     .from("youtube_videos")
     .select("id, video_id, title, channel_title, thumbnail_url, published_at, view_count, like_count, duration")
+    .gte("fetched_at", hoursAgo(VIDEO_FRESH_H))
     .order("view_count", { ascending: false })
     .limit(30);
 
-  return { videos: (data ?? []) as YouTubeVideo[] };
+  return { videos: (rowsOf("youtube_videos", res) ?? []) as YouTubeVideo[] };
 }
 
 export default async function MediaPage() {
@@ -44,9 +47,12 @@ export default async function MediaPage() {
   const { data: claimsData } = await supabase.auth.getClaims();
   const signedIn = !!claimsData?.claims;
   const userId = claimsData?.claims?.sub as string | undefined;
-  const { data: favoriteRows } = signedIn
-    ? await supabase.from("watchlist_podcasts").select("show_id, name, image_url").eq("user_id", userId!)
-    : { data: null };
+  const favoriteRows = signedIn
+    ? rowsOf(
+        "watchlist_podcasts",
+        await supabase.from("watchlist_podcasts").select("show_id, name, image_url").eq("user_id", userId!),
+      )
+    : null;
   const podcasts = buildPodcastList(favoriteRows ?? []);
 
   const hasYouTube = videos.length > 0;
@@ -58,14 +64,14 @@ export default async function MediaPage() {
       <div>
         <div className="rule-double mb-3" />
         <div className="flex items-baseline justify-between">
-          <h2
+          <h1
             className="text-2xl font-black tracking-tight"
             style={{ fontFamily: "Georgia, serif" }}
           >
             <span style={{ color: "hsl(340 78% 50%)" }}>◎</span> MEDIA
-          </h2>
+          </h1>
           <span className="text-xs font-mono text-muted-foreground">
-            {videos.length} videos
+            {counted(videos.length, "video")}
           </span>
         </div>
         <p className="text-xs font-mono text-muted-foreground mt-1 tracking-wider">
@@ -91,7 +97,7 @@ export default async function MediaPage() {
             <CollapsibleSection
               title="▶ YouTube — Trending"
               accent="hsl(0 72% 50%)"
-              meta={`${videos.length} videos`}
+              meta={counted(videos.length, "video")}
             >
               <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {videos.map((v) => {
@@ -150,7 +156,7 @@ export default async function MediaPage() {
           <CollapsibleSection
             title="🎙 Top Podcasts"
             accent="hsl(142 65% 42%)"
-            meta={`${podcasts.length} shows`}
+            meta={counted(podcasts.length, "show")}
           >
             <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {podcasts.map((p) => (

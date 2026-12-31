@@ -18,7 +18,7 @@ function PageHeader() {
 
 export default function NewsLoading() {
   return (
-    <div className="px-6 py-6 space-y-6">
+    <div className="px-3 sm:px-6 py-4 sm:py-6 space-y-6">
       <PageHeader />
       {/* Filter chips */}
       <div className="flex flex-wrap gap-2">

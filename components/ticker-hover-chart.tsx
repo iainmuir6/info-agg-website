@@ -5,19 +5,26 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { LineChart, type ChartPoint } from "@/components/line-chart";
-import { formatDate } from "@/lib/format-date";
+import { formatQuoteDay } from "@/lib/format-date";
+import { formatPercent, formatPrice, priceDigits, quoteNumber } from "@/lib/price";
+import { hasRealMouse } from "@/lib/real-mouse";
+import { latestPerDay } from "@/lib/quotes";
+import { accentText } from "@/lib/contrast";
 
 type Cached = {
   points: ChartPoint[];
   price: number | null;
   pct: number | null;
   name: string | null;
+  assetType: string | null;
 };
 
 const cache = new Map<string, Cached>();
 
-/** Quotes the chart draws. */
+/** Days the chart draws, one quote each. */
 const CHART_POINTS = 40;
+/** The syncs store up to 16 quotes a day (vercel.json), so this many rows fill the chart. */
+const CHART_ROWS = CHART_POINTS * 16;
 
 const CARD_W = 260;
 /** Only used to decide which side has room; the popup is anchored with a
@@ -40,7 +47,6 @@ export function TickerHoverChart({
   href,
   wrapperClassName,
   displayName,
-  currency = true,
   tabIndex,
 }: {
   ticker: string;
@@ -51,8 +57,6 @@ export function TickerHoverChart({
   /** Heading text when the raw ticker is not the useful name — forex passes
    *  "USD to Euro" for USDEUR. Defaults to the ticker. */
   displayName?: string;
-  /** false for exchange rates, which are a ratio and not a dollar amount. */
-  currency?: boolean;
   /** -1 for a repeated copy that the keyboard should skip. */
   tabIndex?: number;
 }) {
@@ -90,29 +94,27 @@ export function TickerHoverChart({
       const supabase = createClient();
       const { data: row, error } = await supabase
         .from("stocks")
-        .select("name, stock_quotes(current_price, percent_change, quote_timestamp)")
+        .select("name, asset_type, stock_quotes(current_price, percent_change, quote_timestamp)")
         .eq("ticker", ticker)
         .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
-        .limit(CHART_POINTS, { referencedTable: "stock_quotes" })
+        .limit(CHART_ROWS, { referencedTable: "stock_quotes" })
         .maybeSingle();
       if (error) throw error;
 
       /* eslint-disable @typescript-eslint/no-explicit-any */
-      const quotes = (((row as any)?.stock_quotes ?? []) as any[])
-        .slice()
-        .sort(
-          (a, b) => new Date(a.quote_timestamp).getTime() - new Date(b.quote_timestamp).getTime(),
-        );
-      const points: ChartPoint[] = quotes.map((q) => ({
-        label: formatDate(q.quote_timestamp),
-        value: parseFloat(String(q.current_price)),
-      }));
+      const assetType = ((row as any)?.asset_type as string | null) ?? null;
+      const quotes = latestPerDay(((row as any)?.stock_quotes ?? []) as any[]).slice(-CHART_POINTS);
+      const points: ChartPoint[] = quotes.flatMap((q) => {
+        const value = quoteNumber(q.current_price);
+        return value == null ? [] : [{ label: formatQuoteDay(q.quote_timestamp, assetType), value }];
+      });
       const last = quotes[quotes.length - 1];
       const payload: Cached = {
         points,
-        price: last ? parseFloat(String(last.current_price)) : null,
-        pct: last ? parseFloat(String(last.percent_change)) : null,
+        price: quoteNumber(last?.current_price),
+        pct: quoteNumber(last?.percent_change),
         name: ((row as any)?.name as string | null) ?? null,
+        assetType,
       };
       /* eslint-enable @typescript-eslint/no-explicit-any */
       cache.set(ticker, payload);
@@ -125,14 +127,7 @@ export function TickerHoverChart({
   }, [ticker]);
 
   function show() {
-    // Touch taps emulate mouseenter but frequently never emit mouseleave, so
-    // a popup opened here would stay open. Restrict it to real pointers.
-    if (
-      typeof window !== "undefined" &&
-      !window.matchMedia("(hover: hover) and (pointer: fine)").matches
-    ) {
-      return;
-    }
+    if (!hasRealMouse()) return;
     cancelClose();
     // Short delay so sweeping the cursor across a row doesn't fire a fetch.
     timer.current = setTimeout(() => {
@@ -191,11 +186,10 @@ export function TickerHoverChart({
           <span className="text-[11px] font-mono font-black">{displayName ?? ticker}</span>
           {data?.price != null && (
             <span className="text-[11px] font-mono tabular-nums">
-              {currency ? `$${data.price.toFixed(2)}` : data.price.toFixed(data.price >= 10 ? 2 : 4)}
+              {formatPrice(data.price, data.assetType)}
               {pct != null && (
-                <span className="ml-1 font-bold" style={{ color }}>
-                  {up ? "+" : ""}
-                  {pct.toFixed(2)}%
+                <span className="ml-1 font-bold" style={{ color: accentText(color) }}>
+                  {formatPercent(pct)}
                 </span>
               )}
             </span>
@@ -211,13 +205,13 @@ export function TickerHoverChart({
             <LineChart
               points={data.points}
               height={130}
-              precision={2}
+              precision={priceDigits(data.price ?? 0, data.assetType)}
               color={color}
               ariaLabel={`${displayName ?? ticker} recent price history`}
             />
           ) : (
             <p className="text-[10px] font-mono text-muted-foreground py-8 text-center">
-              No price history yet
+              No Price History Yet
             </p>
           )}
         </div>
@@ -235,13 +229,12 @@ export function TickerHoverChart({
       className={`tap-row ${wrapperClassName ?? "relative inline-flex items-center"}`}
       onMouseEnter={show}
       onMouseLeave={hide}
+      // The popup is a child here in React's eyes, so coming back from it onto the ticker is no `mouseenter`; `mouseover`
+      // still fires, after the popup's leave, and calls off the close that leave began.
+      onMouseOver={cancelClose}
+      data-chart-open={open || undefined}
       onFocus={() => {
-        if (
-          typeof window !== "undefined" &&
-          !window.matchMedia("(hover: hover) and (pointer: fine)").matches
-        ) {
-          return;
-        }
+        if (!hasRealMouse()) return;
         place();
         setOpen(true);
         load();

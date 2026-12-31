@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
 import { asDay, asWeek, type AiSummaries } from "@/lib/ai-summary-parse";
 
 /** Typed access to the two AI briefings in `info_agg.misc_content`.
@@ -25,16 +26,17 @@ export {
   type WeekSummary,
 } from "@/lib/ai-summary-parse";
 
+/** Throws when the read fails, so a failure is never drawn as "no briefing yet". */
 export async function getAiSummaries(
   supabase?: Awaited<ReturnType<typeof createClient>>
 ): Promise<AiSummaries> {
   const client = supabase ?? (await createClient());
-  const { data } = await client
+  const res = await client
     .from("misc_content")
     .select("key, payload")
     .eq("kind", "summary");
 
-  const rows = (data ?? []) as { key: string; payload: unknown }[];
+  const rows = (rowsOf("misc_content summary", res) ?? []) as { key: string; payload: unknown }[];
   const byKey = (key: string) => rows.find((r) => r.key === key)?.payload;
 
   return {

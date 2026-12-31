@@ -1,6 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { NextResponse } from "next/server";
 import { espnGameUrl, leagueShort } from "@/lib/leagues";
+import { isStockOrFund } from "@/lib/price";
 import { getSiteUrl } from "@/lib/site-url";
 import { compactStatus, gameState, teamNickname } from "@/lib/sports-status";
 import { createStaticClient } from "@/lib/supabase/server";
@@ -72,7 +73,7 @@ const allowedImage = (url: string | null | undefined) =>
 /** The shared state, except that a game with no time to show (postponed, canceled, delayed) is left out. */
 function widgetState(status: string | null): WidgetGame["state"] | null {
   const state = gameState(status);
-  if (state !== "scheduled") return state;
+  if (state === "live" || state === "final") return state;
   return status?.toLowerCase() === "scheduled" ? "pre" : null;
 }
 
@@ -113,6 +114,15 @@ function toWidgetGame(row: GameRow, site: string): WidgetGame | null {
 /** PostgREST `or()` value: double-quoted so a name with a comma, dot or parenthesis stays one value. */
 const quoted = (value: string) => `"${value.replace(/[\\"]/g, "\\$&")}"`;
 
+const STATE_ORDER: Record<WidgetGame["state"], number> = { live: 0, pre: 1, final: 2 };
+
+/** Live first, then upcoming soonest first, then results newest first, so the cut to MAX_GAMES drops the oldest. */
+function byUrgency(a: WidgetGame, b: WidgetGame): number {
+  if (a.state !== b.state) return STATE_ORDER[a.state] - STATE_ORDER[b.state];
+  const gap = Date.parse(a.start ?? "") - Date.parse(b.start ?? "");
+  return (a.state === "final" ? -gap : gap) || 0;
+}
+
 async function loadWidgetData(userId: string) {
   const site = getSiteUrl();
   const anon = createStaticClient();
@@ -131,7 +141,7 @@ async function loadWidgetData(userId: string) {
   const service = createServiceRoleClient().schema("info_agg");
   const { data: watched, error: watchedError } = await service
     .from("watchlist_stocks")
-    .select("stock_id, stocks(ticker, name)")
+    .select("stock_id, stocks(ticker, name, asset_type)")
     .eq("user_id", userId)
     .order("added_at", { ascending: true })
     .limit(MAX_STOCKS);
@@ -170,7 +180,9 @@ async function loadWidgetData(userId: string) {
       .limit(MAX_HEADLINES),
     Promise.all(
       (watched ?? []).map(async (row) => {
-        const stock = (Array.isArray(row.stocks) ? row.stocks[0] : row.stocks) as { ticker: string; name: string | null } | null;
+        const stock = (Array.isArray(row.stocks) ? row.stocks[0] : row.stocks) as
+          | { ticker: string; name: string | null; asset_type: string | null }
+          | null;
         const { data } = await anon
           .from("stock_quotes")
           .select("current_price, percent_change")
@@ -190,15 +202,22 @@ async function loadWidgetData(userId: string) {
           price: quote.current_price === null ? null : Number(quote.current_price),
           pct: Number(quote.percent_change),
           spark,
-          // The stock on Robinhood, which opens the Robinhood app where it is installed (Iain, 2026-12-30).
-          url: /^[A-Z]{1,5}$/.test(stock.ticker) ? `https://robinhood.com/stocks/${stock.ticker}` : `${site}/markets`,
+          // The stock on Robinhood, which opens the Robinhood app where it is installed (Iain, 2026-12-30); anything that is
+          // not a stock or fund (BTC, GCUSD) has no page there, so it opens its own page here.
+          url:
+            isStockOrFund(stock.asset_type) && /^[A-Z]{1,5}$/.test(stock.ticker)
+              ? `https://robinhood.com/stocks/${stock.ticker}`
+              : `${site}/markets/${encodeURIComponent(stock.ticker)}`,
         };
       }),
     ),
   ]);
 
   const seen = new Set<string>();
-  const games = perTeam.flat().filter((game) => !seen.has(game.id) && seen.add(game.id));
+  const games = perTeam
+    .flat()
+    .filter((game) => !seen.has(game.id) && seen.add(game.id))
+    .sort(byUrgency);
   const headlines = (newsRes.data ?? [])
     .filter((n) => n.title)
     .map((n) => ({ title: (n.title as string).slice(0, 160), source: SOURCE_LABELS[n.source ?? ""] ?? n.source ?? "", url: n.url ?? `${site}/news`, image: allowedImage(n.image_url) }));
@@ -209,7 +228,7 @@ async function loadWidgetData(userId: string) {
 }
 
 // One minute, and refreshed with the rest of the site's data when an ETL run lands (tag: etl-data).
-const cachedWidgetData = unstable_cache(loadWidgetData, ["widget-feed-v3"], { revalidate: 60, tags: ["etl-data"] });
+const cachedWidgetData = unstable_cache(loadWidgetData, ["widget-feed-v4"], { revalidate: 60, tags: ["etl-data"] });
 
 export async function GET() {
   const userId = process.env.WIDGET_USER_ID;

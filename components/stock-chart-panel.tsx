@@ -2,7 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { LineChart, type ChartPoint } from "@/components/line-chart";
-import { formatDate } from "@/lib/format-date";
+import { formatQuoteDay } from "@/lib/format-date";
+import { priceDigits } from "@/lib/price";
+import { TAP_Y } from "@/components/tap-area";
+import { accentText } from "@/lib/contrast";
 
 type QuotePoint = {
   current_price: number;
@@ -19,14 +22,22 @@ const RANGE_ORDER: Range[] = ["1W", "1M", "2M"];
 /** Compact price chart with 1W/1M/2M range tabs — each tab both windows the
  *  chart and computes its own %-change (first → last close in that window),
  *  distinct from the quote table's day-over-day percent_change. */
-export function StockChartPanel({ quotes, fill = false }: { quotes: QuotePoint[]; fill?: boolean }) {
+export function StockChartPanel({
+  quotes,
+  assetType,
+  fill = false,
+}: {
+  quotes: QuotePoint[];
+  assetType: string | null;
+  fill?: boolean;
+}) {
   const [range, setRange] = useState<Range>("1M");
 
   const { chartPoints, rangePct, windowLabel } = useMemo(() => {
     const days = RANGE_DAYS[range];
     const windowed = quotes.slice(-days);
     const points: ChartPoint[] = windowed.map((q) => ({
-      label: formatDate(q.quote_timestamp),
+      label: formatQuoteDay(q.quote_timestamp, assetType),
       value: parseFloat(String(q.current_price)),
     }));
     let pct: number | null = null;
@@ -36,10 +47,10 @@ export function StockChartPanel({ quotes, fill = false }: { quotes: QuotePoint[]
       if (first) pct = ((last - first) / first) * 100;
     }
     const label = windowed.length > 0
-      ? `${formatDate(windowed[0].quote_timestamp)} – ${formatDate(windowed[windowed.length - 1].quote_timestamp)}`
+      ? `${formatQuoteDay(windowed[0].quote_timestamp, assetType)} – ${formatQuoteDay(windowed[windowed.length - 1].quote_timestamp, assetType)}`
       : "";
     return { chartPoints: points, rangePct: pct, windowLabel: label };
-  }, [quotes, range]);
+  }, [quotes, range, assetType]);
 
   const isPos = (rangePct ?? 0) >= 0;
   const color = isPos ? "hsl(142 65% 42%)" : "hsl(0 72% 50%)";
@@ -47,12 +58,13 @@ export function StockChartPanel({ quotes, fill = false }: { quotes: QuotePoint[]
   return (
     <div className={`border border-border${fill ? " flex flex-col h-full" : ""}`}>
       <div className="px-3 py-1.5 border-b border-border flex items-center justify-between gap-2 flex-wrap shrink-0">
-        <div className="flex items-center gap-0.5">
+        <div className="flex items-center gap-0.5 max-sm:gap-x-2">
           {RANGE_ORDER.map((r) => (
             <button
               key={r}
               onClick={() => setRange(r)}
-              className={`text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 transition-colors ${
+              aria-pressed={r === range}
+              className={`${TAP_Y} before:-inset-x-1 relative text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 transition-colors ${
                 r === range
                   ? "bg-foreground text-background font-bold"
                   : "text-muted-foreground hover:text-foreground"
@@ -64,7 +76,7 @@ export function StockChartPanel({ quotes, fill = false }: { quotes: QuotePoint[]
         </div>
         <div className="flex items-center gap-2">
           {rangePct != null && (
-            <span className="text-[10px] font-mono font-bold tabular-nums" style={{ color }}>
+            <span className="text-[10px] font-mono font-bold tabular-nums" style={{ color: accentText(color) }}>
               {isPos ? "+" : ""}{rangePct.toFixed(2)}%
             </span>
           )}
@@ -74,7 +86,7 @@ export function StockChartPanel({ quotes, fill = false }: { quotes: QuotePoint[]
       <div className={`px-2 py-2${fill ? " flex-1 min-h-0" : ""}`}>
         <LineChart
           points={chartPoints}
-          precision={2}
+          precision={priceDigits(chartPoints.at(-1)?.value ?? 0, assetType)}
           height={300}
           color={color}
           ariaLabel="Price history"

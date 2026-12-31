@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { UP_TEXT } from "@/lib/contrast";
 
 /**
  * Chromeless display-name form — same framing contract as UpdatePasswordForm:
@@ -83,7 +84,7 @@ export function UpdateDisplayNameForm({
         </p>
       )}
       {saved && !error && (
-        <p className="text-[10px] font-mono" style={{ color: "hsl(142 65% 42%)" }}>
+        <p className="text-[10px] font-mono" style={{ color: UP_TEXT }}>
           Display name updated.
         </p>
       )}

@@ -61,6 +61,27 @@ export const HOME_SECTIONS: { key: HomeSectionKey; label: string }[] = [
 // all-markets-first, all-sports-last.
 export const DEFAULT_HOME_ORDER: HomeSectionKey[] = HOME_SECTIONS.map((s) => s.key);
 
+/** Every section in the order Home shows it, for a saved layout (null when none was saved). The layout editor lists the
+ *  same order.
+ *
+ *  Sections added after a user saved their layout are spliced in at their DEFAULT_HOME_ORDER neighbourhood, not
+ *  appended. Appending meant every new card landed at the bottom of the page for anyone with saved prefs, and no amount
+ *  of reordering DEFAULT_HOME_ORDER could move it — the saved list won for every key it knew about, and the rest were
+ *  dumped at the end. */
+export function homeSectionOrder(savedOrder: string[] | null): string[] {
+  const defaults: string[] = DEFAULT_HOME_ORDER;
+  const result = [...new Set(savedOrder ?? [])].filter((k) => defaults.includes(k));
+  if (result.length === 0) return [...defaults];
+  defaults.forEach((key, at) => {
+    if (result.includes(key)) return;
+    // Anchor on the closest earlier default-order key already placed, so a new card appears where it was designed to
+    // sit rather than last.
+    const anchor = defaults.slice(0, at).findLast((k) => result.includes(k));
+    result.splice(anchor === undefined ? 0 : result.indexOf(anchor) + 1, 0, key);
+  });
+  return result;
+}
+
 export function sectionLabel(key: string): string {
   return HOME_SECTIONS.find((s) => s.key === key)?.label ?? key;
 }

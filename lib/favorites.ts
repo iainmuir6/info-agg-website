@@ -32,6 +32,10 @@ export async function getFavorites(
     supabase.from("watchlist_stocks").select("stocks(ticker)").eq("user_id", userId),
   ]);
 
+  // Soft: a page without its gold stars still beats no page.
+  const failed = teamsRes.error ?? stocksRes.error;
+  if (failed) console.error("[favorites] read failed:", failed.message);
+
   /* eslint-disable @typescript-eslint/no-explicit-any */
   const teams = new Set(
     (teamsRes.data ?? [])

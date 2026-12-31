@@ -11,56 +11,31 @@ import { ThemeSwitcher } from "@/components/theme-switcher";
 import { createClient, createStaticClient } from "@/lib/supabase/server";
 import { FooterTickers } from "@/components/footer-tickers";
 import { FooterGate } from "@/components/footer-gate";
+import { EtlStatus } from "@/components/etl-status";
+import { RefreshOnReturn } from "@/components/refresh-on-return";
+import type { EtlSync } from "@/lib/etl-health";
 import { HeaderDate } from "@/components/header-date";
 import { ScrollChrome } from "@/components/shell/scroll-chrome";
 import { HeaderHeight } from "@/components/shell/header-height";
 import { MastheadMark } from "@/components/shell/masthead-mark";
 import "../back-menu.css";
-import {
-  normalizeSportsRows,
-  type SportsTickerItem,
-  SPORTS_TICKER_SELECT,
-  sportsTickerWindow,
-} from "@/lib/sports-ticker";
-import {
-  normalizeTickerRows,
-  TICKER_MAG7,
-  TICKER_ETFS,
-  type TickerItem,
-} from "@/components/news-ticker-client";
+import { bubbleInitials } from "@/lib/initials";
+import { readSportsTicker, type SportsTickerItem } from "@/lib/sports-ticker";
+import { readMarketTicker, type TickerItem } from "@/lib/market-ticker";
 import { APP_TIME_ZONE } from "@/lib/format-date";
 
 // Initial ticker snapshot — cached and revalidated by the ETL webhook
 // (POST /api/revalidate); the client component then polls on its own.
 const getTickerItems = unstable_cache(
   async (): Promise<TickerItem[]> => {
-    const supabase = createStaticClient();
     try {
-      const [equitiesRes, etfsRes] = await Promise.all([
-        supabase
-          .from("stocks")
-          .select(`ticker, stock_quotes(current_price, percent_change, quote_timestamp)`)
-          .in("ticker", TICKER_MAG7)
-          .eq("is_active", true)
-          .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
-          .limit(1, { referencedTable: "stock_quotes" }),
-        supabase
-          .from("stocks")
-          .select(`ticker, stock_quotes(current_price, percent_change, quote_timestamp)`)
-          .in("ticker", TICKER_ETFS)
-          .eq("is_active", true)
-          .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
-          .limit(1, { referencedTable: "stock_quotes" }),
-      ]);
-      return [
-        ...normalizeTickerRows(equitiesRes.data ?? [], TICKER_MAG7),
-        ...normalizeTickerRows(etfsRes.data ?? [], TICKER_ETFS),
-      ];
-    } catch {
+      return await readMarketTicker(createStaticClient());
+    } catch (e) {
+      console.error("[ticker] market read failed:", e instanceof Error ? e.message : e);
       return [];
     }
   },
-  ["ticker-items"],
+  ["ticker-items-v2"],
   { tags: ["etl-data"], revalidate: 300 },
 );
 
@@ -68,38 +43,21 @@ const getTickerItems = unstable_cache(
 const getSportsTickerItems = unstable_cache(
   async (): Promise<SportsTickerItem[]> => {
     try {
-      const supabase = createStaticClient();
-      const { from, to } = sportsTickerWindow();
-      const { data } = await supabase
-        .from("sports_scores")
-        .select(SPORTS_TICKER_SELECT)
-        .gte("game_date", from)
-        .lte("game_date", to)
-        .order("game_date", { ascending: false })
-        .limit(30);
-      return normalizeSportsRows(data ?? []);
-    } catch {
+      return await readSportsTicker(createStaticClient());
+    } catch (e) {
+      console.error("[ticker] sports read failed:", e instanceof Error ? e.message : e);
       return [];
     }
   },
-  ["sports-ticker-items-v2"],
+  ["sports-ticker-items-v3"],
   { tags: ["etl-data"], revalidate: 120 },
 );
 
-type EtlHealth = {
-  color: string;
-  label: string;
-  /** Just the relative-age part ("34m ago") — the mobile header shows this
-   *  alone next to the dot, with no "Updated" prefix. Null when no run yet. */
-  age: string | null;
-};
-
-// Header health dot, driven by the latest good etl_runs row however many
-// failures came after it: fresh (<2h) → green, stale (<26h) → amber, else red.
-// Red too when runs have failed and none ever succeeded.
-const getEtlHealth = unstable_cache(
-  async (): Promise<EtlHealth> => {
-    const fallback: EtlHealth = { color: "hsl(45 90% 45%)", label: "No sync data", age: null };
+// Header sync dot: the latest good etl_runs row, however many failures came after it. Only the finish time is cached;
+// its age and color are worked out where they are shown (components/etl-status.tsx).
+const getEtlSync = unstable_cache(
+  async (): Promise<EtlSync> => {
+    const none: EtlSync = { finishedAt: null, onlyFailures: false };
     try {
       const supabase = createStaticClient();
       const { data, error } = await supabase
@@ -109,28 +67,20 @@ const getEtlHealth = unstable_cache(
         .not("finished_at", "is", null)
         .order("finished_at", { ascending: false })
         .limit(1);
-      if (error) return fallback;
+      if (error) return none;
       const lastFinished = data?.[0];
-      if (!lastFinished) {
-        const { data: failed } = await supabase
-          .from("etl_runs")
-          .select("status")
-          .eq("status", "failed")
-          .limit(1);
-        return failed?.length ? { color: "hsl(0 72% 50%)", label: "Stale", age: null } : fallback;
-      }
-      const ageMs = Date.now() - new Date(lastFinished.finished_at as string).getTime();
-      const ageMin = Math.round(ageMs / 60_000);
-      const ageLabel =
-        ageMin < 60 ? `${ageMin}m ago` : ageMin < 60 * 26 ? `${Math.round(ageMin / 60)}h ago` : `${Math.round(ageMin / 1440)}d ago`;
-      if (ageMs < 2 * 3600_000) return { color: "hsl(142 65% 42%)", label: `Updated ${ageLabel}`, age: ageLabel };
-      if (ageMs < 26 * 3600_000) return { color: "hsl(45 90% 45%)", label: `Updated ${ageLabel}`, age: ageLabel };
-      return { color: "hsl(0 72% 50%)", label: `Stale — ${ageLabel}`, age: ageLabel };
+      if (lastFinished) return { finishedAt: lastFinished.finished_at as string, onlyFailures: false };
+      const { data: failed } = await supabase
+        .from("etl_runs")
+        .select("status")
+        .eq("status", "failed")
+        .limit(1);
+      return { finishedAt: null, onlyFailures: !!failed?.length };
     } catch {
-      return fallback;
+      return none;
     }
   },
-  ["etl-health"],
+  ["etl-sync"],
   { tags: ["etl-data"], revalidate: 60 },
 );
 
@@ -172,20 +122,10 @@ export default async function PublicLayout({ children }: { children: React.React
   const { data: claimsData } = await supabase.auth.getClaims();
   const isAuthenticated = !!claimsData?.claims;
 
-  // Profile bubble: FL initials when a display name is set, first two email
-  // characters otherwise.
   const displayName = (
     claimsData?.claims?.user_metadata as { display_name?: string } | undefined
-  )?.display_name?.trim();
-  let bubbleInitials: string | undefined;
-  if (displayName) {
-    const parts = displayName.split(/\s+/);
-    bubbleInitials = (
-      parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")
-    ).toUpperCase();
-  }
-  bubbleInitials ??=
-    (claimsData?.claims?.email as string | undefined)?.slice(0, 2).toUpperCase() ?? "??";
+  )?.display_name;
+  const initials = bubbleInitials(displayName, claimsData?.claims?.email as string | undefined);
 
   return (
     // The nav sets the mobile dashboard filter and the card list inside
@@ -196,6 +136,13 @@ export default async function PublicLayout({ children }: { children: React.React
           phone and shimmers at fractional scale: app-stack pinned-chrome.md). The strip behind it frosts from the first
           pixel of scroll. On a phone, as NYT does, scrolling down slides the masthead row away and leaves the five sections
           pinned at the top; any scroll up brings it back (ScrollChrome, app/globals.css "Scroll chrome"). */}
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-[calc(var(--safe-top)+0.5rem)] focus:z-[60] focus:border focus:border-foreground focus:bg-background focus:px-3 focus:py-2 focus:text-[10px] focus:font-mono focus:uppercase focus:tracking-widest"
+      >
+        Skip To Content
+      </a>
+      <RefreshOnReturn />
       <ScrollChrome />
       <HeaderHeight />
       <header data-site-header="" className="fixed inset-x-0 top-0 z-50 border-b border-border">
@@ -238,7 +185,7 @@ export default async function PublicLayout({ children }: { children: React.React
                 start still pays for each read; neither is worth holding the
                 page's skeleton for, so they stream in behind it. */}
             <Suspense fallback={<div className="w-1.5 h-1.5" />}>
-              <EtlStatus phoneAge={isAuthenticated} />
+              <SyncStatus phoneAge={isAuthenticated} />
             </Suspense>
             {/* The full-screen card feed (/scroll), signed in or out. Same circle as the profile bubble beside it. */}
             <Link
@@ -257,7 +204,7 @@ export default async function PublicLayout({ children }: { children: React.React
               </Link>
             ) : (
               /* On a phone the bubble opens a menu with the theme and Profile (Iain, 2026-12-09). */
-              <ProfileMenu initials={bubbleInitials} />
+              <ProfileMenu initials={initials} />
             )}
             {/* Signed in, a phone keeps the theme inside the profile menu instead. */}
             <div className={isAuthenticated ? "max-sm:hidden" : undefined}>
@@ -271,7 +218,7 @@ export default async function PublicLayout({ children }: { children: React.React
       </header>
 
       <div aria-hidden className="h-[var(--site-header-h,105px)] shrink-0" />
-      <main className="flex-1">{children}</main>
+      <main id="main" tabIndex={-1} className="flex-1 outline-none">{children}</main>
 
       <Suspense fallback={null}>
         <Footer />
@@ -281,23 +228,9 @@ export default async function PublicLayout({ children }: { children: React.React
   );
 }
 
-/** `phoneAge`: signed out, a phone shows the dot alone; Sign In and Scroll need the room, or INFO HUB drops. */
-async function EtlStatus({ phoneAge }: { phoneAge: boolean }) {
-  const etlHealth = await getEtlHealth();
-  // Caps beside a dot: trimmed to cap height so the dot sits on the letters' middle (Iain, 2026-12-09).
-  return (
-    <div className="flex items-center gap-1.5" title={etlHealth.label}>
-      <div className="w-1.5 h-1.5 rounded-full animate-pulse-dot" style={{ backgroundColor: etlHealth.color }} />
-      <span className="hidden sm:inline text-[10px] leading-none [text-box:trim-both_cap_alphabetic] font-mono tracking-wider text-muted-foreground uppercase">
-        {etlHealth.label}
-      </span>
-      {phoneAge && etlHealth.age && (
-        <span className="sm:hidden text-[9px] leading-none [text-box:trim-both_cap_alphabetic] font-mono tracking-wider text-muted-foreground uppercase tabular-nums">
-          {etlHealth.age}
-        </span>
-      )}
-    </div>
-  );
+async function SyncStatus({ phoneAge }: { phoneAge: boolean }) {
+  const sync = await getEtlSync();
+  return <EtlStatus sync={sync} now={new Date().getTime()} phoneAge={phoneAge} />;
 }
 
 async function Footer() {

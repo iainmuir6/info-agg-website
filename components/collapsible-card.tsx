@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { accentText } from "@/lib/contrast";
 
 interface CollapsibleCardProps {
   label: string;
@@ -49,7 +50,7 @@ export function CollapsibleCard({
           {icon}
         </span>
       )}
-      <span className="text-[9px] font-mono tracking-wider uppercase font-bold truncate" style={{ color: accent }}>
+      <span className="text-[9px] font-mono tracking-wider uppercase font-bold truncate" style={{ color: accentText(accent) }}>
         {label}
       </span>
       {count != null && <span className="text-[9px] font-mono text-muted-foreground shrink-0 ml-1">{count}</span>}
@@ -105,11 +106,8 @@ export function CollapsibleCard({
         Content wrapper height is driven by contentHeight prop.
       */}
       <div
-        style={{
-          display: "grid",
-          gridTemplateRows: open ? "1fr" : "0fr",
-          transition: "grid-template-rows 250ms ease",
-        }}
+        className="grid transition-[grid-template-rows] duration-[250ms] ease-[ease] motion-reduce:transition-none"
+        style={{ gridTemplateRows: open ? "1fr" : "0fr" }}
       >
         <div className="min-h-0 overflow-hidden" inert={!open}>
           {children}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { accentText } from "@/lib/contrast";
 
 type Props = {
   /** Section label, e.g. "▶ YouTube — Trending". */
@@ -35,7 +36,7 @@ export function CollapsibleSection({
       >
         <span
           className="text-xs font-mono font-bold tracking-widest uppercase"
-          style={{ color: accent }}
+          style={{ color: accentText(accent) }}
         >
           {title}
         </span>

@@ -18,7 +18,7 @@ function PageHeader() {
 
 export default function MarketsLoading() {
   return (
-    <div className="px-6 py-6 space-y-8">
+    <div className="px-3 sm:px-6 py-4 sm:py-6 space-y-8">
       <PageHeader />
       <div>
         <div className="mb-3"><Bar w="w-48" h="h-2.5" /></div>

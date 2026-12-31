@@ -28,12 +28,12 @@ export default async function SummaryPage() {
       <div>
         <div className="rule-double mb-3" />
         <div className="flex items-baseline justify-between gap-3">
-          <h2
+          <h1
             className="text-2xl font-black tracking-tight"
             style={{ fontFamily: "Georgia, serif" }}
           >
             <span style={{ color: AI_ACCENT }}>◈</span> BRIEFING
-          </h2>
+          </h1>
           <Link
             href="/"
             className="max-sm:hidden text-[10px] font-mono uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors shrink-0"

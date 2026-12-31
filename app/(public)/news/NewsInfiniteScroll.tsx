@@ -1,9 +1,11 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { APP_TIME_ZONE } from "@/lib/format-date";
 import { olderThanNullsLast } from "@/lib/scroll/keyset";
+import { ThumbImage } from "@/components/thumb-image";
 import { TAP_Y } from "@/components/tap-area";
 
 type Article = {
@@ -19,8 +21,32 @@ type Article = {
 };
 
 const PAGE_SIZE = 20;
+/** Most stories read at once when coming back to a long list. */
+const MAX_RESTORED = 200;
+const ALL = "All";
 
-export default function NewsInfiniteScroll() {
+/** How far the reader had got, kept on this page's own history entry: Back and a reload find it, a fresh visit does not. */
+type Place = { count: number; y: number };
+const readPlace = (): Place | null => (window.history.state?.newsPlace as Place | undefined) ?? null;
+function savePlace(place: Place) {
+  try {
+    window.history.replaceState({ ...window.history.state, newsPlace: place }, "");
+  } catch {
+    // Safari refuses too many of these in a row; the next one is close enough.
+  }
+}
+
+/** Puts a filter in the address without leaving the page (Next keeps useSearchParams in step). */
+function setFilter(name: "section" | "source", value: string) {
+  const params = new URLSearchParams(window.location.search);
+  if (value === ALL) params.delete(name);
+  else params.set(name, value);
+  const query = params.toString();
+  window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
+}
+
+/** `lastSync`: the newest stored story's time, so a page read again (components/refresh-on-return.tsx) reads the list again. */
+export default function NewsInfiniteScroll({ lastSync }: { lastSync: string | null }) {
   // Filter options are discovered from the data — a section or source with no
   // stories (or one the ETL no longer fetches) never appears as a chip.
   const [sections, setSections] = useState<string[]>(["All"]);
@@ -30,12 +56,15 @@ export default function NewsInfiniteScroll() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [failed, setFailed] = useState(false);
-  const [section, setSection] = useState("All");
-  const [source, setSource] = useState("All");
+  const filters = useSearchParams();
+  const section = filters.get("section") ?? ALL;
+  const source = filters.get("source") ?? ALL;
 
   const observerRef = useRef<IntersectionObserver | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const requestSeq = useRef(0);
+  /** Where to scroll once the restored stories are drawn. */
+  const restoreY = useRef<number | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -60,13 +89,18 @@ export default function NewsInfiniteScroll() {
   }, []);
 
   const fetchArticles = useCallback(
-    async (after: Article | null) => {
+    // `keep`: read the list again from the top, that many stories, with the old ones on screen until the new arrive.
+    async (after: Article | null, keep?: number) => {
       // A newer request (a filter change above all) makes this one's answer stale.
       const seq = ++requestSeq.current;
       setFailed(false);
-      setLoading(!after);
+      setLoading(!after && !keep);
       setLoadingMore(!!after);
-      if (!after) setArticles([]);
+      if (!after && !keep) setArticles([]);
+      const place = after || keep ? null : readPlace();
+      // A saved place is worth a short read; a list on screen comes back whole, up to what one request returns.
+      const wanted = keep ?? Math.min(place?.count ?? 0, MAX_RESTORED);
+      const limit = Math.min(Math.max(wanted, PAGE_SIZE), 1000);
 
       try {
         let query = createClient()
@@ -74,7 +108,7 @@ export default function NewsInfiniteScroll() {
           .select("id, source, section, title, abstract, byline, url, image_url, published_at")
           .order("published_at", { ascending: false, nullsFirst: false })
           .order("id", { ascending: false })
-          .limit(PAGE_SIZE);
+          .limit(limit);
 
         if (section !== "All") query = query.eq("section", section);
         if (source !== "All") query = query.eq("source", source);
@@ -85,8 +119,9 @@ export default function NewsInfiniteScroll() {
         if (error) throw error;
 
         const incoming = (data ?? []) as Article[];
+        if (place) restoreY.current = place.y;
         setArticles((prev) => (after ? [...prev, ...incoming] : incoming));
-        setHasMore(incoming.length === PAGE_SIZE);
+        setHasMore(incoming.length === limit);
       } catch (err) {
         if (seq !== requestSeq.current) return;
         console.error("Error fetching articles:", err);
@@ -106,6 +141,35 @@ export default function NewsInfiniteScroll() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchArticles(null);
   }, [fetchArticles]);
+
+  const syncShown = useRef(lastSync);
+  useEffect(() => {
+    if (syncShown.current === lastSync) return;
+    syncShown.current = lastSync;
+    fetchArticles(null, articles.length);
+  }, [lastSync, fetchArticles, articles.length]);
+
+  useLayoutEffect(() => {
+    if (articles.length === 0 || loading || restoreY.current == null) return;
+    window.scrollTo({ top: restoreY.current, behavior: "instant" });
+    restoreY.current = null;
+  }, [articles.length, loading]);
+
+  // Remember the place once scrolling settles
+  useEffect(() => {
+    if (articles.length === 0) return;
+    let timer: number | undefined;
+    const settle = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => savePlace({ count: articles.length, y: window.scrollY }), 400);
+    };
+    settle();
+    window.addEventListener("scroll", settle, { passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("scroll", settle);
+    };
+  }, [articles.length]);
 
   const last = articles[articles.length - 1] ?? null;
 
@@ -155,7 +219,8 @@ export default function NewsInfiniteScroll() {
           {sections.map((s) => (
             <button
               key={s}
-              onClick={() => setSection(s)}
+              onClick={() => setFilter("section", s)}
+              aria-pressed={section === s}
               className={`${TAP_Y} before:-inset-x-1 relative text-[10px] font-mono uppercase tracking-wider px-2 py-1 border transition-colors ${
                 section === s
                   ? "border-news bg-news text-white"
@@ -178,7 +243,8 @@ export default function NewsInfiniteScroll() {
           {sources.map((s) => (
             <button
               key={s}
-              onClick={() => setSource(s)}
+              onClick={() => setFilter("source", s)}
+              aria-pressed={source === s}
               className={`${TAP_Y} before:-inset-x-1 relative text-[10px] font-mono uppercase tracking-wider px-2 py-1 border transition-colors ${
                 source === s
                   ? "border-foreground bg-foreground text-background"
@@ -226,22 +292,17 @@ export default function NewsInfiniteScroll() {
                 className="flex items-stretch gap-0 hover:bg-secondary transition-colors"
               >
                 {/* Article image */}
-                {article.image_url ? (
-                  <div className="w-24 h-20 shrink-0 overflow-hidden border-r border-border">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={article.image_url}
-                      alt=""
-                      className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-300"
-                    />
-                  </div>
-                ) : (
-                  <div className="w-24 h-20 shrink-0 border-r border-border flex items-center justify-center">
-                    <span className="text-[10px] font-mono text-muted-foreground/30 uppercase">
-                      {article.source}
-                    </span>
-                  </div>
-                )}
+                <div className="w-24 h-20 shrink-0 overflow-hidden border-r border-border flex items-center justify-center">
+                  <ThumbImage
+                    src={article.image_url}
+                    className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-300"
+                    fallback={
+                      <span className="text-[10px] font-mono text-muted-foreground/30 uppercase">
+                        {article.source}
+                      </span>
+                    }
+                  />
+                </div>
 
                 {/* Content */}
                 <div className="flex-1 p-4 min-w-0 flex flex-col justify-center">

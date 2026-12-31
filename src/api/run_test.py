@@ -22,8 +22,9 @@ for _sub in ('markets', 'sports', 'news', 'media'):
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
-from dotenv import load_dotenv
-load_dotenv()
+from env_files import load_env
+
+load_env()
 
 
 @dataclass

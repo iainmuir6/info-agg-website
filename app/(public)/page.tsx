@@ -2,6 +2,8 @@ import { ThumbImage } from "@/components/thumb-image";
 import { Fragment } from "react";
 import { getPodcastImages } from "@/lib/podcast-images";
 import { createClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
+import { formatViews, hoursAgo, VIDEO_FRESH_H } from "@/lib/media-format";
 import { getMiscContent } from "@/lib/misc-content";
 import { getAiSummaries } from "@/lib/ai-summary";
 import {
@@ -18,9 +20,9 @@ import {
   WeatherGridMini,
 } from "@/components/misc-cards";
 import Link from "next/link";
-import { DEFAULT_HOME_ORDER, SECTION_DOMAIN, type HomeSectionKey } from "@/lib/home-sections";
+import { homeSectionOrder, SECTION_DOMAIN, type HomeSectionKey } from "@/lib/home-sections";
 import { TickerHoverChart } from "@/components/ticker-hover-chart";
-import { compactStatus, formatGameTime, isGameToday, formatGameDateShort, gameState, leadingDaySlate } from "@/lib/sports-status";
+import { calledOffLabel, compactStatus, formatGameTime, gameLinkLabel, isGameToday, formatGameDateShort, gameState, leadingDaySlate, resultsSlate } from "@/lib/sports-status";
 import { latestSeasonOnly, groupStandings, topNPerGroupWithFavorites, type StandingRow, type StandingsGroup } from "@/lib/standings";
 import { StandingsExpander } from "@/components/standings-expander";
 import {
@@ -46,7 +48,8 @@ import { CollapsibleCard } from "@/components/collapsible-card";
 import { CommandCenterCards, type CardMeta } from "@/components/command-center-cards";
 import type { PackHint } from "@/components/masonry-columns";
 import { forexPairName } from "@/lib/currencies";
-import { readableOnDark } from "@/lib/contrast";
+import { UP_TEXT, hslToRgb, readableOnDark, readableText } from "@/lib/contrast";
+import { changeColor, formatPercent, formatPrice } from "@/lib/price";
 import { readIndicators, type EconRow } from "@/lib/economy";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -116,6 +119,8 @@ type LeagueSnapshot = {
   upcomingGames: ScoreRowType[];
   news: SportsNewsItem[];
   standings: StandingsGroup[];
+  /** The league's reads failed, as opposed to the league having nothing on. */
+  failed?: boolean;
 };
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -168,7 +173,7 @@ const STOCK_TICKER_PRIORITY: Record<string, number> = {
   META: 0, NVDA: 1, GOOGL: 2, SPCX: 3, AAPL: 4, MSFT: 5, TSLA: 6, AMD: 7, INTC: 8,
 };
 
-// Hidden from the homepage panel only — still tracked/queryable everywhere
+// Hidden from the homepage panel only, unless the reader favorited it — still tracked/queryable everywhere
 // else (e.g. /markets). Remove a ticker here to bring it back.
 const HOME_HIDDEN_STOCKS = new Set(["AVGO"]);
 
@@ -345,6 +350,16 @@ const TEAM_ABBREVS: Record<string, string> = {
 
 // ─── Data fetchers ────────────────────────────────────────────────────────────
 
+/** One card's data, or null when its read failed: that card says so and the rest of the board still draws. */
+async function attempt<T>(what: string, read: Promise<T>): Promise<T | null> {
+  try {
+    return await read;
+  } catch (e) {
+    console.error(`[home] ${what} failed:`, e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
 /** A core stocks row with its embedded quotes, as PostgREST returns it.
  *  market_cap is a BIGINT, which comes back as a string to avoid precision
  *  loss above 2^53 — see the normalisation in the mapper below. */
@@ -468,7 +483,7 @@ async function getFavoriteExtraStocks(
 ): Promise<QuoteRow[]> {
   if (tickers.length === 0) return [];
   try {
-    const { data } = await supabase
+    const res = await supabase
       .from("stocks")
       .select("ticker, name, asset_type, market_cap, stock_quotes(current_price, percent_change, quote_timestamp)")
       .in("ticker", tickers)
@@ -477,144 +492,125 @@ async function getFavoriteExtraStocks(
       .eq("asset_type", "stock")
       .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
       .limit(1, { referencedTable: "stock_quotes" });
-    return toQuoteRows(data as CoreAssetRow[] | null);
-  } catch {
+    return toQuoteRows(rowsOf("favorite stocks", res) as CoreAssetRow[] | null);
+  } catch (e) {
+    console.error("[home] favorite stocks failed:", e instanceof Error ? e.message : e);
     return [];
   }
 }
 
 async function getCoreAssetsByType(supabase: Awaited<ReturnType<typeof createClient>>) {
-  try {
-    const { data } = await supabase
-      .from("stocks")
-      .select("ticker, name, asset_type, market_cap, stock_quotes(current_price, percent_change, quote_timestamp)")
-      .eq("is_core", true)
-      .eq("is_active", true)
-      .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
-      .limit(1, { referencedTable: "stock_quotes" });
+  const res = await supabase
+    .from("stocks")
+    .select("ticker, name, asset_type, market_cap, stock_quotes(current_price, percent_change, quote_timestamp)")
+    .eq("is_core", true)
+    .eq("is_active", true)
+    .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
+    .limit(1, { referencedTable: "stock_quotes" });
 
-    const withQuote = toQuoteRows(data as CoreAssetRow[] | null);
+  const withQuote = toQuoteRows(rowsOf("stocks", res) as CoreAssetRow[] | null);
 
-    const byType = (type: string) =>
-      withQuote
-        .filter((r) => r.asset_type === type)
-        .filter((r) => !(type === "stock" && HOME_HIDDEN_STOCKS.has(r.ticker)))
-        .sort((a, b) => {
-          if (type === "stock") {
-            const pa = STOCK_TICKER_PRIORITY[a.ticker] ?? 99;
-            const pb = STOCK_TICKER_PRIORITY[b.ticker] ?? 99;
-            if (pa !== pb) return pa - pb;
-          }
-          return a.ticker.localeCompare(b.ticker);
-        });
+  const byType = (type: string) =>
+    withQuote
+      .filter((r) => r.asset_type === type)
+      .sort((a, b) => {
+        if (type === "stock") {
+          const pa = STOCK_TICKER_PRIORITY[a.ticker] ?? 99;
+          const pb = STOCK_TICKER_PRIORITY[b.ticker] ?? 99;
+          if (pa !== pb) return pa - pb;
+        }
+        return a.ticker.localeCompare(b.ticker);
+      });
 
-    return {
-      stocks: byType("stock"),
-      etfs: byType("etf"),
-      forex: byType("forex"),
-      commodities: byType("commodity"),
-      crypto: byType("crypto"),
-      coreTickers: [...new Set(withQuote.map((r) => r.ticker))],
-    };
-  } catch {
-    return { stocks: [], etfs: [], forex: [], commodities: [], crypto: [], coreTickers: [] };
-  }
+  return {
+    stocks: byType("stock"),
+    etfs: byType("etf"),
+    forex: byType("forex"),
+    commodities: byType("commodity"),
+    crypto: byType("crypto"),
+    coreTickers: [...new Set(withQuote.map((r) => r.ticker))],
+  };
 }
 
 async function getCompanyNews(
   supabase: Awaited<ReturnType<typeof createClient>>,
   coreTickers: string[]
 ): Promise<CompanyNewsItem[]> {
-  try {
-    if (coreTickers.length > 0) {
-      const { data } = await supabase
-        .from("company_news")
-        .select("id, headline, url, source, published_at, related_tickers")
-        .overlaps("related_tickers", coreTickers)
-        .order("published_at", { ascending: false })
-        .limit(10);
-      if (data && data.length > 0) return data as CompanyNewsItem[];
-    }
-    const { data } = await supabase
+  if (coreTickers.length > 0) {
+    const res = await supabase
       .from("company_news")
       .select("id, headline, url, source, published_at, related_tickers")
+      .overlaps("related_tickers", coreTickers)
       .order("published_at", { ascending: false })
       .limit(10);
-    return (data ?? []) as CompanyNewsItem[];
-  } catch {
-    return [];
+    const data = rowsOf("company_news", res);
+    if (data && data.length > 0) return data as CompanyNewsItem[];
   }
+  const res = await supabase
+    .from("company_news")
+    .select("id, headline, url, source, published_at, related_tickers")
+    .order("published_at", { ascending: false })
+    .limit(10);
+  return (rowsOf("company_news", res) ?? []) as CompanyNewsItem[];
 }
 
 async function getCryptoHeadlines(supabase: Awaited<ReturnType<typeof createClient>>) {
-  try {
-    const { data } = await supabase
-      .from("market_news")
-      .select("id, headline, url, source, published_at")
-      .eq("category", "crypto")
-      .order("published_at", { ascending: false })
-      .limit(6);
-    return data ?? [];
-  } catch {
-    return [];
-  }
+  const res = await supabase
+    .from("market_news")
+    .select("id, headline, url, source, published_at")
+    .eq("category", "crypto")
+    .order("published_at", { ascending: false })
+    .limit(6);
+  return rowsOf("market_news", res) ?? [];
 }
 
 async function getMarketNews(supabase: Awaited<ReturnType<typeof createClient>>) {
-  try {
-    const { data } = await supabase
-      .from("market_news")
-      .select("id, headline, url, source, published_at, category")
-      .not("category", "eq", "crypto")
-      .order("published_at", { ascending: false })
-      .limit(10);
-    return data ?? [];
-  } catch {
-    return [];
-  }
+  const res = await supabase
+    .from("market_news")
+    .select("id, headline, url, source, published_at, category")
+    .not("category", "eq", "crypto")
+    .order("published_at", { ascending: false })
+    .limit(10);
+  return rowsOf("market_news", res) ?? [];
 }
 
 async function getAllNyt(
   supabase: Awaited<ReturnType<typeof createClient>>
 ): Promise<NyTimesArticle[]> {
-  try {
-    const { data } = await supabase
-      .from("news_articles")
-      .select("id, title, section, url, published_at")
-      .eq("source", "nyt")
-      .order("published_at", { ascending: false, nullsFirst: false })
-      .limit(100);
-    return (data ?? []) as NyTimesArticle[];
-  } catch {
-    return [];
-  }
+  const res = await supabase
+    .from("news_articles")
+    .select("id, title, section, url, published_at")
+    .eq("source", "nyt")
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .limit(100);
+  return (rowsOf("news_articles", res) ?? []) as NyTimesArticle[];
 }
 
 async function getYouTubeVideos(supabase: Awaited<ReturnType<typeof createClient>>) {
-  try {
-    const { data } = await supabase
-      .from("youtube_videos")
-      .select("id, video_id, title, channel_title, view_count, thumbnail_url")
-      .order("view_count", { ascending: false })
-      .limit(10);
-    return data ?? [];
-  } catch {
-    return [];
-  }
+  const res = await supabase
+    .from("youtube_videos")
+    .select("id, video_id, title, channel_title, view_count, thumbnail_url")
+    .gte("fetched_at", hoursAgo(VIDEO_FRESH_H))
+    .order("view_count", { ascending: false })
+    .limit(10);
+  return rowsOf("youtube_videos", res) ?? [];
 }
 
 async function getEconomicIndicators(
   supabase: Awaited<ReturnType<typeof createClient>>
 ): Promise<EconRow[]> {
-  try {
-    const latest = await readIndicators(
-      supabase,
-      Object.fromEntries(Object.keys(ECON_CONFIG).map((name) => [name, 1])),
-    );
-    return Object.values(latest).flat();
-  } catch {
-    return [];
-  }
+  const latest = await readIndicators(
+    supabase,
+    Object.fromEntries(Object.keys(ECON_CONFIG).map((name) => [name, 1])),
+  );
+  return Object.values(latest).flat();
+}
+
+const NO_LEAGUE: LeagueSnapshot = { league: null, recentGames: [], upcomingGames: [], news: [], standings: [] };
+
+/** getLeagueSnapshot, with a failure flagged so that league's card can say so. */
+async function leagueSnapshot(...args: Parameters<typeof getLeagueSnapshot>): Promise<LeagueSnapshot> {
+  return (await attempt(args[2], getLeagueSnapshot(...args))) ?? { ...NO_LEAGUE, failed: true };
 }
 
 async function getLeagueSnapshot(
@@ -628,90 +624,87 @@ async function getLeagueSnapshot(
   scoreLimit = 40,
   newsLimit = 4
 ): Promise<LeagueSnapshot> {
-  try {
-    const { data: leagueRow } = await supabase
+  const leagueRow = rowsOf(
+    "leagues",
+    await supabase
       .from("leagues")
       .select("id, sport, league, display_name, is_active")
       .eq("sport", sport)
       .eq("league", league)
-      .single();
+      .maybeSingle(),
+  );
 
-    if (!leagueRow) return { league: null, recentGames: [], upcomingGames: [], news: [], standings: [] };
+  if (!leagueRow) return NO_LEAGUE;
 
-    // Two windowed queries rather than one "latest N by game_date".
-    // Unwindowed, the newest rows are the furthest-FUTURE fixtures — once the
-    // season backfill loaded full schedules, every league's top rows were
-    // weeks out, so recentGames came back empty and the in-season check
-    // rejected every card. Anchoring each side on now() is immune to how much
-    // future schedule the table holds.
-    const SCORE_COLS =
-      "event_id, home_team, away_team, home_abbrev, away_abbrev, home_logo, away_logo, home_score, away_score, status, status_detail, game_date";
-    const nowIso = new Date().toISOString();
+  // Two windowed queries rather than one "latest N by game_date".
+  // Unwindowed, the newest rows are the furthest-FUTURE fixtures — once the
+  // season backfill loaded full schedules, every league's top rows were
+  // weeks out, so recentGames came back empty and the in-season check
+  // rejected every card. Anchoring each side on now() is immune to how much
+  // future schedule the table holds.
+  const SCORE_COLS =
+    "event_id, home_team, away_team, home_abbrev, away_abbrev, home_logo, away_logo, home_score, away_score, status, status_detail, game_date";
+  const nowIso = new Date().toISOString();
 
-    const STANDING_COLS =
-      "team_name, team_abbrev, logo, conference, division, wins, losses, ties, win_percent, games_behind, streak, playoff_seed, point_differential, points, rank, season";
+  const STANDING_COLS =
+    "team_name, team_abbrev, logo, conference, division, wins, losses, ties, win_percent, games_behind, streak, playoff_seed, point_differential, points, rank, season";
 
-    const [recentRes, upcomingRes, newsRes, standingsRes] = await Promise.all([
-      supabase
-        .from("sports_scores")
-        .select(SCORE_COLS)
-        .eq("league_id", leagueRow.id)
-        .lte("game_date", nowIso)
-        .order("game_date", { ascending: false })
-        .limit(scoreLimit),
-      supabase
-        .from("sports_scores")
-        .select(SCORE_COLS)
-        .eq("league_id", leagueRow.id)
-        .gt("game_date", nowIso)
-        .order("game_date", { ascending: true })
-        .limit(scoreLimit),
-      supabase
-        .from("sports_news")
-        .select("id, title, url, published_at, source")
-        .eq("league_id", leagueRow.id)
-        .order("published_at", { ascending: false })
-        .limit(newsLimit),
-      supabase
-        .from("sports_standings")
-        .select(STANDING_COLS)
-        .eq("league_id", leagueRow.id),
-    ]);
+  const [recentRes, upcomingRes, newsRes, standingsRes] = await Promise.all([
+    supabase
+      .from("sports_scores")
+      .select(SCORE_COLS)
+      .eq("league_id", leagueRow.id)
+      .lte("game_date", nowIso)
+      .order("game_date", { ascending: false })
+      .limit(scoreLimit),
+    supabase
+      .from("sports_scores")
+      .select(SCORE_COLS)
+      .eq("league_id", leagueRow.id)
+      .gt("game_date", nowIso)
+      .order("game_date", { ascending: true })
+      .limit(scoreLimit),
+    supabase
+      .from("sports_news")
+      .select("id, title, url, published_at, source")
+      .eq("league_id", leagueRow.id)
+      .order("published_at", { ascending: false })
+      .limit(newsLimit),
+    supabase
+      .from("sports_standings")
+      .select(STANDING_COLS)
+      .eq("league_id", leagueRow.id),
+  ]);
 
-    // A live game has a start time in the past, so it lands in recentGames.
-    const recentGames = (recentRes.data ?? []) as ScoreRowType[];
-    const upcomingGames = (upcomingRes.data ?? []) as ScoreRowType[];
-    const news = (newsRes.data ?? []) as SportsNewsItem[];
-    // Full groups, not yet capped to top N — this snapshot is fetched before
-    // the user's favorites are known (see below), and truncating here would
-    // permanently drop a followed team that sits outside a large league's
-    // (e.g. NCAAF's) top-N-per-conference cut. Capping happens at render time
-    // via `topNPerGroupWithFavorites`, once `favorites` is available.
-    const standings = groupStandings(latestSeasonOnly((standingsRes.data ?? []) as StandingRow[]));
+  // A live game has a start time in the past, so it lands in recentGames.
+  const recentGames = (rowsOf("sports_scores", recentRes) ?? []) as ScoreRowType[];
+  const upcomingGames = (rowsOf("sports_scores", upcomingRes) ?? []) as ScoreRowType[];
+  const news = (rowsOf("sports_news", newsRes) ?? []) as SportsNewsItem[];
+  // Full groups, not yet capped to top N — this snapshot is fetched before
+  // the user's favorites are known (see below), and truncating here would
+  // permanently drop a followed team that sits outside a large league's
+  // (e.g. NCAAF's) top-N-per-conference cut. Capping happens at render time
+  // via `topNPerGroupWithFavorites`, once `favorites` is available.
+  const standings = groupStandings(latestSeasonOnly((rowsOf("sports_standings", standingsRes) ?? []) as StandingRow[]));
 
-    return {
-      league: leagueRow as LeagueRow,
-      recentGames: leagueRow.is_active ? recentGames : [],
-      upcomingGames: leagueRow.is_active ? upcomingGames : [],
-      news,
-      standings: leagueRow.is_active ? standings : [],
-    };
-  } catch {
-    return { league: null, recentGames: [], upcomingGames: [], news: [], standings: [] };
-  }
+  return {
+    league: leagueRow as LeagueRow,
+    recentGames: leagueRow.is_active ? recentGames : [],
+    upcomingGames: leagueRow.is_active ? upcomingGames : [],
+    news,
+    standings: leagueRow.is_active ? standings : [],
+  };
 }
 
 // ─── Helper components ────────────────────────────────────────────────────────
 
-function ChangeTag({ pct, large }: { pct: number; large?: boolean }) {
-  const isPos = pct >= 0;
+function ChangeTag({ pct, large }: { pct: unknown; large?: boolean }) {
   return (
     <span
       className={`font-mono font-bold tabular-nums leading-none ${large ? "text-[11px]" : "text-[10px]"}`}
-      style={{ color: isPos ? "hsl(142 65% 42%)" : "hsl(0 72% 50%)" }}
+      style={{ color: changeColor(pct) }}
     >
-      {isPos ? "+" : ""}
-      {pct.toFixed(2)}%
+      {formatPercent(pct)}
     </span>
   );
 }
@@ -855,9 +848,9 @@ function HubCap({ label }: { label: string }) {
     <span
       className="inline-flex shrink-0 items-center justify-center min-w-[8ch] w-[8ch] px-0.5 py-0.5 rounded text-[7px] font-mono leading-none whitespace-nowrap text-center text-[color:var(--cap)] dark:text-[color:var(--cap-dark)]"
       style={{ backgroundColor: bg, "--cap": fg, "--cap-dark": fgDark } as React.CSSProperties}
-      title={label}
     >
-      {hubCapText(label)}
+      <span aria-hidden>{hubCapText(label)}</span>
+      <span className="sr-only">{label}</span>
     </span>
   );
 }
@@ -879,8 +872,8 @@ function weightedAvgPercent(rows: QuoteRow[]): number | null {
 
 /** Background for the weighted-avg summary cell: hue signals direction, and
  *  lightness scales with magnitude (capped at +/-3% for full saturation) so
- *  bigger moves read as visibly stronger color. White text stays legible
- *  across the whole range since lightness never climbs above ~46%. */
+ *  bigger moves read as visibly stronger color. The text is black or white,
+ *  whichever reads on that shade. */
 function weightedChangeColors(pct: number): { bg: string; text: string } {
   // True diverging scale: red -> white -> green, not just two independent
   // hues. Fix hue per sign and pull saturation/lightness toward white as
@@ -895,9 +888,7 @@ function weightedChangeColors(pct: number): { bg: string; text: string } {
   const baseLightness = pct >= 0 ? 42 : 45;
   const saturation = maxSat * magnitude;
   const lightness = 100 - (100 - baseLightness) * magnitude;
-  // Near white, white text disappears — flip to dark text once the
-  // background gets light enough that white would lose contrast.
-  const text = lightness > 65 ? "hsl(0 0% 20%)" : "#fff";
+  const text = readableText(hslToRgb(hue, saturation, lightness));
   return { bg: `hsl(${hue} ${saturation}% ${lightness}%)`, text };
 }
 
@@ -911,7 +902,7 @@ function WeightedAvgCell({ label, pct }: { label: string; pct: number }) {
       style={{ backgroundColor: bg }}
       title={`${label} — market-cap-weighted average change`}
     >
-      <span className="text-[7px] font-mono uppercase tracking-wider leading-none" style={{ color: text, opacity: 0.8 }}>
+      <span className="text-[7px] font-mono uppercase tracking-wider leading-none" style={{ color: text }}>
         Avg
       </span>
       <span className="text-[10px] font-mono font-black tabular-nums leading-none" style={{ color: text }}>
@@ -936,25 +927,19 @@ function TickerGrid({
     <div className={columns === 2 ? "grid grid-cols-2" : "grid grid-cols-3"}>
       {leadCell}
       {ordered.map((s) => {
-        const pct = parseFloat(String(s.quote?.percent_change ?? 0));
-        const price = parseFloat(String(s.quote?.current_price ?? 0));
         const favorite = !!favoriteTickers?.has(s.ticker.toUpperCase());
         // Forex is stored USD-base, so "USDJPY" is 1 USD in yen. The USD leg
-        // is the same on every row, so the label drops it and the value takes
-        // no dollar sign — it is not a dollar amount. Rates below 10 need more
-        // than 2 decimals to move at all (USDEUR ~0.8628).
+        // is the same on every row, so the label drops it; formatPrice leaves
+        // the dollar sign off.
         const isFx = s.asset_type === "forex";
         const label = isFx && s.ticker.startsWith("USD") ? s.ticker.slice(3) : s.ticker;
         const hoverName = isFx ? forexPairName(s.ticker) : undefined;
-        const value = isFx
-          ? price.toFixed(price >= 10 ? 2 : 4)
-          : `$${price.toFixed(2)}`;
+        const value = formatPrice(s.quote?.current_price, s.asset_type);
         return (
           <TickerHoverChart
             key={s.ticker}
             ticker={s.ticker}
             displayName={hoverName}
-            currency={!isFx}
             href={href.startsWith("/sports") ? href : `/markets/${s.ticker}`}
             wrapperClassName="block min-w-0"
             className={`flex items-center justify-between gap-1 border-b border-r border-border hover:bg-secondary/50 transition-colors group ${large ? "px-2.5 py-1.5" : "px-2 py-1"}${favorite ? " favorite-cell" : ""}`}
@@ -966,7 +951,7 @@ function TickerGrid({
               <span className={`font-mono tabular-nums font-bold leading-none ${large ? "text-[11px]" : "text-[9px]"}`}>
                 {value}
               </span>
-              <ChangeTag pct={pct} large={large} />
+              <ChangeTag pct={s.quote?.percent_change} large={large} />
             </span>
           </TickerHoverChart>
         );
@@ -1003,7 +988,9 @@ function ScoreCell({
   const state = gameState(game.status);
   const isFinal = state === "final";
   const isLive = state === "live";
-  const isScheduled = !isFinal && !isLive;
+  const calledOff = calledOffLabel(state, true);
+  const isScheduled = !isFinal && !isLive && !calledOff;
+  const noScore = isScheduled || !!calledOff;
 
   // Prefer the official ESPN abbreviation stored with the score row
   const awayAbbr = (game.away_abbrev ?? abbrevTeam(game.away_team)).toUpperCase();
@@ -1044,7 +1031,7 @@ function ScoreCell({
           href={espnUrl}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="Open game on ESPN"
+          aria-label={gameLinkLabel(game)}
           className="absolute inset-0"
         />
       )}
@@ -1060,11 +1047,11 @@ function ScoreCell({
         <span>{awayAbbr}</span>
       </Link>
       <span className={`${scoreCls(awayWon)} text-right tabular-nums`}>
-        {isScheduled ? "" : awayN ?? ""}
+        {noScore ? "" : awayN ?? ""}
       </span>
-      <span className="text-[0.78em] text-muted-foreground/50 text-center px-0">{isScheduled ? "@" : "–"}</span>
+      <span className="text-[0.78em] text-muted-foreground/50 text-center px-0">{noScore ? "@" : "–"}</span>
       <span className={`${scoreCls(homeWon)} text-left tabular-nums`}>
-        {isScheduled ? "" : homeN ?? ""}
+        {noScore ? "" : homeN ?? ""}
       </span>
       <Link
         href={`/${leagueSlug}/${homeAbbr}`}
@@ -1082,7 +1069,7 @@ function ScoreCell({
            reads as 1:21 / 1st rather than being clipped to "1:21 -". */
         <span
           className="flex flex-col items-end justify-center leading-none text-[0.78em]"
-          style={{ color: "hsl(142 65% 42%)" }}
+          style={{ color: UP_TEXT }}
           title={game.status_detail ?? "Live"}
         >
           <span>{liveStatus.top}</span>
@@ -1100,11 +1087,43 @@ function ScoreCell({
         </span>
       ) : (
         <span className="text-[0.89em] leading-none text-muted-foreground uppercase text-right">
-          {isFinal ? "Final" : tipOff ?? "Sched"}
+          {isFinal ? "Final" : calledOff ?? tipOff ?? "Sched"}
         </span>
       )}
     </div>
   );
+}
+
+/** What the board needs to know about its reader: the saved layout, favorite podcasts and favorites. */
+async function getPersonal(supabase: Awaited<ReturnType<typeof createClient>>): Promise<{
+  signedIn: boolean;
+  userOrder: string[] | null;
+  hiddenSections: string[];
+  favoritePodcastRows: FavoritedPodcastRow[];
+  favorites: Favorites;
+}> {
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims) {
+    return { signedIn: false, userOrder: null, hiddenSections: [], favoritePodcastRows: [], favorites: NO_FAVORITES };
+  }
+  const userId = data.claims.sub as string;
+  const [prefsRes, favoritePodcastsRes, favorites] = await Promise.all([
+    supabase
+      .from("user_home_prefs")
+      .select("section_order, hidden_sections")
+      .eq("user_id", userId)
+      .maybeSingle(),
+    supabase.from("watchlist_podcasts").select("show_id, name, image_url").eq("user_id", userId),
+    getFavorites(supabase, userId),
+  ]);
+  if (prefsRes.error) console.error("[home] layout read failed:", prefsRes.error.message);
+  return {
+    signedIn: true,
+    userOrder: prefsRes.data?.section_order ?? null,
+    hiddenSections: prefsRes.data?.hidden_sections ?? [],
+    favoritePodcastRows: favoritePodcastsRes.data ?? [],
+    favorites,
+  };
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -1112,40 +1131,55 @@ function ScoreCell({
 export default async function CommandCenter() {
   const supabase = await createClient();
 
-  const assets = await getCoreAssetsByType(supabase);
+  // Company news waits for the tickers; everything else starts at once.
+  const assetsPending = attempt("stocks", getCoreAssetsByType(supabase));
 
   const [
-    companyNews,
-    cryptoHeadlines,
-    marketNews,
-    nytAll,
-    youtubeVideos,
-    econIndicators,
+    personal,
+    assetsRead,
+    companyNewsRead,
+    cryptoHeadlinesRead,
+    marketNewsRead,
+    nytRead,
+    youtubeRead,
+    econRead,
     misc,
     aiSummaries,
     nba, mlb, nfl, nhl, ncaab, ncaaf, wnba,
   ] = await Promise.all([
-    getCompanyNews(supabase, assets.coreTickers),
-    getCryptoHeadlines(supabase),
-    getMarketNews(supabase),
-    getAllNyt(supabase),
-    getYouTubeVideos(supabase),
-    getEconomicIndicators(supabase),
-    getMiscContent(supabase),
-    getAiSummaries(supabase),
-    getLeagueSnapshot(supabase, "basketball", "nba"),
-    getLeagueSnapshot(supabase, "baseball", "mlb"),
-    getLeagueSnapshot(supabase, "football", "nfl"),
-    getLeagueSnapshot(supabase, "hockey", "nhl"),
+    getPersonal(supabase),
+    assetsPending,
+    attempt("company news", assetsPending.then((a) => getCompanyNews(supabase, a?.coreTickers ?? []))),
+    attempt("crypto news", getCryptoHeadlines(supabase)),
+    attempt("market news", getMarketNews(supabase)),
+    attempt("news", getAllNyt(supabase)),
+    attempt("videos", getYouTubeVideos(supabase)),
+    attempt("indicators", getEconomicIndicators(supabase)),
+    attempt("almanac", getMiscContent(supabase)),
+    attempt("briefings", getAiSummaries(supabase)),
+    leagueSnapshot(supabase, "basketball", "nba"),
+    leagueSnapshot(supabase, "baseball", "mlb"),
+    leagueSnapshot(supabase, "football", "nfl"),
+    leagueSnapshot(supabase, "hockey", "nhl"),
     // College leagues run 60-80+ games on their busiest single day (a full
     // FBS/FCS Saturday, a loaded November D1 slate) — the default 40-row
     // headroom didn't even cover that one day, let alone reach back far
     // enough for a favorited team's game on a lighter day (e.g. Friday CFB)
     // to survive the fetch at all.
-    getLeagueSnapshot(supabase, "basketball", "mens-college-basketball", 100),
-    getLeagueSnapshot(supabase, "football", "college-football", 100),
-    getLeagueSnapshot(supabase, "basketball", "wnba"),
+    leagueSnapshot(supabase, "basketball", "mens-college-basketball", 100),
+    leagueSnapshot(supabase, "football", "college-football", 100),
+    leagueSnapshot(supabase, "basketball", "wnba"),
   ]);
+
+  const assets: Awaited<ReturnType<typeof getCoreAssetsByType>> = assetsRead ?? {
+    stocks: [], etfs: [], forex: [], commodities: [], crypto: [], coreTickers: [],
+  };
+  const companyNews = companyNewsRead ?? [];
+  const cryptoHeadlines = cryptoHeadlinesRead ?? [];
+  const marketNews = marketNewsRead ?? [];
+  const nytAll = nytRead ?? [];
+  const youtubeVideos = youtubeRead ?? [];
+  const econIndicators = econRead ?? [];
 
   // ── NYT digest: one top story per section — the single NYT card.
   // (The former US / World / Today cards duplicated these articles.)
@@ -1225,44 +1259,58 @@ export default async function CommandCenter() {
   };
 
   // ── Personalization: section order + hidden sections ─────────────────────
-  const { data: pageClaims } = await supabase.auth.getClaims();
-  const signedIn = !!pageClaims?.claims;
-  let userOrder: string[] | null = null;
-  let hiddenSections: string[] = [];
-  let favoritePodcastRows: FavoritedPodcastRow[] = [];
-  let favorites: Favorites = NO_FAVORITES;
-  if (pageClaims?.claims) {
-    const userId = pageClaims.claims.sub as string;
-    const [prefsRes, favoritePodcastsRes, favoritesRes] = await Promise.all([
-      supabase
-        .from("user_home_prefs")
-        .select("section_order, hidden_sections")
-        .eq("user_id", userId)
-        .maybeSingle(),
-      supabase.from("watchlist_podcasts").select("show_id, name, image_url").eq("user_id", userId),
-      getFavorites(supabase, userId),
-    ]);
-    userOrder = prefsRes.data?.section_order ?? null;
-    hiddenSections = prefsRes.data?.hidden_sections ?? [];
-    favoritePodcastRows = favoritePodcastsRes.data ?? [];
-    favorites = favoritesRes;
-  }
+  const { signedIn, userOrder, hiddenSections, favoritePodcastRows, favorites } = personal;
 
   // The viewer's favorited non-basket stocks (e.g. ANT) join the Stocks panel; TickerGrid pins favorites first.
-  const extraStocks = await getFavoriteExtraStocks(
-    supabase,
-    [...favorites.tickers].filter((t) => !assets.coreTickers.includes(t)),
-  );
-  const panelStocks = [...assets.stocks, ...extraStocks];
+  const homePodcasts = buildPodcastList(favoritePodcastRows).slice(0, 10);
+  const [extraStocks, podcastImages] = await Promise.all([
+    getFavoriteExtraStocks(
+      supabase,
+      [...favorites.tickers].filter((t) => !assets.coreTickers.includes(t)),
+    ),
+    getPodcastImages(homePodcasts.map((p) => p.showId)).catch(() => ({}) as Record<string, string>),
+  ]);
+  const panelStocks = [
+    ...assets.stocks.filter((s) => !HOME_HIDDEN_STOCKS.has(s.ticker) || favorites.tickers.has(s.ticker.toUpperCase())),
+    ...extraStocks,
+  ];
 
   // ── Card registry: every card is tagged with a section key so user prefs
   //    can reorder and hide sections. Default order interleaves markets /
   //    news / sports (DEFAULT_HOME_ORDER).
   const cards: { section: HomeSectionKey; node: React.ReactNode }[] = [];
 
+  // A card whose read failed says so, rather than leaving the board as if there were nothing to show.
+  const MARKETS = "hsl(142 65% 42%)";
+  const failedCard = (section: HomeSectionKey, label: string, accent: string, href: string) =>
+    cards.push({ section, node: (
+      <CollapsibleCard label={label} accent={accent} href={href}>
+        <p className="px-2.5 py-3 text-[10px] font-mono text-muted-foreground">Couldn&apos;t Load</p>
+      </CollapsibleCard>
+    )});
+  if (!assetsRead) {
+    failedCard("stocks", "Stocks", MARKETS, "/markets");
+    failedCard("etfs", "ETFs", MARKETS, "/markets");
+    failedCard("forex", "ForEx", MARKETS, "/markets");
+    failedCard("commodities", "Commodities", "hsl(45 93% 47%)", "/markets");
+  }
+  if ((!assetsRead || !cryptoHeadlinesRead) && !hasCryptoQuotes && !hasCryptoHeadlines) {
+    failedCard("crypto", "Crypto", "hsl(45 93% 47%)", "/markets");
+  }
+  if (!companyNewsRead) failedCard("stock_news", "Stock News", MARKETS, "/markets");
+  if (!marketNewsRead) failedCard("market_news", "Market News", MARKETS, "/markets");
+  if (!econRead) failedCard("econ", "Economic Indicators", MARKETS, "/economy");
+  if (!nytRead) failedCard("nyt", "NYT — Top Stories", "hsl(220 90% 52%)", "/news");
+  if (!youtubeRead) failedCard("youtube", "YouTube", "hsl(0 72% 50%)", "/media");
+  if (!misc) failedCard("almanac", "Misc", MISC_ACCENT, "/misc");
+  if (!aiSummaries) failedCard("ai_day", "Summary of the Day", AI_ACCENT, "/summary");
+  for (const [key, snap] of Object.entries(sportsSnapshots)) {
+    if (snap.failed) failedCard("sports", SPORTS_LABEL[key], "hsl(25 95% 50%)", "/sports");
+  }
+
   // /summary is reached ONLY from these two cards — it is not in NAV_LINKS.
   // The compact rows clamp their text; the page carries it in full.
-  if (aiSummaries.day) {
+  if (aiSummaries?.day) {
     const dayRows = aiSummaries.day.yesterday.length + aiSummaries.day.today.length;
     cards.push({ section: "ai_day", node: (
       <CollapsibleCard label="Summary of the Day" accent={AI_ACCENT} href="/summary" count={dayRows}>
@@ -1271,7 +1319,7 @@ export default async function CommandCenter() {
     )});
   }
 
-  if (aiSummaries.week) {
+  if (aiSummaries?.week) {
     const weekRows = aiSummaries.week.sections.reduce(
       (n, s) => n + s.bullets.length + 1,
       0,
@@ -1292,7 +1340,7 @@ export default async function CommandCenter() {
     )});
   }
 
-  if (misc.weather.length > 0) {
+  if (misc && misc.weather.length > 0) {
     cards.push({ section: "weather", node: (
       <CollapsibleCard label="Weather" accent={MISC_ACCENT} href="/misc"
         count={misc.weather.length} summary={`${misc.weather.length} cities`}>
@@ -1301,7 +1349,7 @@ export default async function CommandCenter() {
     )});
   }
 
-  if (misc.holidays.length > 0) {
+  if (misc && misc.holidays.length > 0) {
     cards.push({ section: "calendar", node: (
       <CollapsibleCard label="Calendar" accent={MISC_ACCENT} href="/misc"
         count={misc.holidays.length} summary={`${misc.holidays.length} upcoming`}>
@@ -1310,7 +1358,7 @@ export default async function CommandCenter() {
     )});
   }
 
-  if (misc.country) {
+  if (misc?.country) {
     cards.push({ section: "country", node: (
       <CollapsibleCard label="Country of the Day" accent={MISC_ACCENT} href="/misc"
         summary={misc.country.name_common ?? undefined}>
@@ -1319,7 +1367,7 @@ export default async function CommandCenter() {
     )});
   }
 
-  if (misc.onThisDay.length > 0) {
+  if (misc && misc.onThisDay.length > 0) {
     cards.push({ section: "onthisday", node: (
       <CollapsibleCard label="On This Day" accent={MISC_ACCENT} href="/misc"
         count={Math.min(misc.onThisDay.length, 5)}>
@@ -1328,7 +1376,7 @@ export default async function CommandCenter() {
     )});
   }
 
-  if (misc.word || misc.wikipedia.length > 0 || misc.facts.length > 0) {
+  if (misc && (misc.word || misc.wikipedia.length > 0 || misc.facts.length > 0)) {
     const almanacCount =
       (misc.word ? 1 : 0) + misc.wikipedia.length + misc.facts.length;
     cards.push({ section: "almanac", node: (
@@ -1413,7 +1461,7 @@ export default async function CommandCenter() {
     const games = [
       ...capKeepingFavorites(
         byDayThenFavorites(
-          leadingDaySlate(snap.recentGames, (g) => g.game_date, "desc", isFav),
+          resultsSlate(snap.recentGames, isFav),
           (g) => g.game_date,
           isFav,
           "desc",
@@ -1423,7 +1471,12 @@ export default async function CommandCenter() {
       ),
       ...capKeepingFavorites(
         byDayThenFavorites(
-          leadingDaySlate(snap.upcomingGames, (g) => g.game_date, "asc", isFav),
+          leadingDaySlate(
+            snap.upcomingGames.filter((g) => !calledOffLabel(gameState(g.status))),
+            (g) => g.game_date,
+            "asc",
+            isFav,
+          ),
           (g) => g.game_date,
           isFav,
           "asc",
@@ -1634,10 +1687,11 @@ export default async function CommandCenter() {
                   </p>
                 </a>
                 {(item.related_tickers ?? []).length > 0 && (
-                  <div className="flex items-center gap-1 flex-wrap mt-0.5">
+                  <div className="flex items-center gap-1 max-sm:gap-x-4 max-sm:gap-y-4 flex-wrap mt-0.5 max-sm:mt-2 max-sm:mb-1.5">
                     {(item.related_tickers ?? []).slice(0, 3).map((t) => (
                       <TickerHoverChart key={t} ticker={t} href={`/markets/${t}`}
-                        className="relative z-10 text-[8px] font-mono px-0.5 bg-secondary leading-none hover:bg-border">
+                        // Phone: a bigger tap area than the chip, spaced so none reaches a neighbor or the headline.
+                        className="relative z-10 text-[8px] font-mono px-0.5 bg-secondary leading-none hover:bg-border before:absolute before:-inset-2 before:content-[''] sm:before:hidden">
                         {t}
                       </TickerHoverChart>
                     ))}
@@ -1726,9 +1780,7 @@ export default async function CommandCenter() {
               </div>
               {v.view_count != null && (
                 <span className="text-[8px] font-mono text-muted-foreground shrink-0 tabular-nums">
-                  {v.view_count >= 1_000_000
-                    ? `${(v.view_count / 1_000_000).toFixed(1)}M`
-                    : `${Math.round(v.view_count / 1000)}K`}
+                  {formatViews(v.view_count)}
                 </span>
               )}
             </a>
@@ -1754,9 +1806,6 @@ export default async function CommandCenter() {
     )});
   }
 
-  const homePodcasts = buildPodcastList(favoritePodcastRows).slice(0, 10);
-  const podcastImages = await getPodcastImages(homePodcasts.map((p) => p.showId));
-
   cards.push({ section: "podcasts", node: (
     <CollapsibleCard label="Spotify — Top Podcasts" accent="hsl(340 78% 50%)" href="/media"
       count={homePodcasts.length}>
@@ -1767,17 +1816,13 @@ export default async function CommandCenter() {
             key={p.showId}
             className="relative flex items-center gap-2 px-2 py-1 max-sm:min-h-11 border-b border-border last:border-0 hover:bg-secondary/50 transition-colors group"
           >
-            {(p.imageUrl ?? podcastImages[p.showId]) ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={p.imageUrl ?? podcastImages[p.showId]}
-                alt=""
-                loading="lazy"
-                className="w-5 h-5 shrink-0 object-cover border border-border"
-              />
-            ) : (
-              <span className="w-5 h-5 shrink-0 flex items-center justify-center text-[10px]" style={{ color: "hsl(340 78% 50%)" }}>🎙</span>
-            )}
+            <ThumbImage
+              src={p.imageUrl ?? podcastImages[p.showId]}
+              className="w-5 h-5 shrink-0 object-cover border border-border"
+              fallback={
+                <span className="w-5 h-5 shrink-0 flex items-center justify-center text-[10px]" style={{ color: "hsl(340 78% 50%)" }}>🎙</span>
+              }
+            />
             <a
               href={`https://open.spotify.com/show/${p.showId}`}
               target="_blank"
@@ -1802,38 +1847,7 @@ export default async function CommandCenter() {
   )});
 
   // Apply user prefs: hide, then stable-sort by section position.
-  //
-  // Sections added after a user saved their layout are spliced in at their
-  // DEFAULT_HOME_ORDER neighbourhood, not appended. Appending meant every new
-  // card landed at the bottom of the page for anyone with saved prefs, and no
-  // amount of reordering DEFAULT_HOME_ORDER could move it — the saved list won
-  // for every key it knew about, and the rest were dumped at the end.
-  const orderList = (() => {
-    const saved = (userOrder ?? []).filter((k) =>
-      (DEFAULT_HOME_ORDER as string[]).includes(k)
-    );
-    if (saved.length === 0) return DEFAULT_HOME_ORDER as string[];
-
-    const savedSet = new Set(saved);
-    const result = [...saved];
-    for (const key of DEFAULT_HOME_ORDER as string[]) {
-      if (savedSet.has(key)) continue;
-      // Anchor on the closest earlier default-order key the user already has,
-      // so a new card appears where it was designed to sit rather than last.
-      const defaults = DEFAULT_HOME_ORDER as string[];
-      let anchor = -1;
-      for (let i = defaults.indexOf(key) - 1; i >= 0; i--) {
-        const at = result.indexOf(defaults[i]);
-        if (at !== -1) {
-          anchor = at;
-          break;
-        }
-      }
-      result.splice(anchor + 1, 0, key);
-      savedSet.add(key);
-    }
-    return result;
-  })();
+  const orderList = homeSectionOrder(userOrder);
   const sectionPos = new Map(orderList.map((k, i) => [k, i]));
   const visibleCards = cards
     .map((c, i) => ({ ...c, i }))
@@ -1896,11 +1910,24 @@ export default async function CommandCenter() {
 
   return (
     <div className="px-3 md:px-4 py-3 md:py-4">
-      <CommandCenterCards meta={cardMeta} weights={cardWeights} hints={cardHints}>
-        {visibleCards.map((c, i) => (
-          <Fragment key={`${c.section}-${i}`}>{c.node}</Fragment>
-        ))}
-      </CommandCenterCards>
+      <h1 className="sr-only">Info Hub</h1>
+      {visibleCards.length === 0 && hiddenSections.length > 0 ? (
+        <div className="border border-border p-12 text-center">
+          <p className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">Every Section Is Hidden</p>
+          <Link
+            href="/profile#layout"
+            className="mt-4 inline-block border border-border px-4 py-2 text-[10px] font-mono uppercase tracking-widest transition-colors hover:border-foreground"
+          >
+            Choose Sections
+          </Link>
+        </div>
+      ) : (
+        <CommandCenterCards meta={cardMeta} weights={cardWeights} hints={cardHints}>
+          {visibleCards.map((c, i) => (
+            <Fragment key={`${c.section}-${i}`}>{c.node}</Fragment>
+          ))}
+        </CommandCenterCards>
+      )}
     </div>
   );
 }

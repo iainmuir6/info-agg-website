@@ -1,5 +1,7 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
+import { easternDayKey } from "@/lib/format-date";
 import { demoWeather } from "@/lib/demo/weather";
 import { isDemoViewer } from "@/lib/demo/viewer";
 
@@ -110,6 +112,8 @@ export type MiscContent = {
   holidays: Holiday[];
   wikipedia: WikipediaPayload[];
   onThisDay: OnThisDayEvent[];
+  /** When those events were fetched: the day they are for. */
+  onThisDayAt: string | null;
   country: CountryPayload | null;
   word: WordPayload | null;
   facts: FactPayload[];
@@ -154,8 +158,11 @@ function asHolidays(p: unknown): Holiday[] {
   // Calendarific lists a holiday once per observance type (Christmas Day came
   // back four times for Dec 25), so keep one row per name and date.
   const seen = new Set<string>();
+  // The stored list is only as fresh as the last holiday fetch, so days already past are left out here.
+  const today = easternDayKey(new Date());
   return (p.holidays as unknown[]).filter((h): h is Holiday => {
     if (!isRecord(h) || typeof h.name !== "string" || typeof h.date !== "string") return false;
+    if (h.date.slice(0, 10) < today) return false;
     const k = `${h.name}|${h.date}`;
     if (seen.has(k)) return false;
     seen.add(k);
@@ -176,17 +183,18 @@ export const WEATHER_ORDER = [
 /** The ('country','ranks') row is an ETL-side rank cache, not a card. */
 const RANKS_KEY = "ranks";
 
+/** Throws when the read fails, so a failure is never drawn as an empty page. */
 export async function getMiscContent(
   supabase?: Awaited<ReturnType<typeof createClient>>
 ): Promise<MiscContent> {
   const client = supabase ?? (await createClient());
   // A demo login (public demo video) sees stand-in cities: see lib/demo/weather.ts.
-  const [{ data }, demo] = await Promise.all([
+  const [res, demo] = await Promise.all([
     client.from("misc_content").select("kind, key, payload, fetched_at"),
     isDemoViewer(client),
   ]);
 
-  const rows = (data ?? []) as MiscRow[];
+  const rows = (rowsOf("misc_content", res) ?? []) as MiscRow[];
   const byKind = (kind: string) =>
     rows
       .filter((r) => r.kind === kind && r.key !== RANKS_KEY)
@@ -220,6 +228,7 @@ export async function getMiscContent(
       .map((r) => asWikipedia(r.payload))
       .filter((p): p is WikipediaPayload => p !== null),
     onThisDay: asOnThisDay(one("onthisday")),
+    onThisDayAt: byKind("onthisday")[0]?.fetched_at ?? null,
     country: asCountry(one("country")),
     word: asWord(one("word")),
     facts: byKind("fact")

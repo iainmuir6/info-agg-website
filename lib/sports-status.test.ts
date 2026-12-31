@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { gameState } from "@/lib/sports-status";
+import { calledOffLabel, gameLinkLabel, gameState, resultsSlate, stillToPlay, wholeDays } from "@/lib/sports-status";
 import { normalizeSportsRows } from "@/lib/sports-ticker";
 
 // The description ESPN sends is what the ETL stores in sports_scores.status.
@@ -27,7 +27,28 @@ test("game state: a break in play is live", () => {
 
 test("game state: no result yet is scheduled", () => {
   assert.equal(gameState(savedStatus("nfl-pre")), "scheduled");
-  for (const s of ["Postponed", "Canceled", "Delayed", "", null, undefined]) assert.equal(gameState(s), "scheduled");
+  for (const s of ["Delayed", "Rain Delay", "", null, undefined]) assert.equal(gameState(s), "scheduled");
+});
+
+test("game state: called off is neither played nor coming up", () => {
+  for (const s of ["Postponed", "STATUS_POSTPONED"]) assert.equal(gameState(s), "postponed");
+  for (const s of ["Canceled", "Cancelled", "STATUS_CANCELED"]) assert.equal(gameState(s), "canceled");
+  assert.equal(calledOffLabel("postponed"), "Postponed");
+  assert.equal(calledOffLabel("final"), null);
+});
+
+test("results slate: a postponed game never hides the last real results", () => {
+  const g = (id: string, status: string, day: string) => ({ id, status, game_date: `2026-12-${day}T20:00:00Z` });
+  const ids = (gs: { id: string }[]) => gs.map((x) => x.id);
+  assert.deepEqual(ids(resultsSlate([g("a", "Postponed", "10"), g("b", "Final", "09"), g("c", "Canceled", "09")])), ["b", "c"]);
+});
+
+test("ticker: a postponed game says so and shows no score", () => {
+  const [g] = normalizeSportsRows([
+    { id: "1", status: "Postponed", status_detail: "Postponed", home_team: "A", away_team: "B", home_score: 0, away_score: 0, game_date: "2026-12-06T14:00Z", leagues: { league: "mlb" } },
+  ]);
+  assert.equal(g.state, "postponed");
+  assert.equal(g.status, "Postponed");
 });
 
 test("ticker: a finished soccer match reads as final", () => {
@@ -36,4 +57,34 @@ test("ticker: a finished soccer match reads as final", () => {
   ]);
   assert.equal(g.state, "final");
   assert.equal(g.status, "F");
+});
+
+test("a scheduled game stays to come all through its own Eastern day, started or not", () => {
+  const now = "2026-12-31T03:30:00Z"; // 10:30pm on the 30th in New York
+  const game = (status: string, game_date: string) => stillToPlay({ status, game_date }, now);
+  assert.equal(game("Scheduled", "2026-12-31T00:00:00Z"), true); // 7pm tonight, not synced yet
+  assert.equal(game("Scheduled", "2026-12-31T03:40:00Z"), true);
+  assert.equal(game("Scheduled", "2026-12-30T01:00:00Z"), false); // last night
+  assert.equal(game("Final", "2026-12-31T00:00:00Z"), false);
+  // 2am on the 31st: a late game no sync has reached is still there. By 9am the morning sync has run.
+  const late = { status: "Scheduled", game_date: "2026-12-31T03:30:00Z" };
+  assert.equal(stillToPlay(late, "2026-12-31T07:00:00Z"), true);
+  assert.equal(stillToPlay(late, "2026-12-31T14:00:00Z"), false);
+  assert.equal(game("Postponed", "2027-01-02T00:00:00Z"), false);
+});
+
+test("whole days: the last day shown is filled out, and one a full read cut off is dropped", () => {
+  const day = (d: number, n: number) => Array.from({ length: n }, () => ({ game_date: `2026-12-${d}T18:00:00Z` }));
+  assert.equal(wholeDays([...day(20, 10), ...day(19, 30), ...day(18, 5)], 100, 24).length, 40);
+  assert.equal(wholeDays(day(20, 10), 100, 24).length, 10);
+  assert.equal(wholeDays([...day(20, 30), ...day(19, 20)], 50, 40).length, 30); // the 19th may be cut
+  assert.equal(wholeDays(day(20, 50), 50, 24).length, 50); // one huge day
+});
+
+test("a game link names both teams with the score or the start", () => {
+  const g = { home_team: "Lakers", away_team: "Celtics", home_score: 99, away_score: 101, status_detail: "Q4 1:21", game_date: "2026-12-31T00:30:00Z" };
+  assert.equal(gameLinkLabel({ ...g, status: "Final" }), "Celtics 101, Lakers 99, Final");
+  assert.equal(gameLinkLabel({ ...g, status: "In Progress" }), "Celtics 101, Lakers 99, Q4 1:21");
+  assert.equal(gameLinkLabel({ ...g, status: "Scheduled" }), "Celtics at Lakers, Dec 30 7:30PM");
+  assert.equal(gameLinkLabel({ ...g, status: "Postponed" }), "Celtics at Lakers, Postponed");
 });

@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
 import { getFavorites, gameIsFavorite, byDayThenFavorites, teamKey } from "@/lib/favorites";
-import { leadingDaySlate, easternDay, formatDayKey, gameState } from "@/lib/sports-status";
+import { calledOffLabel, leadingDaySlate, easternDay, formatDayKey, gameState, resultsSlate } from "@/lib/sports-status";
 import { FavoriteStar } from "@/components/favorite-star";
+import { ThumbImage } from "@/components/thumb-image";
 import Link from "next/link";
 import { teamNickname } from "@/lib/sports-status";
 import { espnGameUrl } from "@/lib/leagues";
 import { APP_TIME_ZONE, formatWeekdayDateTime, formatDate as formatDateShort } from "@/lib/format-date";
+import { accentText } from "@/lib/contrast";
+import { counted } from "@/lib/count";
 
 export const metadata: Metadata = { title: "Sports" };
 
@@ -82,7 +86,7 @@ async function getSportsData(supabase: Awaited<ReturnType<typeof createClient>>)
     .select("id, sport, league, display_name")
     .eq("is_active", true)
     .order("sport");
-  const leagues = (leaguesRes.data ?? []) as League[];
+  const leagues = (rowsOf("leagues", leaguesRes) ?? []) as League[];
 
   // Window around today, read per league and per side of now. One query over
   // every league ordered by game_date desc with a row limit filled up with the
@@ -130,8 +134,8 @@ async function getSportsData(supabase: Awaited<ReturnType<typeof createClient>>)
 
   return {
     leagues,
-    scores: perLeague.flatMap((r) => (r.data ?? []) as Score[]),
-    news: newsPerLeague.flatMap((r) => (r.data ?? []) as NewsItem[]),
+    scores: perLeague.flatMap((r) => (rowsOf("sports_scores", r) ?? []) as Score[]),
+    news: newsPerLeague.flatMap((r) => (rowsOf("sports_news", r) ?? []) as NewsItem[]),
   };
 }
 
@@ -164,14 +168,14 @@ export default async function SportsPage() {
       <div>
         <div className="rule-double mb-3" />
         <div className="flex items-baseline justify-between">
-          <h2
+          <h1
             className="text-2xl font-black tracking-tight"
             style={{ fontFamily: "Georgia, serif" }}
           >
             <span style={{ color: "hsl(25 95% 50%)" }}>◉</span> SPORTS
-          </h2>
+          </h1>
           <span className="text-xs font-mono text-muted-foreground">
-            {scores.length} games
+            {counted(scores.length, "game")}
           </span>
         </div>
         <p className="text-xs font-mono text-muted-foreground mt-1 tracking-wider">
@@ -223,7 +227,7 @@ export default async function SportsPage() {
             // plays 16 games a day, so `slice(0, 6)` showed less than half of
             // one day while also mixing in older days.
             const played = byDayThenFavorites(
-              leadingDaySlate(leagueScores.filter(isPlayed), (s) => s.game_date, "desc", isFavGame),
+              resultsSlate(leagueScores.filter(isPlayed), isFavGame),
               (s) => s.game_date,
               isFavGame,
               "desc",
@@ -254,12 +258,12 @@ export default async function SportsPage() {
                   <Link
                     href={`/${league.league}`}
                     className="text-xs font-mono font-bold tracking-widest uppercase hover:underline"
-                    style={{ color }}
+                    style={{ color: accentText(color) }}
                   >
                     {league.display_name}
                   </Link>
                   <span className="text-[10px] font-mono text-muted-foreground">
-                    {leagueScores.length} games
+                    {counted(leagueScores.length, "game")}
                   </span>
                 </div>
 
@@ -270,12 +274,13 @@ export default async function SportsPage() {
                       <p className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mb-3">
                         Scores
                         <span className="normal-case tracking-normal text-muted-foreground/70">
-                          {playedDay ? ` · ${playedDay} · ${played.length} games` : ` · ${played.length} games`}
+                          {playedDay ? ` · ${playedDay} · ${counted(played.length, "game")}` : ` · ${counted(played.length, "game")}`}
                         </span>
                       </p>
                       <div className="space-y-2">
                         {played.map((game) => {
                           const badge = getStatusBadge(game.status);
+                          const calledOff = calledOffLabel(gameState(game.status)) !== null;
                           return (
                             <div
                               key={game.id}
@@ -307,21 +312,21 @@ export default async function SportsPage() {
                                     className="flex items-center gap-2 justify-center hover:underline"
                                   >
                                     <span className="font-bold text-sm tabular-nums">
-                                      {game.away_score ?? "—"}
+                                      {calledOff ? "" : game.away_score ?? "—"}
                                     </span>
                                     <span className="text-muted-foreground text-[10px]">–</span>
                                     <span className="font-bold text-sm tabular-nums">
-                                      {game.home_score ?? "—"}
+                                      {calledOff ? "" : game.home_score ?? "—"}
                                     </span>
                                   </a>
                                 ) : (
                                   <div className="flex items-center gap-2 justify-center">
                                     <span className="font-bold text-sm tabular-nums">
-                                      {game.away_score ?? "—"}
+                                      {calledOff ? "" : game.away_score ?? "—"}
                                     </span>
                                     <span className="text-muted-foreground text-[10px]">–</span>
                                     <span className="font-bold text-sm tabular-nums">
-                                      {game.home_score ?? "—"}
+                                      {calledOff ? "" : game.home_score ?? "—"}
                                     </span>
                                   </div>
                                 )}
@@ -367,7 +372,7 @@ export default async function SportsPage() {
                       <p className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mb-3">
                         Schedule
                         <span className="normal-case tracking-normal text-muted-foreground/70">
-                          {scheduledDay ? ` · ${scheduledDay} · ${scheduled.length} games` : ` · ${scheduled.length} games`}
+                          {scheduledDay ? ` · ${scheduledDay} · ${counted(scheduled.length, "game")}` : ` · ${counted(scheduled.length, "game")}`}
                         </span>
                       </p>
                       <div className="space-y-2">
@@ -434,16 +439,10 @@ export default async function SportsPage() {
                             rel="noopener noreferrer"
                             className="flex gap-3 group hover:bg-secondary -mx-2 px-2 py-1.5 transition-colors"
                           >
-                            {article.image_url && (
-                              <div className="w-14 h-10 shrink-0 overflow-hidden">
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                  src={article.image_url}
-                                  alt=""
-                                  className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all"
-                                />
-                              </div>
-                            )}
+                            <ThumbImage
+                              src={article.image_url}
+                              className="w-14 h-10 shrink-0 object-cover grayscale group-hover:grayscale-0 transition-all"
+                            />
                             <div className="min-w-0">
                               <p className="text-xs font-medium leading-snug line-clamp-2 group-hover:underline">
                                 {article.title}

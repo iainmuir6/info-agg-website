@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
 import { getFavorites, favoritesFirst } from "@/lib/favorites";
 import { FavoriteStar } from "@/components/favorite-star";
+import { ThumbImage } from "@/components/thumb-image";
 import Link from "next/link";
-import { TickerHoverChart } from "@/components/ticker-hover-chart";
 import { formatDate, formatTime } from "@/lib/format-date";
+import { changeColor, formatPercent, formatPrice, isStockOrFund } from "@/lib/price";
+import { UP_TEXT } from "@/lib/contrast";
+import { counted } from "@/lib/count";
 
 export const metadata: Metadata = { title: "Markets" };
 
@@ -28,6 +32,7 @@ type StockWithQuote = {
   name: string | null;
   exchange: string | null;
   industry: string | null;
+  asset_type: string | null;
   logo_url: string | null;
   stock_quotes: StockQuote[] | null;
 };
@@ -47,7 +52,6 @@ type MarketNews = {
   image_url: string | null;
   source: string | null;
   published_at: string | null;
-  related_tickers: string[] | null;
 };
 
 async function getMarketsData(supabase: Awaited<ReturnType<typeof createClient>>) {
@@ -66,7 +70,7 @@ async function getMarketsData(supabase: Awaited<ReturnType<typeof createClient>>
     supabase
       .from("stocks")
       .select(`
-        id, ticker, name, exchange, industry, logo_url,
+        id, ticker, name, exchange, industry, asset_type, logo_url,
         stock_quotes!inner (
           current_price, change_amount, percent_change,
           high_price, low_price, open_price, previous_close, fetched_at, quote_timestamp
@@ -78,7 +82,7 @@ async function getMarketsData(supabase: Awaited<ReturnType<typeof createClient>>
       .limit(1, { referencedTable: "stock_quotes" }),
     supabase
       .from("market_news")
-      .select("id, category, headline, summary, url, image_url, source, published_at, related_tickers")
+      .select("id, category, headline, summary, url, image_url, source, published_at")
       .order("published_at", { ascending: false })
       .limit(30),
   ]);
@@ -87,7 +91,7 @@ async function getMarketsData(supabase: Awaited<ReturnType<typeof createClient>>
   // trading day/moment it's FOR), not fetched_at (when we pulled it); a
   // historical backfill run after today's live quote would otherwise
   // outrank it since every backfilled row gets a fresh fetched_at.
-  const stocks: StockRow[] = ((stocksRes.data ?? []) as StockWithQuote[]).map((s) => ({
+  const stocks: StockRow[] = ((rowsOf("stocks", stocksRes) ?? []) as StockWithQuote[]).map((s) => ({
     ...s,
     quote:
       s.stock_quotes?.sort(
@@ -97,13 +101,8 @@ async function getMarketsData(supabase: Awaited<ReturnType<typeof createClient>>
 
   return {
     stocks,
-    news: (newsRes.data ?? []) as MarketNews[],
+    news: (rowsOf("market_news", newsRes) ?? []) as MarketNews[],
   };
-}
-
-function formatNum(n: number | null | undefined, digits = 2) {
-  if (n == null) return "—";
-  return n.toFixed(digits);
 }
 
 export default async function MarketsPage() {
@@ -134,14 +133,14 @@ export default async function MarketsPage() {
       <div>
         <div className="rule-double mb-3" />
         <div className="flex items-baseline justify-between">
-          <h2
+          <h1
             className="text-2xl font-black tracking-tight"
             style={{ fontFamily: "Georgia, serif" }}
           >
             <span style={{ color: "hsl(142 65% 42%)" }}>◆</span> MARKETS
-          </h2>
+          </h1>
           <span className="text-xs font-mono text-muted-foreground">
-            {stocks.length} stocks tracked
+            {counted(stocks.filter((s) => isStockOrFund(s.asset_type)).length, "stock")} tracked
           </span>
         </div>
         <p className="text-xs font-mono text-muted-foreground mt-1 tracking-wider">
@@ -203,9 +202,6 @@ export default async function MarketsPage() {
             <div className="space-y-px bg-border">
               {stocksWithQuotes.map((stock, i) => {
                 const q = stock.quote;
-                const pct = Number(q.percent_change ?? 0);
-                const isPos = pct >= 0;
-                const changeColor = isPos ? "hsl(142 65% 42%)" : "hsl(0 72% 50%)";
                 const fav = favorites.tickers.has(String(stock.ticker).toUpperCase());
 
                 return (
@@ -230,35 +226,35 @@ export default async function MarketsPage() {
                       </div>
                       <div className="px-4 py-3 text-right flex items-center justify-end">
                         <span className="text-sm font-mono font-bold tabular-nums">
-                          ${formatNum(q.current_price)}
+                          {formatPrice(q.current_price, stock.asset_type)}
                         </span>
                       </div>
                       <div className="px-4 py-3 text-right flex items-center justify-end">
                         <span
                           className="text-xs font-mono font-bold tabular-nums"
-                          style={{ color: changeColor }}
+                          style={{ color: changeColor(q.percent_change) }}
                         >
-                          {isPos ? "+" : ""}{formatNum(pct)}%
+                          {formatPercent(q.percent_change)}
                         </span>
                       </div>
                       <div className="px-4 py-3 text-right flex items-center justify-end">
                         <span className="text-xs font-mono text-muted-foreground tabular-nums">
-                          ${formatNum(q.open_price)}
+                          {formatPrice(q.open_price, stock.asset_type)}
                         </span>
                       </div>
                       <div className="px-4 py-3 text-right flex items-center justify-end">
                         <span className="text-xs font-mono text-muted-foreground tabular-nums">
-                          ${formatNum(q.high_price)}
+                          {formatPrice(q.high_price, stock.asset_type)}
                         </span>
                       </div>
                       <div className="px-4 py-3 text-right flex items-center justify-end">
                         <span className="text-xs font-mono text-muted-foreground tabular-nums">
-                          ${formatNum(q.low_price)}
+                          {formatPrice(q.low_price, stock.asset_type)}
                         </span>
                       </div>
                       <div className="px-4 py-3 text-right flex items-center justify-end">
                         <span className="text-xs font-mono text-muted-foreground tabular-nums">
-                          ${formatNum(q.previous_close)}
+                          {formatPrice(q.previous_close, stock.asset_type)}
                         </span>
                       </div>
                     </div>
@@ -274,13 +270,13 @@ export default async function MarketsPage() {
                       </div>
                       <div className="text-right">
                         <span className="text-sm font-mono font-bold tabular-nums block">
-                          ${formatNum(q.current_price)}
+                          {formatPrice(q.current_price, stock.asset_type)}
                         </span>
                         <span
                           className="text-xs font-mono tabular-nums"
-                          style={{ color: changeColor }}
+                          style={{ color: changeColor(q.percent_change) }}
                         >
-                          {isPos ? "+" : ""}{formatNum(pct)}%
+                          {formatPercent(q.percent_change)}
                         </span>
                       </div>
                     </div>
@@ -302,39 +298,33 @@ export default async function MarketsPage() {
           {news.length > 0 && (
             <div>
               <p className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mb-3">
-                Market News — {news.length} articles
+                Market News — {counted(news.length, "article")}
               </p>
               <div className="space-y-px bg-border">
                 {news.map((article) => (
-                  // A row with a stretched headline link, not one big <a>: the ticker chips are links of their own.
                   <div
                     key={article.id}
                     className="relative bg-background flex gap-0 hover:bg-secondary transition-colors group"
                   >
-                    {article.image_url ? (
-                      <div className="w-20 h-16 shrink-0 overflow-hidden border-r border-border">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={article.image_url}
-                          alt=""
-                          className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all"
-                        />
-                      </div>
-                    ) : (
-                      <div className="w-20 h-16 shrink-0 border-r border-border flex items-center justify-center">
-                        <span
-                          className="text-xs font-mono"
-                          style={{ color: "hsl(142 65% 42%)" }}
-                        >
-                          ◆
-                        </span>
-                      </div>
-                    )}
+                    <div className="w-20 h-16 shrink-0 overflow-hidden border-r border-border flex items-center justify-center">
+                      <ThumbImage
+                        src={article.image_url}
+                        className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all"
+                        fallback={
+                          <span
+                            className="text-xs font-mono"
+                            style={{ color: "hsl(142 65% 42%)" }}
+                          >
+                            ◆
+                          </span>
+                        }
+                      />
+                    </div>
                     <div className="flex-1 px-4 py-3 min-w-0">
                       <div className="flex items-center gap-2 mb-1">
                         <span
                           className="text-[10px] font-mono uppercase tracking-wider"
-                          style={{ color: "hsl(142 65% 42%)" }}
+                          style={{ color: UP_TEXT }}
                         >
                           {article.category}
                         </span>
@@ -357,20 +347,6 @@ export default async function MarketsPage() {
                           {article.headline}
                         </p>
                       </a>
-                      {article.related_tickers && article.related_tickers.length > 0 && (
-                        <div className="flex gap-1 mt-1.5 flex-wrap">
-                          {article.related_tickers.slice(0, 5).map((t) => (
-                            <TickerHoverChart
-                              key={t}
-                              ticker={t}
-                              href={`/markets/${t}`}
-                              className="relative z-10 text-[10px] font-mono px-1 bg-secondary hover:bg-border"
-                            >
-                              {t}
-                            </TickerHoverChart>
-                          ))}
-                        </div>
-                      )}
                     </div>
                   </div>
                 ))}

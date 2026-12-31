@@ -4,6 +4,8 @@ import { Children, useEffect } from "react";
 import Link from "next/link";
 import { MasonryColumns, type PackHint } from "@/components/masonry-columns";
 import { useSectionFilter } from "@/components/section-filter";
+import { TAP_Y } from "@/components/tap-area";
+import { accentText } from "@/lib/contrast";
 
 export type CardMeta = {
   section: string;
@@ -48,9 +50,6 @@ export function CommandCenterCards({
   const { active, setActive } = useSectionFilter();
 
   const items = Children.toArray(children);
-  const matching = active
-    ? meta.flatMap((m, i) => (m.domain === active ? [i] : []))
-    : [];
   const domain = active ? DOMAIN_META[active] : undefined;
 
   // Escape is the conventional way out of a filtered view on a keyboard.
@@ -63,13 +62,15 @@ export function CommandCenterCards({
     return () => window.removeEventListener("keydown", onKey);
   }, [active, setActive]);
 
-  if (active && domain && matching.length > 0) {
-    return (
-      <>
+  // One tree, filtered or not: the cards that do not match are hidden where they stand, so none is rebuilt and each
+  // keeps its folded or opened state.
+  return (
+    <>
+      {domain && (
         <div className="sticky top-[var(--site-header-visible,0px)] transition-[top] duration-300 z-20 -mx-3 mb-2 flex items-center gap-2 border-b border-border bg-background/95 px-3 py-1 backdrop-blur">
           <button
             onClick={() => setActive(null)}
-            className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground"
+            className={`${TAP_Y} before:inset-x-0 relative text-[10px] font-mono uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground`}
           >
             ← All cards
           </button>
@@ -79,8 +80,8 @@ export function CommandCenterCards({
           <Link
             href={domain.href}
             aria-label={`Open the ${domain.label} page`}
-            className="ml-auto flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider transition-colors hover:opacity-80"
-            style={{ color: domain.accent }}
+            className={`${TAP_Y} before:inset-x-0 relative ml-auto flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider transition-colors hover:opacity-80`}
+            style={{ color: accentText(domain.accent) }}
           >
             All {domain.label}
             <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-border text-[10px]">
@@ -88,45 +89,17 @@ export function CommandCenterCards({
             </span>
           </Link>
         </div>
-        <div className="flex flex-col gap-3">{matching.map((i) => items[i])}</div>
-      </>
-    );
-  }
-
-  // A category with no cards right now (every league out of season, say)
-  // should say so rather than silently showing the whole dashboard back.
-  if (active && domain) {
-    return (
-      <>
-        <div className="sticky top-[var(--site-header-visible,0px)] transition-[top] duration-300 z-20 -mx-3 mb-2 flex items-center gap-2 border-b border-border bg-background/95 px-3 py-1 backdrop-blur">
-          <button
-            onClick={() => setActive(null)}
-            className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground"
-          >
-            ← All cards
-          </button>
-          <Link
-            href={domain.href}
-            aria-label={`Open the ${domain.label} page`}
-            className="ml-auto flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider transition-colors hover:opacity-80"
-            style={{ color: domain.accent }}
-          >
-            All {domain.label}
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-border text-[10px]">
-              ↗
-            </span>
-          </Link>
-        </div>
+      )}
+      {/* A category with no cards right now (every league out of season, say) says so rather than silently showing the
+          whole dashboard back. */}
+      {domain && !meta.some((m) => m.domain === active) && (
         <p className="border border-border p-8 text-center text-[10px] font-mono uppercase tracking-wider text-muted-foreground">
           No {domain.label} cards right now
         </p>
-      </>
-    );
-  }
-
-  return (
-    <MasonryColumns weights={weights} hints={hints}>
-      {items}
-    </MasonryColumns>
+      )}
+      <MasonryColumns weights={weights} hints={hints} hidden={domain ? meta.map((m) => m.domain !== active) : undefined}>
+        {items}
+      </MasonryColumns>
+    </>
   );
 }
