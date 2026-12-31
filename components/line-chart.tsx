@@ -21,17 +21,15 @@ type Props = {
   /** Y axis starts at zero instead of hugging the data range */
   zeroBaseline?: boolean;
   ariaLabel?: string;
-  /** Stretch to fill the parent's height instead of a fixed height. The
-   *  viewBox is set to the container's actual measured pixel size (rather
-   *  than a fixed W/H forced to scale non-uniformly via preserveAspectRatio),
-   *  so line width/text/etc. stay proportional at any container size. */
+  /** Stretch to fill the parent's height instead of a fixed height. */
   fill?: boolean;
 };
 
 /**
  * Interactive SVG line chart: labeled axes with ticks, gridlines, hover
- * crosshair and tooltip. Responsive via viewBox; pointer tracking uses
- * fractional coordinates so it stays accurate at any rendered width.
+ * crosshair and tooltip. The viewBox is the container's measured pixel size, so
+ * the axis text stays the size it is written at any width; pointer tracking
+ * uses fractional coordinates so it stays accurate at any rendered width.
  */
 export function LineChart({
   points,
@@ -49,21 +47,21 @@ export function LineChart({
   const [measured, setMeasured] = useState({ width: 720, height });
 
   useEffect(() => {
-    if (!fill || !containerRef.current) return;
+    if (!containerRef.current) return;
     const el = containerRef.current;
     const ro = new ResizeObserver(([entry]) => {
       const { width, height: h } = entry.contentRect;
-      if (width > 0 && h > 0) setMeasured({ width, height: h });
+      if (width > 0 && h > 0) setMeasured((m) => (m.width === width && m.height === h ? m : { width, height: h }));
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [fill]);
+  }, [points.length]);
 
   const PAD = { top: 14, right: 16, bottom: 30, left: 46 };
   // Floors so a container that is briefly zero/tiny (measured mid-layout, or
   // squeezed on a short viewport) can't produce a negative plot area, which
   // renders as an inverted / invisible chart.
-  const W = fill ? Math.max(measured.width, PAD.left + PAD.right + 40) : 720;
+  const W = Math.max(measured.width, PAD.left + PAD.right + 40);
   const H = fill ? Math.max(measured.height, PAD.top + PAD.bottom + 40) : height;
   const w = W - PAD.left - PAD.right;
   const h = H - PAD.top - PAD.bottom;
@@ -102,8 +100,8 @@ export function LineChart({
     .join(" ");
   const areaPath = `${linePath} L${x(points.length - 1).toFixed(1)},${(PAD.top + h).toFixed(1)} L${x(0).toFixed(1)},${(PAD.top + h).toFixed(1)} Z`;
 
-  // X tick labels: first, last, and a few evenly spaced between
-  const maxXLabels = Math.min(points.length, 6);
+  // X tick labels: first, last, and as many evenly spaced between as the width reads
+  const maxXLabels = Math.min(points.length, 6, Math.max(2, Math.floor(w / 60)));
   const xTickIdx = Array.from({ length: maxXLabels }, (_, k) =>
     Math.round((k / (maxXLabels - 1)) * (points.length - 1))
   );
@@ -124,7 +122,7 @@ export function LineChart({
     <div ref={containerRef} className={fill ? "relative h-full" : "relative"}>
       <svg
         viewBox={`0 0 ${W} ${H}`}
-        style={{ width: "100%", height: fill ? "100%" : "auto", touchAction: "pan-y" }}
+        style={{ display: "block", width: "100%", height: fill ? "100%" : H, touchAction: "pan-y" }}
         role="img"
         aria-label={ariaLabel}
         onPointerMove={handleMove}
@@ -166,7 +164,8 @@ export function LineChart({
           <g key={i}>
             <line x1={x(i)} x2={x(i)} y1={PAD.top + h} y2={PAD.top + h + 4}
               stroke="currentColor" strokeOpacity="0.3" />
-            <text x={x(i)} y={H - 10} textAnchor="middle" fontSize="10"
+            {/* About 6px a character: the last label stays inside the right edge. */}
+            <text x={Math.min(x(i), W - points[i].label.length * 3)} y={H - 10} textAnchor="middle" fontSize="10"
               fontFamily="monospace" fill="currentColor" fillOpacity="0.55">
               {points[i].label}
             </text>
