@@ -93,6 +93,7 @@ export default async function StockDetailPage({
 
   const quotes = latestPerDay(((rowsOf("stock_quotes", quotesRes) ?? []) as QuoteHistory[]).slice().reverse());
   const news = (rowsOf("company_news", newsRes) ?? []) as CompanyNews[];
+  const relatedNews = news.slice(0, 8);
   const favorited = !!rowsOf("watchlist_stocks", favoriteRes);
 
   // Latest quote is the most recent (last in ascending array)
@@ -293,13 +294,13 @@ export default async function StockDetailPage({
       </ViewportFillRow>
 
       {/* ── Related News ───────────────────────────────────────────────── */}
-      {news.length > 0 && (
+      {relatedNews.length > 0 && (
         <div>
           <p className="text-[9px] font-mono tracking-widest text-muted-foreground uppercase mb-1.5">
-            Related News — {counted(news.length, "article")}
+            Related News — {counted(relatedNews.length, "article")}
           </p>
           <div className="space-y-px bg-border">
-            {news.slice(0, 8).map((article) => (
+            {relatedNews.map((article) => (
               <a
                 key={article.id}
                 href={article.url}
