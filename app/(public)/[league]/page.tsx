@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { rowsOf } from "@/lib/supabase/read";
+import { orValue, rowsOf } from "@/lib/supabase/read";
 import { getFavorites, favoriteTeamNamesForLeague, gameIsFavorite, favoritesFirst, byDayThenFavorites, teamKey } from "@/lib/favorites";
 import { FavoriteStar } from "@/components/favorite-star";
 import { LEAGUES, leagueBySlug, espnGameUrl } from "@/lib/leagues";
@@ -110,7 +110,7 @@ export default async function LeaguePage({
       .order("game_date", { ascending: true });
   // Names are held lowercased, hence ilike; quoted, because a name may hold a comma or a bracket.
   const favoriteFilter = [...favoriteTeamNamesForLeague(favorites, meta.slug)]
-    .map((n) => `"${n.replace(/["\\]/g, "\\$&")}"`)
+    .map(orValue)
     .flatMap((n) => [`home_team.ilike.${n}`, `away_team.ilike.${n}`])
     .join(",");
   const none = Promise.resolve({ data: [], error: null });

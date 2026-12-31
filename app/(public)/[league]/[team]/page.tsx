@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient, createStaticClient } from "@/lib/supabase/server";
-import { rowsOf } from "@/lib/supabase/read";
+import { orValue, rowsOf } from "@/lib/supabase/read";
 import { leagueBySlug, espnGameUrl, espnTeamUrl } from "@/lib/leagues";
 import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameLinkLabel, gameState, stillToPlay } from "@/lib/sports-status";
 import { FavoriteTeamButton } from "@/components/favorite-team-button";
@@ -111,13 +111,12 @@ export default async function TeamPage({
 
   const abbrevRows = rowsOf(
     "sports_scores",
-    await byTeam().or(`home_abbrev.eq.${slug},away_abbrev.eq.${slug}`),
+    await byTeam().or(`home_abbrev.eq.${orValue(slug)},away_abbrev.eq.${orValue(slug)}`),
   );
 
   let all = (abbrevRows ?? []) as Score[];
   if (all.length === 0) {
-    // Legacy full-name link: match on team name (two queries — a name with a
-    // comma would break PostgREST's or() value list).
+    // Legacy full-name link: match on team name (two queries, one per side).
     const [homeRes, awayRes] = await Promise.all([
       byTeam().eq("home_team", raw),
       byTeam().eq("away_team", raw),
