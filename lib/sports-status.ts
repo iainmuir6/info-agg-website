@@ -1,4 +1,4 @@
-import { APP_TIME_ZONE, easternDayKey, isTodayEastern } from "@/lib/format-date";
+import { APP_TIME_ZONE, easternDayKey, formatDate, isTodayEastern } from "@/lib/format-date";
 
 export type GameState = "final" | "live" | "scheduled" | "postponed" | "canceled";
 
@@ -36,6 +36,25 @@ export function formatGameTime(dateStr: string | null | undefined): string {
   return new Date(dateStr)
     .toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: APP_TIME_ZONE })
     .replace(" ", "");
+}
+
+/** A game link's spoken name: both teams, then the score and status, or when it starts. */
+export function gameLinkLabel(g: {
+  home_team: string;
+  away_team: string;
+  home_score: number | string | null;
+  away_score: number | string | null;
+  status: string | null;
+  status_detail: string | null;
+  game_date: string | null;
+}): string {
+  const state = gameState(g.status);
+  const teams = `${g.away_team} at ${g.home_team}`;
+  const calledOff = calledOffLabel(state);
+  if (calledOff) return `${teams}, ${calledOff}`;
+  if (state === "scheduled") return [teams, `${formatDate(g.game_date)} ${formatGameTime(g.game_date)}`.trim()].filter(Boolean).join(", ");
+  const score = `${g.away_team} ${g.away_score ?? "–"}, ${g.home_team} ${g.home_score ?? "–"}`;
+  return `${score}, ${state === "final" ? "Final" : g.status_detail ?? "Live"}`;
 }
 
 /** True when a game's Eastern calendar date matches today's — compares by

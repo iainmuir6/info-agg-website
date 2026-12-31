@@ -22,7 +22,7 @@ import {
 import Link from "next/link";
 import { homeSectionOrder, SECTION_DOMAIN, type HomeSectionKey } from "@/lib/home-sections";
 import { TickerHoverChart } from "@/components/ticker-hover-chart";
-import { calledOffLabel, compactStatus, formatGameTime, isGameToday, formatGameDateShort, gameState, leadingDaySlate, resultsSlate } from "@/lib/sports-status";
+import { calledOffLabel, compactStatus, formatGameTime, gameLinkLabel, isGameToday, formatGameDateShort, gameState, leadingDaySlate, resultsSlate } from "@/lib/sports-status";
 import { latestSeasonOnly, groupStandings, topNPerGroupWithFavorites, type StandingRow, type StandingsGroup } from "@/lib/standings";
 import { StandingsExpander } from "@/components/standings-expander";
 import {
@@ -1032,7 +1032,7 @@ function ScoreCell({
           href={espnUrl}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="Open game on ESPN"
+          aria-label={gameLinkLabel(game)}
           className="absolute inset-0"
         />
       )}

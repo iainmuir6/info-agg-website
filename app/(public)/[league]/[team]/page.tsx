@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { createClient, createStaticClient } from "@/lib/supabase/server";
 import { rowsOf } from "@/lib/supabase/read";
 import { leagueBySlug, espnGameUrl, espnTeamUrl } from "@/lib/leagues";
-import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameState, stillToPlay } from "@/lib/sports-status";
+import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameLinkLabel, gameState, stillToPlay } from "@/lib/sports-status";
 import { FavoriteTeamButton } from "@/components/favorite-team-button";
 import { GameResultsChart, type GameResultBar } from "@/components/game-results-chart";
 import { formatDate } from "@/lib/format-date";
@@ -252,7 +252,7 @@ export default async function TeamPage({
       <div className="tap-row relative bg-background px-2 py-2 hover:bg-secondary/50 transition-colors">
         {url && (
           <a href={url} target="_blank" rel="noopener noreferrer"
-            aria-label="Open game on ESPN" className="absolute inset-0" />
+            aria-label={gameLinkLabel(g)} className="absolute inset-0" />
         )}
         {/* Grid rather than flex: these cells sit 4-5 up on wide screens, so
             the opponent column has to be able to shrink instead of pushing

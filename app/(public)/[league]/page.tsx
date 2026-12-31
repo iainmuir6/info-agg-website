@@ -6,7 +6,7 @@ import { rowsOf } from "@/lib/supabase/read";
 import { getFavorites, favoriteTeamNamesForLeague, gameIsFavorite, favoritesFirst, byDayThenFavorites, teamKey } from "@/lib/favorites";
 import { FavoriteStar } from "@/components/favorite-star";
 import { LEAGUES, leagueBySlug, espnGameUrl } from "@/lib/leagues";
-import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameState, stillToPlay, wholeDays } from "@/lib/sports-status";
+import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameLinkLabel, gameState, stillToPlay, wholeDays } from "@/lib/sports-status";
 import { latestSeasonOnly, groupStandings, type StandingRow } from "@/lib/standings";
 import { formatDate } from "@/lib/format-date";
 import { UP_TEXT } from "@/lib/contrast";
@@ -205,7 +205,7 @@ export default async function LeaguePage({
       <div className="tap-row relative bg-background px-2 py-2 hover:bg-secondary/50 transition-colors">
         {url && (
           <a href={url} target="_blank" rel="noopener noreferrer"
-            aria-label="Open game on ESPN" className="absolute inset-0" />
+            aria-label={gameLinkLabel(g)} className="absolute inset-0" />
         )}
         {/* One grid across the row: the container allocates width and the
             team columns truncate under pressure. Fixed ch widths overflowed

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { calledOffLabel, gameState, resultsSlate, stillToPlay, wholeDays } from "@/lib/sports-status";
+import { calledOffLabel, gameLinkLabel, gameState, resultsSlate, stillToPlay, wholeDays } from "@/lib/sports-status";
 import { normalizeSportsRows } from "@/lib/sports-ticker";
 
 // The description ESPN sends is what the ETL stores in sports_scores.status.
@@ -75,4 +75,12 @@ test("whole days: the last day shown is filled out, and one a full read cut off 
   assert.equal(wholeDays(day(20, 10), 100, 24).length, 10);
   assert.equal(wholeDays([...day(20, 30), ...day(19, 20)], 50, 40).length, 30); // the 19th may be cut
   assert.equal(wholeDays(day(20, 50), 50, 24).length, 50); // one huge day
+});
+
+test("a game link names both teams with the score or the start", () => {
+  const g = { home_team: "Lakers", away_team: "Celtics", home_score: 99, away_score: 101, status_detail: "Q4 1:21", game_date: "2026-12-31T00:30:00Z" };
+  assert.equal(gameLinkLabel({ ...g, status: "Final" }), "Celtics 101, Lakers 99, Final");
+  assert.equal(gameLinkLabel({ ...g, status: "In Progress" }), "Celtics 101, Lakers 99, Q4 1:21");
+  assert.equal(gameLinkLabel({ ...g, status: "Scheduled" }), "Celtics at Lakers, Dec 30 7:30PM");
+  assert.equal(gameLinkLabel({ ...g, status: "Postponed" }), "Celtics at Lakers, Postponed");
 });
