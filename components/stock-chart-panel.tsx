@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { LineChart, type ChartPoint } from "@/components/line-chart";
 import { formatDate } from "@/lib/format-date";
+import { TAP_Y } from "@/components/tap-area";
 
 type QuotePoint = {
   current_price: number;
@@ -47,12 +48,12 @@ export function StockChartPanel({ quotes, fill = false }: { quotes: QuotePoint[]
   return (
     <div className={`border border-border${fill ? " flex flex-col h-full" : ""}`}>
       <div className="px-3 py-1.5 border-b border-border flex items-center justify-between gap-2 flex-wrap shrink-0">
-        <div className="flex items-center gap-0.5">
+        <div className="flex items-center gap-0.5 max-sm:gap-x-2">
           {RANGE_ORDER.map((r) => (
             <button
               key={r}
               onClick={() => setRange(r)}
-              className={`text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 transition-colors ${
+              className={`${TAP_Y} before:-inset-x-1 relative text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 transition-colors ${
                 r === range
                   ? "bg-foreground text-background font-bold"
                   : "text-muted-foreground hover:text-foreground"

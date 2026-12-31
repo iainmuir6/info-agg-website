@@ -1666,10 +1666,11 @@ export default async function CommandCenter() {
                   </p>
                 </a>
                 {(item.related_tickers ?? []).length > 0 && (
-                  <div className="flex items-center gap-1 flex-wrap mt-0.5">
+                  <div className="flex items-center gap-1 max-sm:gap-x-4 max-sm:gap-y-4 flex-wrap mt-0.5 max-sm:mt-2 max-sm:mb-1.5">
                     {(item.related_tickers ?? []).slice(0, 3).map((t) => (
                       <TickerHoverChart key={t} ticker={t} href={`/markets/${t}`}
-                        className="relative z-10 text-[8px] font-mono px-0.5 bg-secondary leading-none hover:bg-border">
+                        // Phone: a bigger tap area than the chip, spaced so none reaches a neighbor or the headline.
+                        className="relative z-10 text-[8px] font-mono px-0.5 bg-secondary leading-none hover:bg-border before:absolute before:-inset-2 before:content-[''] sm:before:hidden">
                         {t}
                       </TickerHoverChart>
                     ))}

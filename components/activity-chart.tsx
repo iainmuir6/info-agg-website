@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { LineChart, type ChartPoint } from "@/components/line-chart";
+import { TAP_Y } from "@/components/tap-area";
 
 type Point = { label: string; pageviews: number; visitors: number };
 
@@ -30,7 +31,7 @@ export function ActivityChart({ points }: { points: Point[] }) {
               role="tab"
               aria-selected={metric === m}
               onClick={() => setMetric(m)}
-              className={`text-[9px] font-mono tracking-widest uppercase px-2.5 py-1 transition-colors ${
+              className={`${TAP_Y} before:inset-x-0 relative text-[9px] font-mono tracking-widest uppercase px-2.5 py-1 transition-colors ${
                 metric === m ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"
               }`}
             >

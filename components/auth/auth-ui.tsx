@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { TAP_Y } from "@/components/tap-area";
 
 /**
  * Shared chrome for the four auth screens.
@@ -132,7 +133,7 @@ export function AuthField({ label, action, revealable, id, type, ...props }: Fie
             onClick={() => setRevealed((v) => !v)}
             tabIndex={-1}
             aria-label={revealed ? "Hide password" : "Show password"}
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-mono tracking-widest uppercase text-muted-foreground hover:text-foreground transition-colors"
+            className={`${TAP_Y} before:-inset-x-2 absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-mono tracking-widest uppercase text-muted-foreground hover:text-foreground transition-colors`}
           >
             {revealed ? "Hide" : "Show"}
           </button>
