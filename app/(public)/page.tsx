@@ -1262,10 +1262,14 @@ export default async function CommandCenter() {
   const { signedIn, userOrder, hiddenSections, favoritePodcastRows, favorites } = personal;
 
   // The viewer's favorited non-basket stocks (e.g. ANT) join the Stocks panel; TickerGrid pins favorites first.
-  const extraStocks = await getFavoriteExtraStocks(
-    supabase,
-    [...favorites.tickers].filter((t) => !assets.coreTickers.includes(t)),
-  );
+  const homePodcasts = buildPodcastList(favoritePodcastRows).slice(0, 10);
+  const [extraStocks, podcastImages] = await Promise.all([
+    getFavoriteExtraStocks(
+      supabase,
+      [...favorites.tickers].filter((t) => !assets.coreTickers.includes(t)),
+    ),
+    getPodcastImages(homePodcasts.map((p) => p.showId)).catch(() => ({}) as Record<string, string>),
+  ]);
   const panelStocks = [
     ...assets.stocks.filter((s) => !HOME_HIDDEN_STOCKS.has(s.ticker) || favorites.tickers.has(s.ticker.toUpperCase())),
     ...extraStocks,
@@ -1801,9 +1805,6 @@ export default async function CommandCenter() {
       />
     )});
   }
-
-  const homePodcasts = buildPodcastList(favoritePodcastRows).slice(0, 10);
-  const podcastImages = await getPodcastImages(homePodcasts.map((p) => p.showId)).catch(() => ({}) as Record<string, string>);
 
   cards.push({ section: "podcasts", node: (
     <CollapsibleCard label="Spotify — Top Podcasts" accent="hsl(340 78% 50%)" href="/media"
