@@ -205,7 +205,8 @@ export function sessionFilter(items: ScrollItem[], seen: SeenMap, sessionStart: 
   return items.filter((it) => keepForSession(it.key, seen, sessionStart));
 }
 
-/** The opening position: the saved card if it is still loaded, else the first category with anything, at its first
+/** The opening position: the saved card if it is still loaded, else the saved category at its first unseen card (or its
+ *  loading or error card) while it has one, else the first category with anything, at its first
  *  unseen item. Every list empty with nothing more to come opens on All Caught Up. */
 export function initDeck(lists: Lists, seen: SeenMap, restore?: { cat: Category; key: string | null } | null): DeckState {
   const index = Object.fromEntries(
@@ -215,6 +216,8 @@ export function initDeck(lists: Lists, seen: SeenMap, restore?: { cat: Category;
   if (restore && navigable(lists[restore.cat])) {
     const at = restore.key ? lists[restore.cat].items.findIndex((it) => it.key === restore.key) : -1;
     if (at !== -1) return withIndex(base, restore.cat, at);
+    const l = lists[restore.cat];
+    if (firstUnseen(l, seen) !== null || l.hasMore || l.status !== "idle") return withIndex(base, restore.cat, index[restore.cat]);
   }
   const first = CATEGORY_ORDER.find((c) => navigable(lists[c]) && firstUnseen(lists[c], seen) !== null)
     ?? CATEGORY_ORDER.find((c) => navigable(lists[c]) && (lists[c].hasMore || lists[c].status !== "idle"))

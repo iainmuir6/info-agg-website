@@ -176,6 +176,11 @@ test("an empty last page moves a waiting reader on, never back to the card they 
 test("initDeck opens on the first unseen item, restores a saved card, and opens caught up when nothing is left", () => {
   assert.equal(key(initDeck(lists(), { n1: 1 })), "n2");
   assert.equal(key(initDeck(lists(), {}, { cat: "games", key: "g2" })), "g2");
+  // The saved card is gone, or an error card was showing: its category at the first unseen card.
+  assert.equal(key(initDeck(lists(), { g1: 1 }, { cat: "games", key: "gone" })), "g2");
+  assert.equal(key(initDeck(lists(), {}, { cat: "games", key: null })), "g1");
+  // Nothing left to show there: the first category with something unseen.
+  assert.equal(key(initDeck(lists(), { m1: 1 }, { cat: "markets", key: null })), "n1");
   const empty = lists({
     news: list("news", []),
     games: list("games", []),

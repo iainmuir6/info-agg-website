@@ -160,6 +160,7 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSeen(stored);
     let s = parseSession(storage.get("session", SESSION_STORAGE_KEY));
+    const returning = s !== null;
     if (!s) {
       s = { startedAt: now, cat: "news", key: null };
       storage.set("session", SESSION_STORAGE_KEY, JSON.stringify(s));
@@ -172,7 +173,7 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
     for (const c of CATEGORY_ORDER) {
       lists[c] = { ...lists[c], items: sessionFilter(lists[c].items, stored, s.startedAt) };
     }
-    commit(initDeck(lists, stored, s.key ? { cat: s.cat, key: s.key } : null));
+    commit(initDeck(lists, stored, returning ? { cat: s.cat, key: s.key } : null));
     stage.current?.focus({ preventScroll: true });
   }, [initial, userId, commit]);
 
