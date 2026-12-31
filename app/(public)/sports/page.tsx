@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { orValue, rowsOf } from "@/lib/supabase/read";
 import { getFavorites, favoriteTeamNamesForLeague, gameIsFavorite, byDayThenFavorites, teamKey, type Favorites } from "@/lib/favorites";
-import { calledOffLabel, leadingDaySlate, easternDay, formatDayKey, gameState, resultsSlate } from "@/lib/sports-status";
+import { calledOffLabel, leadingDaySlate, easternDay, formatDayKey, gameState, resultsSlate, stillToPlay } from "@/lib/sports-status";
 import { FavoriteStar } from "@/components/favorite-star";
 import { ThumbImage } from "@/components/thumb-image";
 import Link from "next/link";
@@ -256,9 +256,13 @@ export default async function SportsPage() {
             // the Schedule column show a stale slate from over a week ago.
             const todayKey = easternDay(new Date().toISOString());
             const notYetPlayed = leagueScores.filter((s) => !isPlayed(s));
-            const upcomingOnly = notYetPlayed.filter((s) => easternDay(s.game_date) >= todayKey);
+            // After midnight a late game stays until a sync marks it live or final, beside the next day's slate and
+            // never in place of it.
+            const upcomingOnly = notYetPlayed.filter((s) => stillToPlay(s, new Date(nowMs)));
+            const lastNight = upcomingOnly.filter((s) => easternDay(s.game_date) < todayKey);
+            const fromToday = upcomingOnly.filter((s) => easternDay(s.game_date) >= todayKey);
             const scheduled = byDayThenFavorites(
-              leadingDaySlate(upcomingOnly, (s) => s.game_date, "asc", isFavGame),
+              [...lastNight, ...leadingDaySlate(fromToday, (s) => s.game_date, "asc", isFavGame)],
               (s) => s.game_date,
               isFavGame,
               "asc",
