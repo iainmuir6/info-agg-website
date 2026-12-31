@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { LineChart, type ChartPoint } from "@/components/line-chart";
 import { formatQuoteDay } from "@/lib/format-date";
 import { formatPercent, formatPrice, priceDigits, quoteNumber } from "@/lib/price";
+import { latestPerDay } from "@/lib/quotes";
 import { accentText } from "@/lib/contrast";
 
 type Cached = {
@@ -19,8 +20,10 @@ type Cached = {
 
 const cache = new Map<string, Cached>();
 
-/** Quotes the chart draws. */
+/** Days the chart draws, one quote each. */
 const CHART_POINTS = 40;
+/** The syncs store up to 16 quotes a day (vercel.json), so this many rows fill the chart. */
+const CHART_ROWS = CHART_POINTS * 16;
 
 const CARD_W = 260;
 /** Only used to decide which side has room; the popup is anchored with a
@@ -93,17 +96,13 @@ export function TickerHoverChart({
         .select("name, asset_type, stock_quotes(current_price, percent_change, quote_timestamp)")
         .eq("ticker", ticker)
         .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
-        .limit(CHART_POINTS, { referencedTable: "stock_quotes" })
+        .limit(CHART_ROWS, { referencedTable: "stock_quotes" })
         .maybeSingle();
       if (error) throw error;
 
       /* eslint-disable @typescript-eslint/no-explicit-any */
       const assetType = ((row as any)?.asset_type as string | null) ?? null;
-      const quotes = (((row as any)?.stock_quotes ?? []) as any[])
-        .slice()
-        .sort(
-          (a, b) => new Date(a.quote_timestamp).getTime() - new Date(b.quote_timestamp).getTime(),
-        );
+      const quotes = latestPerDay(((row as any)?.stock_quotes ?? []) as any[]).slice(-CHART_POINTS);
       const points: ChartPoint[] = quotes.flatMap((q) => {
         const value = quoteNumber(q.current_price);
         return value == null ? [] : [{ label: formatQuoteDay(q.quote_timestamp, assetType), value }];
