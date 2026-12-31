@@ -46,7 +46,7 @@ export async function countTracked(client: Db = db()): Promise<number> {
   return count ?? 0;
 }
 
-type StockRow = { id: string; ticker: string; name: string | null; is_core: boolean };
+type StockRow = { id: string; ticker: string; name: string | null; asset_type: string | null; is_core: boolean };
 
 async function latestQuote(client: Db, stockId: string) {
   const { data } = await client
@@ -129,7 +129,7 @@ export async function addTrackedStock(symbol: string, userId: string): Promise<A
 
   const { data: existing, error: lookupError } = await client
     .from("stocks")
-    .select("id, ticker, name, is_core")
+    .select("id, ticker, name, asset_type, is_core")
     .eq("ticker", ticker)
     .maybeSingle<StockRow>();
   if (lookupError) return { ok: false, code: "error", message: lookupError.message };
@@ -158,6 +158,7 @@ export async function addTrackedStock(symbol: string, userId: string): Promise<A
         stock_id: existing.id,
         ticker: existing.ticker,
         name: existing.name ?? existing.ticker,
+        asset_type: existing.asset_type,
         ...(await latestQuote(client, existing.id)),
       };
       return { ok: true, stock, newlyTracked: false, tracked };
@@ -209,6 +210,7 @@ export async function addTrackedStock(symbol: string, userId: string): Promise<A
       stock_id: stockId,
       ticker,
       name: upserted.name ?? v.stock.name,
+      asset_type: v.assetType,
       current_price: firstQuote.current_price,
       percent_change: firstQuote.percent_change,
     },
@@ -231,7 +233,7 @@ export async function searchStocksForUser(query: string, userId: string): Promis
   const [localRes, trackedRes, favRes, lookup] = await Promise.all([
     client
       .from("stocks")
-      .select("id, ticker, name, is_core")
+      .select("id, ticker, name, asset_type, is_core")
       .ilike("ticker", `${likeSafe}%`)
       .eq("is_active", true)
       .order("ticker")
@@ -249,7 +251,7 @@ export async function searchStocksForUser(query: string, userId: string): Promis
   // Finnhub hits that already have a stocks row (any, not only prefix matches).
   const hitTickers = finnhubHits.map((h) => h.symbol).filter((t) => !local.some((l) => l.ticker === t));
   const { data: hitRows } = hitTickers.length
-    ? await client.from("stocks").select("id, ticker, name, is_core").in("ticker", hitTickers)
+    ? await client.from("stocks").select("id, ticker, name, asset_type, is_core").in("ticker", hitTickers)
     : { data: [] as StockRow[] };
   const byTicker = new Map<string, StockRow>();
   for (const r of [...local, ...((hitRows ?? []) as StockRow[])]) byTicker.set(r.ticker, r);

@@ -12,12 +12,14 @@ import {
   type StockSearchHit,
   type StockSearchResponse,
 } from "@/lib/tracked-stocks-shared";
-import { changeColor, formatPercent } from "@/lib/price";
+import { accentText } from "@/lib/contrast";
+import { changeColor, formatPercent, formatPrice } from "@/lib/price";
 
 export type FavoriteStock = {
   stock_id: string;
   ticker: string;
   name: string;
+  asset_type: string | null;
   current_price: number | null;
   percent_change: number | null;
 };
@@ -442,7 +444,7 @@ export function FavoritesPanel({
                 <span className="text-[10px] font-mono text-muted-foreground truncate">{s.name}</span>
               </Link>
               {s.current_price != null && (
-                <span className="text-[11px] font-mono tabular-nums shrink-0">${s.current_price.toFixed(2)}</span>
+                <span className="text-[11px] font-mono tabular-nums shrink-0">{formatPrice(s.current_price, s.asset_type)}</span>
               )}
               {s.percent_change != null && (
                 <span
@@ -551,7 +553,7 @@ export function FavoritesPanel({
                   {addable && (
                     <span
                       className="text-[9px] font-mono uppercase tracking-wider ml-auto shrink-0 border px-1.5 py-0.5"
-                      style={full ? undefined : { color: ACCENT.stock, borderColor: ACCENT.stock }}
+                      style={full ? undefined : { color: accentText(ACCENT.stock), borderColor: ACCENT.stock }}
                     >
                       {full ? "Full" : "Add"}
                     </span>

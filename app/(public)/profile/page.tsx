@@ -29,7 +29,7 @@ import { EtlTriggerButton } from "@/components/etl-trigger";
 import { formatDateLong } from "@/lib/format-date";
 import { leagueLabel } from "@/lib/leagues";
 import { OwnerMark } from "@/components/owner-mark";
-import { GOLD_TEXT } from "@/lib/contrast";
+import { GOLD_TEXT, accentText } from "@/lib/contrast";
 
 export const metadata: Metadata = { title: "Profile" };
 
@@ -119,7 +119,7 @@ export default async function ProfilePage() {
     await Promise.all([
       supabase
         .from("watchlist_stocks")
-        .select("id, stock_id, stocks(ticker, name, stock_quotes(current_price, percent_change, quote_timestamp))")
+        .select("id, stock_id, stocks(ticker, name, asset_type, stock_quotes(current_price, percent_change, quote_timestamp))")
         .eq("user_id", userId)
         .order("added_at", { ascending: true })
         .order("quote_timestamp", { ascending: false, referencedTable: "stocks.stock_quotes" })
@@ -153,6 +153,7 @@ export default async function ProfilePage() {
       stock_id: row.stock_id,
       ticker: row.stocks?.ticker ?? "",
       name: row.stocks?.name ?? "",
+      asset_type: row.stocks?.asset_type ?? null,
       current_price: quoteNumber(latest?.current_price),
       percent_change: quoteNumber(latest?.percent_change),
     };
@@ -275,7 +276,7 @@ export default async function ProfilePage() {
                     <span
                       className="text-[9px] font-mono tracking-widest uppercase font-bold px-1.5 py-0.5 border"
                       style={{
-                        color: STATUS_COLOR[latestRun.status] ?? "hsl(0 0% 50%)",
+                        color: accentText(STATUS_COLOR[latestRun.status] ?? "hsl(0 0% 50%)"),
                         borderColor: STATUS_COLOR[latestRun.status] ?? "hsl(0 0% 50%)",
                       }}
                     >

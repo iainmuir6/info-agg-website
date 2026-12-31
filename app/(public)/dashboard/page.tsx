@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { accentText } from "@/lib/contrast";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { rowsOf } from "@/lib/supabase/read";
@@ -144,7 +145,7 @@ function StatusPill({ status }: { status: string }) {
   return (
     <span
       className="text-[9px] font-mono tracking-widest uppercase font-bold px-1.5 py-0.5 border"
-      style={{ color, borderColor: color }}
+      style={{ color: accentText(color), borderColor: color }}
     >
       {status}
     </span>

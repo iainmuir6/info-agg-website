@@ -98,7 +98,9 @@ export default function NewsInfiniteScroll({ lastSync }: { lastSync: string | nu
       setLoadingMore(!!after);
       if (!after && !keep) setArticles([]);
       const place = after || keep ? null : readPlace();
-      const limit = Math.min(Math.max(keep ?? place?.count ?? 0, PAGE_SIZE), MAX_RESTORED);
+      // A saved place is worth a short read; a list on screen comes back whole, up to what one request returns.
+      const wanted = keep ?? Math.min(place?.count ?? 0, MAX_RESTORED);
+      const limit = Math.min(Math.max(wanted, PAGE_SIZE), 1000);
 
       try {
         let query = createClient()

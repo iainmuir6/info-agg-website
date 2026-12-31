@@ -40,6 +40,7 @@ export type AddedStock = {
   stock_id: string;
   ticker: string;
   name: string;
+  asset_type: string | null;
   current_price: number | null;
   percent_change: number | null;
 };
