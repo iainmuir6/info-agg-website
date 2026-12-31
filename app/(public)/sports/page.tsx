@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
-import { rowsOf } from "@/lib/supabase/read";
-import { getFavorites, gameIsFavorite, byDayThenFavorites, teamKey } from "@/lib/favorites";
+import { orValue, rowsOf } from "@/lib/supabase/read";
+import { getFavorites, favoriteTeamNamesForLeague, gameIsFavorite, byDayThenFavorites, teamKey, type Favorites } from "@/lib/favorites";
 import { calledOffLabel, leadingDaySlate, easternDay, formatDayKey, gameState, resultsSlate } from "@/lib/sports-status";
 import { FavoriteStar } from "@/components/favorite-star";
 import { ThumbImage } from "@/components/thumb-image";
@@ -80,7 +80,10 @@ const SCORE_COLUMNS =
 /** Stories shown, and so loaded, for each league. */
 const NEWS_PER_LEAGUE = 5;
 
-async function getSportsData(supabase: Awaited<ReturnType<typeof createClient>>) {
+/** A favorite team's nearest games each side of now, read by name so a busy league never leaves them out. */
+const FAVORITE_GAMES = 8;
+
+async function getSportsData(supabase: Awaited<ReturnType<typeof createClient>>, favoritesRead: Promise<Favorites>) {
   const leaguesRes = await supabase
     .from("leagues")
     .select("id, sport, league, display_name")
@@ -99,25 +102,36 @@ async function getSportsData(supabase: Awaited<ReturnType<typeof createClient>>)
   const nowIso = new Date(now).toISOString();
   const from = new Date(now - 10 * 24 * 3600 * 1000).toISOString();
   const to = new Date(now + 10 * 24 * 3600 * 1000).toISOString();
+  const favorites = await favoritesRead;
   const scoresRead = Promise.all(
-    leagues.flatMap((l) => [
-      supabase
-        .from("sports_scores")
-        .select(SCORE_COLUMNS)
-        .eq("league_id", l.id)
-        .gte("game_date", from)
-        .lt("game_date", nowIso)
-        .order("game_date", { ascending: false })
-        .limit(200),
-      supabase
-        .from("sports_scores")
-        .select(SCORE_COLUMNS)
-        .eq("league_id", l.id)
-        .gte("game_date", nowIso)
-        .lte("game_date", to)
-        .order("game_date", { ascending: true })
-        .limit(200),
-    ]),
+    leagues.flatMap((l) => {
+      const before = () =>
+        supabase
+          .from("sports_scores")
+          .select(SCORE_COLUMNS)
+          .eq("league_id", l.id)
+          .gte("game_date", from)
+          .lt("game_date", nowIso)
+          .order("game_date", { ascending: false });
+      const after = () =>
+        supabase
+          .from("sports_scores")
+          .select(SCORE_COLUMNS)
+          .eq("league_id", l.id)
+          .gte("game_date", nowIso)
+          .lte("game_date", to)
+          .order("game_date", { ascending: true });
+      // Names are held lowercased, hence ilike.
+      const mine = [...favoriteTeamNamesForLeague(favorites, l.league)]
+        .map(orValue)
+        .flatMap((n) => [`home_team.ilike.${n}`, `away_team.ilike.${n}`])
+        .join(",");
+      return [
+        before().limit(200),
+        after().limit(200),
+        ...(mine ? [before().or(mine).limit(FAVORITE_GAMES), after().or(mine).limit(FAVORITE_GAMES)] : []),
+      ];
+    }),
   );
   // News per league too: a shared limit let busy leagues crowd out quiet ones.
   const newsRead = Promise.all(
@@ -134,7 +148,10 @@ async function getSportsData(supabase: Awaited<ReturnType<typeof createClient>>)
 
   return {
     leagues,
-    scores: perLeague.flatMap((r) => (rowsOf("sports_scores", r) ?? []) as Score[]),
+    // Each game once: a favorite's is usually in both reads.
+    scores: [
+      ...new Map(perLeague.flatMap((r) => (rowsOf("sports_scores", r) ?? []) as Score[]).map((s) => [s.id, s])).values(),
+    ],
     news: newsPerLeague.flatMap((r) => (rowsOf("sports_news", r) ?? []) as NewsItem[]),
   };
 }
@@ -142,9 +159,10 @@ async function getSportsData(supabase: Awaited<ReturnType<typeof createClient>>)
 export default async function SportsPage() {
   const supabase = await createClient();
   const { data: claimsData } = await supabase.auth.getClaims();
+  const favoritesRead = getFavorites(supabase, claimsData?.claims?.sub as string | undefined);
   const [{ leagues, scores, news }, favorites] = await Promise.all([
-    getSportsData(supabase),
-    getFavorites(supabase, claimsData?.claims?.sub as string | undefined),
+    getSportsData(supabase, favoritesRead),
+    favoritesRead,
   ]);
 
   // Group scores and news by league
