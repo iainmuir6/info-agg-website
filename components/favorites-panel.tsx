@@ -173,11 +173,22 @@ export function FavoritesPanel({
   const [podcastHits, setPodcastHits] = useState<PodcastResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [noResults, setNoResults] = useState(false);
+  /** The results list can be put away (Escape, a press outside) without losing the search. */
+  const [open, setOpen] = useState(true);
+  const searchBox = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => () => {
     if (searchTimer.current) clearTimeout(searchTimer.current);
+  }, []);
+
+  useEffect(() => {
+    const onPress = (e: PointerEvent) => {
+      if (!searchBox.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPress);
+    return () => document.removeEventListener("pointerdown", onPress);
   }, []);
 
   function clearHits() {
@@ -198,6 +209,7 @@ export function FavoritesPanel({
 
   function handleSearch(value: string) {
     setQuery(value);
+    setOpen(true);
     setError(null);
     setNoResults(false);
     if (searchTimer.current) clearTimeout(searchTimer.current);
@@ -467,7 +479,13 @@ export function FavoritesPanel({
       )}
 
       {/* Add row — one search box, switched between the three kinds */}
-      <div className="px-3 py-2 border-t border-border relative">
+      <div
+        ref={searchBox}
+        className="px-3 py-2 border-t border-border relative"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setOpen(false);
+        }}
+      >
         <div className="flex items-center gap-2">
           <div className={`flex items-stretch gap-0.5 shrink-0 ${CONTROL_H}`}>
             {(["stock", "team", "podcast"] as const).map((m) => (
@@ -486,6 +504,7 @@ export function FavoritesPanel({
             type="text"
             value={query}
             onChange={(e) => handleSearch(e.target.value)}
+            onFocus={() => setOpen(true)}
             placeholder={
               mode === "stock" ? "Ticker" : mode === "team" ? "Team" : "Podcast"
             }
@@ -497,7 +516,7 @@ export function FavoritesPanel({
         {searching && <p className="text-[10px] font-mono text-muted-foreground mt-1">Searching…</p>}
         {noResults && !searching && <p className="text-[10px] font-mono text-muted-foreground mt-1">No Results</p>}
 
-        {mode === "stock" && stockHits.length > 0 && (
+        {open && mode === "stock" && stockHits.length > 0 && (
           <div className="absolute left-3 right-3 top-full z-10 border border-border bg-background divide-y divide-border shadow-sm max-h-64 overflow-y-auto">
             {stockHits.map((s) => {
               const added = s.status === "favorite" || (!!s.stockId && addedStockIds.has(s.stockId));
@@ -527,7 +546,7 @@ export function FavoritesPanel({
           </div>
         )}
 
-        {mode === "team" && teamHits.length > 0 && (
+        {open && mode === "team" && teamHits.length > 0 && (
           <div className="absolute left-3 right-3 top-full z-10 border border-border bg-background divide-y divide-border shadow-sm max-h-64 overflow-y-auto">
             {teamHits.map((t) => {
               const added = addedTeamKeys.has(`${t.league}:${t.teamName}`);
@@ -555,7 +574,7 @@ export function FavoritesPanel({
           </div>
         )}
 
-        {mode === "podcast" && podcastHits.length > 0 && (
+        {open && mode === "podcast" && podcastHits.length > 0 && (
           <div className="absolute left-3 right-3 top-full z-10 border border-border bg-background divide-y divide-border shadow-sm max-h-64 overflow-y-auto">
             {podcastHits.map((s) => {
               const added = addedShowIds.has(s.showId);
