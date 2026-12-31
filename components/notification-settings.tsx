@@ -146,7 +146,9 @@ export function NotificationSettings() {
         : support === "denied" && !deviceOn
           ? "Blocked for this site — allow notifications in your browser settings."
           : deviceOn
-            ? "Receiving briefings here."
+            ? TOPICS.some((t) => settings.topics[t.topic])
+              ? "Receiving briefings here."
+              : "No Briefings Selected"
             : "Off on this device.";
 
   return (
