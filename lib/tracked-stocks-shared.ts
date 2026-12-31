@@ -29,6 +29,8 @@ export type StockSearchHit = {
 
 export type StockSearchResponse = {
   results: StockSearchHit[];
+  /** The outside lookup did not answer, so the results are the app's own list alone. */
+  lookupFailed?: boolean;
   tracked: number;
   cap: number;
 };

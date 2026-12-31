@@ -228,7 +228,7 @@ export async function searchStocksForUser(query: string, userId: string): Promis
   if (!q) return { results: [], tracked: await countTracked(client).catch(() => 0), cap: TRACKED_STOCKS_CAP };
 
   const likeSafe = q.replace(/[%_\\,()]/g, "");
-  const [localRes, trackedRes, favRes, finnhubHits] = await Promise.all([
+  const [localRes, trackedRes, favRes, lookup] = await Promise.all([
     client
       .from("stocks")
       .select("id, ticker, name, is_core")
@@ -238,9 +238,10 @@ export async function searchStocksForUser(query: string, userId: string): Promis
       .limit(25),
     client.from("tracked_stocks").select("stock_id"),
     client.from("watchlist_stocks").select("stock_id").eq("user_id", userId),
-    searchSymbols(q).catch(() => []),
+    searchSymbols(q).catch(() => null),
   ]);
 
+  const finnhubHits = lookup ?? [];
   const trackedIds = new Set((trackedRes.data ?? []).map((r) => r.stock_id as string));
   const favIds = new Set((favRes.data ?? []).map((r) => r.stock_id as string));
   const local = (localRes.data ?? []) as StockRow[];
@@ -287,5 +288,5 @@ export async function searchStocksForUser(query: string, userId: string): Promis
     push({ ticker: h.symbol, name: row?.name ?? h.description, stockId: row?.id ?? null, status: statusFor(row) });
   }
 
-  return { results: results.slice(0, 8), tracked: trackedIds.size, cap: TRACKED_STOCKS_CAP };
+  return { results: results.slice(0, 8), lookupFailed: !lookup, tracked: trackedIds.size, cap: TRACKED_STOCKS_CAP };
 }

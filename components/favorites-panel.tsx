@@ -231,6 +231,8 @@ export function FavoritesPanel({
           setStockHits(data.results ?? []);
           setTracked(data.tracked);
           found = data.results?.length ?? 0;
+          // Nothing of our own matched and the lookup was down: that is not "No Results".
+          if (found === 0 && data.lookupFailed) throw new Error("stock lookup failed");
         } else if (mode === "team") {
           const hits = await searchTeams(q);
           if (seq !== searchSeq.current) return;
