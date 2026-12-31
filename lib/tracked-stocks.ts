@@ -9,6 +9,7 @@ import {
 import { normalizeSymbol } from "@/lib/finnhub-utils";
 import {
   TRACKED_STOCKS_CAP,
+  TRACKED_STOCKS_PER_PERSON,
   type AddStockResult,
   type AddedStock,
   type StockSearchHit,
@@ -35,6 +36,7 @@ function db() {
 type Db = ReturnType<typeof db>;
 
 const CAP_ERROR = "tracked_stocks cap reached";
+const PER_PERSON_ERROR = "tracked_stocks per-person limit reached";
 
 export async function countTracked(client: Db = db()): Promise<number> {
   const { count, error } = await client
@@ -68,11 +70,18 @@ async function favorite(client: Db, userId: string, stockId: string) {
 
 const FULL = { ok: false, code: "full", message: `Tracking Full (${TRACKED_STOCKS_CAP}/${TRACKED_STOCKS_CAP})` } as const;
 
+const PERSON_FULL = {
+  ok: false,
+  code: "full",
+  message: `Your Limit Is ${TRACKED_STOCKS_PER_PERSON} Added Stocks`,
+} as const;
+
 /**
  * Tracks and favorites in one DB transaction under the tracked_stocks lock
- * (info_agg.track_and_favorite, supabase/15), so a concurrent removal can't
+ * (info_agg.track_and_favorite, supabase/17), so a concurrent removal can't
  * untrack between the two writes and a crash can't leave a cap slot with no
- * favorite. The cap trigger still applies. Returns the tracked count.
+ * favorite. The cap trigger still applies, and the function holds each person
+ * to TRACKED_STOCKS_PER_PERSON. Returns the tracked count.
  */
 async function trackAndFavorite(
   client: Db,
@@ -82,6 +91,7 @@ async function trackAndFavorite(
   const { data, error } = await client.rpc("track_and_favorite", { p_stock: stockId, p_user: userId });
   if (error) {
     if (error.message.includes(CAP_ERROR)) return { error: FULL };
+    if (error.message.includes(PER_PERSON_ERROR)) return { error: PERSON_FULL };
     return { error: { ok: false, code: "error", message: error.message } };
   }
   return { tracked: Number(data ?? 0) };

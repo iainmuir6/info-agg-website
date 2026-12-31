@@ -10,6 +10,9 @@
  */
 export const TRACKED_STOCKS_CAP = 10;
 
+/** Tracked stocks one person can add. Mirrors track_and_favorite in supabase/17_tracked_stocks_per_person.sql. */
+export const TRACKED_STOCKS_PER_PERSON = 3;
+
 /**
  * - `quoted`: the ETL already quotes it (basket or tracked), favorite directly
  * - `addable`: a US listing nobody tracks yet; Add tracks and favorites it

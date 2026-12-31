@@ -165,6 +165,13 @@ class CapParityTest(unittest.TestCase):
         self.assertRegex(sql, rf'cap CONSTANT integer := {cap};')
         self.assertRegex(ts, rf'TRACKED_STOCKS_CAP = {cap};')
 
+    def test_per_person_limit_matches_sql_and_ts(self):
+        root = Path(_API_DIR).parent.parent
+        sql = (root / 'supabase' / '17_tracked_stocks_per_person.sql').read_text()
+        ts = (root / 'lib' / 'tracked-stocks-shared.ts').read_text()
+        limit = re.search(r'TRACKED_STOCKS_PER_PERSON = (\d+);', ts).group(1)
+        self.assertRegex(sql, rf'per_person CONSTANT integer := {limit};')
+
     def test_quick_refresh_uses_shared_helper(self):
         src = (Path(_API_DIR) / 'run_quick_refresh.py').read_text()
         self.assertIn('market_universe(', src)
