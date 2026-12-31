@@ -131,7 +131,6 @@ export function AuthField({ label, action, revealable, id, type, ...props }: Fie
           <button
             type="button"
             onClick={() => setRevealed((v) => !v)}
-            tabIndex={-1}
             aria-label={revealed ? "Hide password" : "Show password"}
             className={`${TAP_Y} before:-inset-x-2 absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-mono tracking-widest uppercase text-muted-foreground hover:text-foreground transition-colors`}
           >
