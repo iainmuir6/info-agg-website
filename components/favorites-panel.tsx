@@ -337,10 +337,21 @@ export function FavoritesPanel({
         .insert({ user_id: userId, show_id: hit.showId, name: hit.name, image_url: hit.imageUrl })
         .select("id, show_id, name, image_url")
         .single();
-      if (insertError) {
+      // 23505: already saved, from another tab or device, so its stored row joins the list.
+      const { data: saved, error: saveError } =
+        insertError?.code === "23505"
+          ? await supabase
+              .from("watchlist_podcasts")
+              .select("id, show_id, name, image_url")
+              .eq("user_id", userId)
+              .eq("show_id", hit.showId)
+              .single()
+          : { data: inserted, error: insertError };
+      if (saveError) {
         setError("Couldn't Save");
-      } else if (inserted) {
-        setPodcasts((prev) => [...prev, inserted as FavoritePodcastRow]);
+      } else if (saved) {
+        const row = saved as FavoritePodcastRow;
+        setPodcasts((prev) => (prev.some((p) => p.id === row.id) ? prev : [...prev, row]));
         resetSearch();
       }
     } catch {

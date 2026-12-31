@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { signedInUserId } from "@/lib/signed-in-user";
 import { TAP } from "@/components/tap-area";
@@ -21,6 +22,7 @@ export function FavoritePodcastButton({ showId, name, imageUrl, initialFavorited
   const [favorited, setFavorited] = useState(initialFavorited);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const router = useRouter();
 
   if (!signedIn) return null;
 
@@ -40,6 +42,8 @@ export function FavoritePodcastButton({ showId, name, imageUrl, initialFavorited
         : await supabase
             .from("watchlist_podcasts")
             .insert({ user_id: userId, show_id: showId, name, image_url: imageUrl });
+      // 23505: already saved, from another tab or device. The star stays on and the page catches up.
+      if (!was && error?.code === "23505") return router.refresh();
       if (error) throw error;
     } catch {
       setFavorited(was);

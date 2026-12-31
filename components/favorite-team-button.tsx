@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { signedInUserId } from "@/lib/signed-in-user";
 import { TAP_Y } from "@/components/tap-area";
@@ -18,6 +19,7 @@ export function FavoriteTeamButton({ leagueId, teamName, initialFavorited, signe
   const [favorited, setFavorited] = useState(initialFavorited);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
 
   if (!signedIn) return null;
 
@@ -43,10 +45,13 @@ export function FavoriteTeamButton({ leagueId, teamName, initialFavorited, signe
         const { error: insertError } = await supabase
           .from("watchlist_teams")
           .insert({ user_id: userId, league_id: leagueId, team_name: teamName });
-        if (insertError) {
+        // 23505: already saved, from another tab or device.
+        const already = insertError?.code === "23505";
+        if (insertError && !already) {
           setError("Couldn't Save");
         } else {
           setFavorited(true);
+          if (already) router.refresh();
         }
       }
     } catch {
