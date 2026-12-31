@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { LineChart, type ChartPoint } from "@/components/line-chart";
-import { formatDate } from "@/lib/format-date";
+import { formatQuoteDay } from "@/lib/format-date";
 import { priceDigits } from "@/lib/price";
 import { TAP_Y } from "@/components/tap-area";
 import { accentText } from "@/lib/contrast";
@@ -37,7 +37,7 @@ export function StockChartPanel({
     const days = RANGE_DAYS[range];
     const windowed = quotes.slice(-days);
     const points: ChartPoint[] = windowed.map((q) => ({
-      label: formatDate(q.quote_timestamp),
+      label: formatQuoteDay(q.quote_timestamp, assetType),
       value: parseFloat(String(q.current_price)),
     }));
     let pct: number | null = null;
@@ -47,10 +47,10 @@ export function StockChartPanel({
       if (first) pct = ((last - first) / first) * 100;
     }
     const label = windowed.length > 0
-      ? `${formatDate(windowed[0].quote_timestamp)} – ${formatDate(windowed[windowed.length - 1].quote_timestamp)}`
+      ? `${formatQuoteDay(windowed[0].quote_timestamp, assetType)} – ${formatQuoteDay(windowed[windowed.length - 1].quote_timestamp, assetType)}`
       : "";
     return { chartPoints: points, rangePct: pct, windowLabel: label };
-  }, [quotes, range]);
+  }, [quotes, range, assetType]);
 
   const isPos = (rangePct ?? 0) >= 0;
   const color = isPos ? "hsl(142 65% 42%)" : "hsl(0 72% 50%)";

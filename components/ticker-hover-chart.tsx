@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { LineChart, type ChartPoint } from "@/components/line-chart";
-import { formatDate } from "@/lib/format-date";
+import { formatQuoteDay } from "@/lib/format-date";
 import { formatPercent, formatPrice, priceDigits, quoteNumber } from "@/lib/price";
 import { accentText } from "@/lib/contrast";
 
@@ -98,6 +98,7 @@ export function TickerHoverChart({
       if (error) throw error;
 
       /* eslint-disable @typescript-eslint/no-explicit-any */
+      const assetType = ((row as any)?.asset_type as string | null) ?? null;
       const quotes = (((row as any)?.stock_quotes ?? []) as any[])
         .slice()
         .sort(
@@ -105,7 +106,7 @@ export function TickerHoverChart({
         );
       const points: ChartPoint[] = quotes.flatMap((q) => {
         const value = quoteNumber(q.current_price);
-        return value == null ? [] : [{ label: formatDate(q.quote_timestamp), value }];
+        return value == null ? [] : [{ label: formatQuoteDay(q.quote_timestamp, assetType), value }];
       });
       const last = quotes[quotes.length - 1];
       const payload: Cached = {
@@ -113,7 +114,7 @@ export function TickerHoverChart({
         price: quoteNumber(last?.current_price),
         pct: quoteNumber(last?.percent_change),
         name: ((row as any)?.name as string | null) ?? null,
-        assetType: ((row as any)?.asset_type as string | null) ?? null,
+        assetType,
       };
       /* eslint-enable @typescript-eslint/no-explicit-any */
       cache.set(ticker, payload);

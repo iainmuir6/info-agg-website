@@ -5,7 +5,7 @@
 // the day and its price, as the Games card's win-probability chart does. Holds its size while the points load.
 import { useId, useState } from "react";
 import type { SparkPoint } from "@/lib/scroll/queries";
-import { APP_TIME_ZONE } from "@/lib/format-date";
+import { formatQuoteDay } from "@/lib/format-date";
 import { cn } from "@/lib/utils";
 
 const W = 1000;
@@ -13,19 +13,19 @@ const H = 300;
 /** Headroom above the high and below the low, as a share of the height, so the line never touches the edge. */
 const PAD = 0.08;
 
-const dayLabel = (t: string) =>
-  new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: APP_TIME_ZONE });
-
 export function PriceChart({
   points,
   format,
+  assetType,
   className,
 }: {
   points: SparkPoint[] | null;
   /** The price as the card prints it (formatQuotePrice). */
   format: (v: number) => string;
+  assetType: string | null;
   className?: string;
 }) {
+  const dayLabel = (t: string) => formatQuoteDay(t, assetType);
   const id = useId().replace(/:/g, "");
   const [hover, setHover] = useState<number | null>(null);
   if (!points || points.length < 2) return <div aria-hidden className={className} />;

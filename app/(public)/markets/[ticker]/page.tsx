@@ -6,7 +6,7 @@ import Link from "next/link";
 import { StockChartPanel } from "@/components/stock-chart-panel";
 import { ViewportFillRow } from "@/components/viewport-fill-row";
 import { FavoriteStockButton } from "@/components/favorite-stock-button";
-import { formatDate, formatDateTime } from "@/lib/format-date";
+import { formatDateTime, formatQuoteAsOf, formatQuoteDay } from "@/lib/format-date";
 import { latestPerDay } from "@/lib/quotes";
 import { NO_VALUE, changeColor, formatPercent, formatPrice, priceDigits, quoteNumber } from "@/lib/price";
 
@@ -34,10 +34,6 @@ type QuoteHistory = {
 
 function fmtDate(s: string | null) {
   return formatDateTime(s, true);
-}
-
-function fmtDateShort(s: string) {
-  return formatDate(s);
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ ticker: string }> }): Promise<Metadata> {
@@ -187,7 +183,7 @@ export default async function StockDetailPage({
                 ({formatPercent(latest.percent_change)})
               </p>
               <p className="text-[9px] font-mono text-muted-foreground mt-0.5">
-                As of {fmtDate(latest.quote_timestamp)}
+                As of {formatQuoteAsOf(latest.quote_timestamp, stock.asset_type, true)}
               </p>
             </div>
           )}
@@ -254,7 +250,7 @@ export default async function StockDetailPage({
                       >
                         <div className="px-1 py-1 text-center">
                           <span className="text-[9px] font-mono whitespace-nowrap">
-                            {fmtDateShort(q.quote_timestamp)}
+                            {formatQuoteDay(q.quote_timestamp, stock.asset_type)}
                           </span>
                         </div>
                         <div className="px-1 py-1 text-center">

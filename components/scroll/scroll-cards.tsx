@@ -25,7 +25,7 @@ import { PriceChart } from "@/components/scroll/sparkline";
 import { ThumbImage } from "@/components/thumb-image";
 import { forexPairName } from "@/lib/currencies";
 import { chartColors, type GameDetail, type GameDetailTeam } from "@/lib/espn-summary";
-import { easternDayKey, formatDateTime } from "@/lib/format-date";
+import { easternDayKey, formatDateTime, formatQuoteAsOf } from "@/lib/format-date";
 import { leagueBySlug } from "@/lib/leagues";
 import { formatDuration, formatViews } from "@/lib/media-format";
 import { clockLabel, countdownLabel, rangeBar } from "@/lib/scroll/almanac";
@@ -568,8 +568,8 @@ function quoteLook(item: QuoteItem, spark: SparkPoint[] | null): Look {
             </span>
           )}
         </div>
-        <PriceChart points={spark} format={format} className="mt-6 min-h-[110px] flex-1" />
-        <p className="mt-4 shrink-0 text-xs text-muted-foreground tabular-nums">As Of {formatDateTime(item.quoteTimestamp)}</p>
+        <PriceChart points={spark} format={format} assetType={item.assetType} className="mt-6 min-h-[110px] flex-1" />
+        <p className="mt-4 shrink-0 text-xs text-muted-foreground tabular-nums">As Of {formatQuoteAsOf(item.quoteTimestamp, item.assetType)}</p>
       </>
     ),
   };
@@ -615,7 +615,7 @@ function IndexTile({ box, spark, tab }: { box: IndexBox; spark: SparkPoint[] | n
         </p>
       )}
       </div>
-      <PriceChart points={spark} format={format} className="min-h-[48px] min-w-0 flex-1" />
+      <PriceChart points={spark} format={format} assetType={box.assetType} className="min-h-[48px] min-w-0 flex-1" />
     </Link>
   );
 }
