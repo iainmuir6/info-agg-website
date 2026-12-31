@@ -73,7 +73,7 @@ export default async function NewsPage() {
       </div>
 
       {/* Infinite scroll news list (client component) */}
-      <NewsInfiniteScroll />
+      <NewsInfiniteScroll lastSync={stats.lastSync} />
     </div>
   );
 }

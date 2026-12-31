@@ -45,7 +45,8 @@ function setFilter(name: "section" | "source", value: string) {
   window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
 }
 
-export default function NewsInfiniteScroll() {
+/** `lastSync`: the newest stored story's time, so a page read again (components/refresh-on-return.tsx) reads the list again. */
+export default function NewsInfiniteScroll({ lastSync }: { lastSync: string | null }) {
   // Filter options are discovered from the data — a section or source with no
   // stories (or one the ETL no longer fetches) never appears as a chip.
   const [sections, setSections] = useState<string[]>(["All"]);
@@ -88,15 +89,16 @@ export default function NewsInfiniteScroll() {
   }, []);
 
   const fetchArticles = useCallback(
-    async (after: Article | null) => {
+    // `keep`: read the list again from the top, that many stories, with the old ones on screen until the new arrive.
+    async (after: Article | null, keep?: number) => {
       // A newer request (a filter change above all) makes this one's answer stale.
       const seq = ++requestSeq.current;
       setFailed(false);
-      setLoading(!after);
+      setLoading(!after && !keep);
       setLoadingMore(!!after);
-      if (!after) setArticles([]);
-      const place = after ? null : readPlace();
-      const limit = place ? Math.min(Math.max(place.count, PAGE_SIZE), MAX_RESTORED) : PAGE_SIZE;
+      if (!after && !keep) setArticles([]);
+      const place = after || keep ? null : readPlace();
+      const limit = Math.min(Math.max(keep ?? place?.count ?? 0, PAGE_SIZE), MAX_RESTORED);
 
       try {
         let query = createClient()
@@ -137,6 +139,13 @@ export default function NewsInfiniteScroll() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchArticles(null);
   }, [fetchArticles]);
+
+  const syncShown = useRef(lastSync);
+  useEffect(() => {
+    if (syncShown.current === lastSync) return;
+    syncShown.current = lastSync;
+    fetchArticles(null, articles.length);
+  }, [lastSync, fetchArticles, articles.length]);
 
   useLayoutEffect(() => {
     if (articles.length === 0 || loading || restoreY.current == null) return;
