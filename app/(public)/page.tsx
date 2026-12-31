@@ -1908,11 +1908,23 @@ export default async function CommandCenter() {
   return (
     <div className="px-3 md:px-4 py-3 md:py-4">
       <h1 className="sr-only">Info Hub</h1>
-      <CommandCenterCards meta={cardMeta} weights={cardWeights} hints={cardHints}>
-        {visibleCards.map((c, i) => (
-          <Fragment key={`${c.section}-${i}`}>{c.node}</Fragment>
-        ))}
-      </CommandCenterCards>
+      {visibleCards.length === 0 && hiddenSections.length > 0 ? (
+        <div className="border border-border p-12 text-center">
+          <p className="text-[10px] font-mono uppercase tracking-wider text-muted-foreground">Every Section Is Hidden</p>
+          <Link
+            href="/profile#layout"
+            className="mt-4 inline-block border border-border px-4 py-2 text-[10px] font-mono uppercase tracking-widest transition-colors hover:border-foreground"
+          >
+            Choose Sections
+          </Link>
+        </div>
+      ) : (
+        <CommandCenterCards meta={cardMeta} weights={cardWeights} hints={cardHints}>
+          {visibleCards.map((c, i) => (
+            <Fragment key={`${c.section}-${i}`}>{c.node}</Fragment>
+          ))}
+        </CommandCenterCards>
+      )}
     </div>
   );
 }

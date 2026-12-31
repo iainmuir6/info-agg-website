@@ -296,6 +296,7 @@ export default async function ProfilePage() {
           )}
         </div>
 
+        <div id="layout">
         <SectionCard title="Command Center Layout" accent="hsl(220 90% 52%)">
           {homePrefsRes.error ? (
             <p className="px-3 py-2.5 text-[11px] font-mono text-red-500">Couldn&apos;t load your layout.</p>
@@ -306,6 +307,7 @@ export default async function ProfilePage() {
             />
           )}
         </SectionCard>
+        </div>
       </div>
     </div>
   );
