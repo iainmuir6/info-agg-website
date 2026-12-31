@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { calledOffLabel, gameState, resultsSlate } from "@/lib/sports-status";
+import { calledOffLabel, gameState, resultsSlate, stillToPlay } from "@/lib/sports-status";
 import { normalizeSportsRows } from "@/lib/sports-ticker";
 
 // The description ESPN sends is what the ETL stores in sports_scores.status.
@@ -57,4 +57,14 @@ test("ticker: a finished soccer match reads as final", () => {
   ]);
   assert.equal(g.state, "final");
   assert.equal(g.status, "F");
+});
+
+test("a scheduled game stays to come all through its own Eastern day, started or not", () => {
+  const now = "2026-12-31T03:30:00Z"; // 10:30pm on the 30th in New York
+  const game = (status: string, game_date: string) => stillToPlay({ status, game_date }, now);
+  assert.equal(game("Scheduled", "2026-12-31T00:00:00Z"), true); // 7pm tonight, not synced yet
+  assert.equal(game("Scheduled", "2026-12-31T03:40:00Z"), true);
+  assert.equal(game("Scheduled", "2026-12-30T01:00:00Z"), false); // last night
+  assert.equal(game("Final", "2026-12-31T00:00:00Z"), false);
+  assert.equal(game("Postponed", "2027-01-02T00:00:00Z"), false);
 });

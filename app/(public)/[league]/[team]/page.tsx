@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { createClient, createStaticClient } from "@/lib/supabase/server";
 import { rowsOf } from "@/lib/supabase/read";
 import { leagueBySlug, espnGameUrl, espnTeamUrl } from "@/lib/leagues";
-import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameState } from "@/lib/sports-status";
+import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameState, stillToPlay } from "@/lib/sports-status";
 import { FavoriteTeamButton } from "@/components/favorite-team-button";
 import { GameResultsChart, type GameResultBar } from "@/components/game-results-chart";
 import { formatDate } from "@/lib/format-date";
@@ -208,7 +208,7 @@ export default async function TeamPage({
     .reverse();
   const live = games.filter((g) => gameState(g.status) === "live");
   const upcoming = games
-    .filter((g) => gameState(g.status) === "scheduled" && new Date(g.game_date ?? 0).getTime() >= now)
+    .filter((g) => stillToPlay(g, new Date(now)))
     .sort((a, b) => new Date(a.game_date ?? 0).getTime() - new Date(b.game_date ?? 0).getTime())
     .slice(0, 8);
 

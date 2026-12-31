@@ -6,7 +6,7 @@ import { rowsOf } from "@/lib/supabase/read";
 import { getFavorites, gameIsFavorite, favoritesFirst, byDayThenFavorites, teamKey } from "@/lib/favorites";
 import { FavoriteStar } from "@/components/favorite-star";
 import { LEAGUES, leagueBySlug, espnGameUrl } from "@/lib/leagues";
-import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameState } from "@/lib/sports-status";
+import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameState, stillToPlay } from "@/lib/sports-status";
 import { latestSeasonOnly, groupStandings, type StandingRow } from "@/lib/standings";
 import { formatDate } from "@/lib/format-date";
 import { UP_TEXT } from "@/lib/contrast";
@@ -129,10 +129,12 @@ export default async function LeaguePage({
     isFavGame,
     "desc",
   );
-  const unplayed = played.filter((s) => gameState(s.status) === "scheduled");
-  // Anything past its start time but still unplayed belongs with the schedule.
+  // Anything past its start time today but still unplayed belongs with the schedule. `played` is newest first.
   const schedule = byDayThenFavorites(
-    [...unplayed, ...upcoming.filter((s) => !calledOffLabel(gameState(s.status)))],
+    [
+      ...played.toReversed().filter((s) => stillToPlay(s, nowIso)),
+      ...upcoming.filter((s) => !calledOffLabel(gameState(s.status))),
+    ],
     (s) => s.game_date,
     isFavGame,
     "asc",
