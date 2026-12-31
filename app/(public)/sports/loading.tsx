@@ -18,7 +18,7 @@ function PageHeader() {
 
 export default function SportsLoading() {
   return (
-    <div className="px-6 py-6 space-y-6">
+    <div className="px-3 sm:px-6 py-4 sm:py-6 space-y-6">
       <PageHeader />
       <div className="space-y-px bg-border">
         {Array.from({ length: 3 }).map((_, s) => (

@@ -1,40 +1,44 @@
-/** Media loading shell — mirrors the real page structure. */
-function Bar({ w = "w-24", h = "h-3" }: { w?: string; h?: string }) {
-  return <div className={`${h} ${w} bg-secondary rounded animate-pulse`} />;
-}
+import { Bar, PageHeaderSkeleton } from "@/components/page-skeleton";
 
-function PageHeader() {
+/** Media loading shell: the video card grid, then the podcast embeds. */
+const GRID = "p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4";
+
+function SectionBar() {
   return (
-    <div>
-      <div className="rule-double mb-3" />
-      <div className="flex items-baseline justify-between">
-        <Bar w="w-40" h="h-6" />
-        <Bar w="w-28" h="h-3" />
-      </div>
-      <div className="mt-2"><Bar w="w-56" h="h-2.5" /></div>
+    <div className="flex items-center gap-3 px-5 py-3 border-b border-border border-l-[3px]">
+      <Bar w="w-40" h="h-4" />
     </div>
   );
 }
 
 export default function MediaLoading() {
   return (
-    <div className="px-6 py-6 space-y-6">
-      <PageHeader />
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-px bg-border border border-border">
-        {Array.from({ length: 2 }).map((_, col) => (
-          <div key={col} className="bg-background">
-            <div className="px-4 py-2 border-b border-border"><Bar w="w-32" h="h-2.5" /></div>
-            {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="px-4 py-3 border-b border-border flex items-center gap-3">
-                <div className="w-10 h-10 bg-secondary animate-pulse shrink-0" />
-                <div className="flex-1 space-y-1.5">
+    <div className="px-3 sm:px-6 py-4 sm:py-6 space-y-8">
+      <PageHeaderSkeleton />
+      <div className="grid grid-cols-1 gap-px bg-border">
+        <section className="bg-background">
+          <SectionBar />
+          <div className={GRID}>
+            {Array.from({ length: 12 }).map((_, i) => (
+              <div key={i} className="flex flex-col border border-border">
+                <div className="aspect-video w-full bg-secondary animate-pulse" />
+                <div className="p-2.5 space-y-1.5">
+                  <Bar w="w-full" />
                   <Bar w="w-2/3" />
-                  <Bar w="w-1/3" h="h-2.5" />
+                  <Bar w="w-1/2" h="h-2.5" />
                 </div>
               </div>
             ))}
           </div>
-        ))}
+        </section>
+        <section className="bg-background">
+          <SectionBar />
+          <div className={GRID}>
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="h-[152px] bg-secondary rounded-xl animate-pulse" />
+            ))}
+          </div>
+        </section>
       </div>
     </div>
   );
