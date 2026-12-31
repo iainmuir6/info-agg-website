@@ -173,7 +173,7 @@ const STOCK_TICKER_PRIORITY: Record<string, number> = {
   META: 0, NVDA: 1, GOOGL: 2, SPCX: 3, AAPL: 4, MSFT: 5, TSLA: 6, AMD: 7, INTC: 8,
 };
 
-// Hidden from the homepage panel only — still tracked/queryable everywhere
+// Hidden from the homepage panel only, unless the reader favorited it — still tracked/queryable everywhere
 // else (e.g. /markets). Remove a ticker here to bring it back.
 const HOME_HIDDEN_STOCKS = new Set(["AVGO"]);
 
@@ -513,7 +513,6 @@ async function getCoreAssetsByType(supabase: Awaited<ReturnType<typeof createCli
   const byType = (type: string) =>
     withQuote
       .filter((r) => r.asset_type === type)
-      .filter((r) => !(type === "stock" && HOME_HIDDEN_STOCKS.has(r.ticker)))
       .sort((a, b) => {
         if (type === "stock") {
           const pa = STOCK_TICKER_PRIORITY[a.ticker] ?? 99;
@@ -1267,7 +1266,10 @@ export default async function CommandCenter() {
     supabase,
     [...favorites.tickers].filter((t) => !assets.coreTickers.includes(t)),
   );
-  const panelStocks = [...assets.stocks, ...extraStocks];
+  const panelStocks = [
+    ...assets.stocks.filter((s) => !HOME_HIDDEN_STOCKS.has(s.ticker) || favorites.tickers.has(s.ticker.toUpperCase())),
+    ...extraStocks,
+  ];
 
   // ── Card registry: every card is tagged with a section key so user prefs
   //    can reorder and hide sections. Default order interleaves markets /
