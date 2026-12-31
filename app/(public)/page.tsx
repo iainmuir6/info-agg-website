@@ -1862,7 +1862,7 @@ export default async function CommandCenter() {
   // Card elements carry their own label, href, accent and row count, so both
   // the height model and the mobile focus toolbar read straight off the props
   // instead of every one of ~19 push sites passing them again.
-  type CardProps = { count?: number; label?: string; href?: string; accent?: string };
+  type CardProps = { count?: number; label?: string; title?: string; href?: string; accent?: string };
   // Placement rules the height-balancer cannot infer, because they are
   // editorial rather than geometric:
   //
@@ -1894,11 +1894,15 @@ export default async function CommandCenter() {
   const cardWeights: number[] = [];
   const cardHints: PackHint[] = [];
   const cardMeta: CardMeta[] = [];
+  // By section and name, never by position: a card appearing above on a refresh must not rebuild the ones after it (a
+  // rebuilt Spotify player stops).
+  const cardKeys: string[] = [];
   for (const c of visibleCards) {
     const el = c.node as React.ReactElement<CardProps>;
     const count = typeof el?.props?.count === "number" ? el.props.count : 6;
     cardWeights.push(estimateCardHeight(c.section, count));
     cardHints.push(CARD_PLACEMENT[c.section] ?? {});
+    cardKeys.push(`${c.section}-${el?.props?.label ?? el?.props?.title ?? ""}`);
     cardMeta.push({
       section: c.section,
       domain: SECTION_DOMAIN[c.section] ?? "misc",
@@ -1924,7 +1928,7 @@ export default async function CommandCenter() {
       ) : (
         <CommandCenterCards meta={cardMeta} weights={cardWeights} hints={cardHints}>
           {visibleCards.map((c, i) => (
-            <Fragment key={`${c.section}-${i}`}>{c.node}</Fragment>
+            <Fragment key={cardKeys[i]}>{c.node}</Fragment>
           ))}
         </CommandCenterCards>
       )}
