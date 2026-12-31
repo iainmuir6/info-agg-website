@@ -169,6 +169,14 @@ export function appendPage(s: DeckState, cat: Category, items: ScrollItem[], has
   return { ...s, lists: { ...s.lists, [cat]: { items: [...l.items, ...fresh], hasMore, status: "idle" } } };
 }
 
+/** After a page: a reader waiting on the loading card, with nothing new on a last page, moves on by the rule for
+ *  swiping past the end, so the card they just left never shows twice. */
+export function leaveEmptyTail(s: DeckState, seen: SeenMap): DeckState {
+  const l = s.lists[s.cat];
+  const stranded = !s.caughtUp && s.index[s.cat] >= l.items.length && !l.hasMore && l.status === "idle";
+  return stranded ? wrap(s, seen).state : s;
+}
+
 /** Puts a card that arrived after first paint (the My Location weather) at the top of a category without moving the
  *  reader: on that category (or caught up from it) the index shifts with the cards, so the same card stays on screen.
  *  Elsewhere a reader who has not moved past the category's opening card will open on the new one; one who has keeps

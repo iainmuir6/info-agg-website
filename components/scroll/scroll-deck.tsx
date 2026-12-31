@@ -22,6 +22,7 @@ import {
   currentCard,
   initDeck,
   jump,
+  leaveEmptyTail,
   navigable,
   neighbours,
   prependItem,
@@ -231,7 +232,7 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
         // Appending an empty page leaves the deck near the end, so the prefetch effect asks for the next one at once.
         const r = afterPage(stalls.current[cat], JSON.stringify(page.pager) !== JSON.stringify(before), page.hasMore);
         stalls.current[cat] = r.stalls;
-        commit(appendPage(deckRef.current!, cat, fresh, r.hasMore));
+        commit(leaveEmptyTail(appendPage(deckRef.current!, cat, fresh, r.hasMore), seenRef.current));
       } catch (e) {
         console.error(`[scroll] ${cat} page failed:`, e);
         commit(setStatus(deckRef.current!, cat, "error"));
