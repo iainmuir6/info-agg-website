@@ -6,6 +6,9 @@ import "server-only";
 
 import { shapeEpisode, type PodcastEpisode } from "@/lib/scroll/episodes";
 
+/** How long one Spotify request may take, so a stall becomes a failure the callers already handle. */
+const REQUEST_MS = 5_000;
+
 type CachedToken = { token: string; expiresAt: number };
 let cachedToken: CachedToken | null = null;
 
@@ -26,6 +29,7 @@ async function getAccessToken(): Promise<string | null> {
       "Content-Type": "application/x-www-form-urlencoded",
     },
     body: "grant_type=client_credentials",
+    signal: AbortSignal.timeout(REQUEST_MS),
   });
   if (!res.ok) return null;
 
@@ -53,6 +57,7 @@ export async function searchPodcasts(query: string, limit = 10): Promise<Podcast
   const params = new URLSearchParams({ q: query, type: "show", market: "US", limit: String(limit) });
   const res = await fetch(`https://api.spotify.com/v1/search?${params}`, {
     headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(REQUEST_MS),
   });
   if (!res.ok) throw new Error(`spotify search ${res.status}`);
 
@@ -92,7 +97,7 @@ export async function getShowImages(
     try {
       const res = await fetch(
         `https://api.spotify.com/v1/shows?ids=${batch.join(",")}&market=US`,
-        { headers: { Authorization: `Bearer ${token}` } }
+        { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(REQUEST_MS) }
       );
       if (!res.ok) continue;
       const data = (await res.json()) as {
@@ -129,6 +134,7 @@ export async function getLatestEpisodes(showIds: string[]): Promise<Record<strin
       try {
         const res = await fetch(`https://api.spotify.com/v1/shows/${id}/episodes?limit=1&market=US`, {
           headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(REQUEST_MS),
         });
         if (!res.ok) return [id, null];
         return [id, shapeEpisode(await res.json())];

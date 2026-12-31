@@ -1801,7 +1801,7 @@ export default async function CommandCenter() {
   }
 
   const homePodcasts = buildPodcastList(favoritePodcastRows).slice(0, 10);
-  const podcastImages = await getPodcastImages(homePodcasts.map((p) => p.showId));
+  const podcastImages = await getPodcastImages(homePodcasts.map((p) => p.showId)).catch(() => ({}) as Record<string, string>);
 
   cards.push({ section: "podcasts", node: (
     <CollapsibleCard label="Spotify — Top Podcasts" accent="hsl(340 78% 50%)" href="/media"
