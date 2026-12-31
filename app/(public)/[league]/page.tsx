@@ -29,6 +29,9 @@ const GAMES_READ = 300;
 /** A favorite team's nearest games each side of now, read by name so a busy day never leaves them out. */
 const FAVORITE_GAMES = 8;
 
+/** After midnight a late game can stay stored as Scheduled until the morning sync, so the day turns over this much later. */
+const DAY_GRACE_MS = 8 * 3600_000;
+
 /** Both lists in one, each game once, in date order. */
 function withFavorites(games: Score[], favoriteGames: Score[], direction: 1 | -1): Score[] {
   const have = new Set(games.map((g) => g.id));
@@ -158,10 +161,11 @@ export default async function LeaguePage({
     isFavGame,
     "desc",
   );
-  // Anything past its start time today but still unplayed belongs with the schedule. `played` is newest first.
+  const unplayedSince = new Date(Date.parse(nowIso) - DAY_GRACE_MS);
+  // Anything past its start time today (or last night) but still unplayed belongs with the schedule. `played` is newest first.
   const schedule = byDayThenFavorites(
     [
-      ...played.toReversed().filter((s) => stillToPlay(s, nowIso)),
+      ...played.toReversed().filter((s) => stillToPlay(s, unplayedSince)),
       ...upcoming.filter((s) => !calledOffLabel(gameState(s.status))),
     ],
     (s) => s.game_date,
