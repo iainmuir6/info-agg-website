@@ -143,7 +143,8 @@
   animation: slide-in-right 0.3s ease-out both;
 }
 
-/* Pause scroll on hover */
+/* Pause scroll on hover, or while the keyboard is on one of its links */
+.pause-on-hover:focus-within .animate-ticker,
 .pause-on-hover:hover .animate-scroll-left,
 .pause-on-hover:hover .animate-scroll-right,
 .pause-on-hover:hover .animate-ticker {
@@ -159,6 +160,17 @@
   .animate-fade-in-up {
     animation: none;
   }
+
+  /* A still ticker is scrolled by hand instead: one copy of the items, its bar hidden, the right edge fading where
+     there is more. */
+  .ticker-viewport {
+    overflow-x: auto;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+  }
+  .ticker-viewport::-webkit-scrollbar { display: none; }
+  .ticker-viewport .animate-ticker { padding-right: 2rem; }
+  .ticker-viewport .animate-ticker > [aria-hidden="true"] { display: none; }
 }
 
 /* Stagger delays for list items */
