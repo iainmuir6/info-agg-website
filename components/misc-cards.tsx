@@ -1,5 +1,7 @@
 import { ThumbImage } from "@/components/thumb-image";
 import { CountryMap } from "@/components/country-map";
+import { easternDayKey, formatMonthDay } from "@/lib/format-date";
+import { countdownLabel } from "@/lib/scroll/almanac";
 import type {
   CountryPayload,
   FactPayload,
@@ -263,10 +265,7 @@ export function WikipediaCard({ pages, id }: { pages: WikipediaPayload[] } & Car
 }
 
 export function OnThisDayCard({ events, id }: { events: OnThisDayEvent[] } & CardId) {
-  const today = new Date().toLocaleDateString("en-US", {
-    month: "long",
-    day: "numeric",
-  });
+  const today = formatMonthDay(new Date());
   return (
     <CardShell id={id} title="On This Day" meta={today}>
       <ul className="space-y-1">
@@ -557,16 +556,12 @@ export function WeatherGridMini({
 
 /** Apple/Google-style day tiles: a colored month cap over a large day number. */
 export function CalendarMini({ holidays }: { holidays: Holiday[] }) {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const todayKey = easternDayKey(new Date());
 
   return (
     <div>
       {holidays.slice(0, 5).map((h) => {
-        const d = new Date(`${h.date}T12:00:00`);
-        const days = Math.round((d.getTime() - today.getTime()) / 86_400_000);
-        const away =
-          days <= 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
+        const away = countdownLabel(h.date, todayKey)?.toLowerCase();
 
         return (
           <div

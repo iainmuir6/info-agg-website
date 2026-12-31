@@ -1,8 +1,9 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createStaticClient } from "@/lib/supabase/server";
 import { leagueBySlug, espnGameUrl, espnTeamUrl } from "@/lib/leagues";
-import { formatGameTime } from "@/lib/sports-status";
+import { compactStatus, formatGameTime, gameState } from "@/lib/sports-status";
 import { FavoriteTeamButton } from "@/components/favorite-team-button";
 import { GameResultsChart, type GameResultBar } from "@/components/game-results-chart";
 import { formatDate } from "@/lib/format-date";
@@ -27,11 +28,25 @@ type Score = {
   season_type: number | null;
 };
 
-function gameState(status: string | null) {
-  const s = (status ?? "").toLowerCase();
-  if (s.includes("final")) return "final" as const;
-  if (s.includes("progress") || s.includes("live")) return "live" as const;
-  return "scheduled" as const;
+/** The team's full name from any of its games; the slug itself when it is already a name (a legacy link). */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ league: string; team: string }>;
+}): Promise<Metadata> {
+  const { league, team } = await params;
+  const meta = leagueBySlug(league);
+  if (!meta) return {};
+  const raw = decodeURIComponent(team);
+  const { data } = await createStaticClient()
+    .from("sports_scores")
+    .select("home_team, leagues!inner(league)")
+    .eq("leagues.league", meta.slug)
+    .eq("home_abbrev", raw.toUpperCase())
+    .order("game_date", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return { title: data?.home_team ?? raw };
 }
 
 export default async function TeamPage({
@@ -135,6 +150,7 @@ export default async function TeamPage({
   // excluded from the tally but still shown in Recent Results, flagged.
   let wins = 0;
   let losses = 0;
+  let draws = 0;
   for (const g of games) {
     if (gameState(g.status) !== "final") continue;
     if (g.season_type === 1) continue;
@@ -145,6 +161,7 @@ export default async function TeamPage({
     if (own == null || opp == null) continue;
     if (own > opp) wins++;
     else if (own < opp) losses++;
+    else draws++;
   }
 
   // Server Component: renders once per request and must read the wall clock.
@@ -176,8 +193,9 @@ export default async function TeamPage({
     })
     .filter((b): b is GameResultBar => b !== null)
     .reverse();
+  const live = games.filter((g) => gameState(g.status) === "live");
   const upcoming = games
-    .filter((g) => gameState(g.status) !== "final" && new Date(g.game_date ?? 0).getTime() >= now)
+    .filter((g) => gameState(g.status) === "scheduled" && new Date(g.game_date ?? 0).getTime() >= now)
     .sort((a, b) => new Date(a.game_date ?? 0).getTime() - new Date(b.game_date ?? 0).getTime())
     .slice(0, 8);
 
@@ -211,6 +229,7 @@ export default async function TeamPage({
       ? formatDate(g.game_date)
       : "";
     const tip = formatGameTime(g.game_date);
+    const liveStatus = compactStatus(g.status_detail);
 
     return (
       <div className="tap-row relative bg-background px-2 py-2 hover:bg-secondary/50 transition-colors">
@@ -222,14 +241,22 @@ export default async function TeamPage({
             the opponent column has to be able to shrink instead of pushing
             the score out of the cell. */}
         <div className="grid items-center gap-x-1 text-[11px] font-mono overflow-hidden [grid-template-columns:2.6rem_0.8rem_1.3rem_minmax(3.5ch,1fr)_auto]">
-          <span className="text-[9px] text-muted-foreground truncate flex items-center gap-1">
-            {when}
-            {isPreseason && (
-              <span className="text-[7px] font-bold px-0.5 border border-muted-foreground/40 text-muted-foreground/70 leading-tight">
-                PRE
-              </span>
-            )}
-          </span>
+          {state === "live" ? (
+            <span className="flex flex-col leading-none text-[8px]"
+              style={{ color: "hsl(142 65% 42%)" }} title={g.status_detail ?? "Live"}>
+              <span className="truncate max-w-full">{liveStatus.top}</span>
+              {liveStatus.bottom && <span className="truncate max-w-full">{liveStatus.bottom}</span>}
+            </span>
+          ) : (
+            <span className="text-[9px] text-muted-foreground truncate flex items-center gap-1">
+              {when}
+              {isPreseason && (
+                <span className="text-[7px] font-bold px-0.5 border border-muted-foreground/40 text-muted-foreground/70 leading-tight">
+                  PRE
+                </span>
+              )}
+            </span>
+          )}
           {state === "final" ? (
             <span className="font-black"
               style={{ color: won ? "hsl(142 65% 42%)" : lost ? "hsl(0 72% 50%)" : undefined }}>
@@ -248,7 +275,7 @@ export default async function TeamPage({
             <span className="truncate">{oppAbbrev}</span>
           </Link>
           <span className="tabular-nums font-bold text-right whitespace-nowrap">
-            {state === "final" ? `${own ?? "–"}–${opp ?? "–"}` : tip}
+            {state === "scheduled" ? tip : `${own ?? "–"}–${opp ?? "–"}`}
           </span>
         </div>
       </div>
@@ -283,13 +310,13 @@ export default async function TeamPage({
           </div>
 
           <div className="flex items-center gap-4">
-            {(wins > 0 || losses > 0) && (
+            {(wins > 0 || losses > 0 || draws > 0) && (
               <div className="text-right">
                 <p className="text-[9px] font-mono uppercase tracking-widest text-muted-foreground">
                   {currentSeason ? `${currentSeason} Record` : "Record"}
                 </p>
                 <p className="text-2xl font-black font-mono tabular-nums leading-none">
-                  {wins}–{losses}
+                  {wins}–{losses}{draws > 0 && `–${draws}`}
                 </p>
               </div>
             )}
@@ -308,6 +335,17 @@ export default async function TeamPage({
           </div>
         </div>
       </div>
+
+      {live.length > 0 && (
+        <section>
+          <p className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mb-2">
+            Live
+          </p>
+          <div className="grid grid-cols-1 gap-px bg-border border border-border">
+            {live.map((g) => <ResultCell key={g.id} g={g} />)}
+          </div>
+        </section>
+      )}
 
       <GameResultsChart games={resultBars} />
 

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { ThumbImage } from "@/components/thumb-image";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -11,6 +12,8 @@ import { buildPodcastList } from "@/lib/podcast-list";
 import { FavoritePodcastButton } from "@/components/favorite-podcast-button";
 import { CollapsibleSection } from "@/components/collapsible-section";
 import { formatDuration, formatViews } from "@/lib/media-format";
+
+export const metadata: Metadata = { title: "Media" };
 
 type YouTubeVideo = {
   id: string;

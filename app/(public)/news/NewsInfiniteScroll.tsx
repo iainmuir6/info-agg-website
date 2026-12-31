@@ -3,9 +3,11 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { APP_TIME_ZONE } from "@/lib/format-date";
+import { olderThanNullsLast } from "@/lib/scroll/keyset";
+import { TAP_Y } from "@/components/tap-area";
 
 type Article = {
-  id: number;
+  id: string;
   source: string;
   section: string | null;
   title: string;
@@ -27,12 +29,13 @@ export default function NewsInfiniteScroll() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
-  const [offset, setOffset] = useState(0);
+  const [failed, setFailed] = useState(false);
   const [section, setSection] = useState("All");
   const [source, setSource] = useState("All");
 
   const observerRef = useRef<IntersectionObserver | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const requestSeq = useRef(0);
 
   useEffect(() => {
     (async () => {
@@ -57,49 +60,54 @@ export default function NewsInfiniteScroll() {
   }, []);
 
   const fetchArticles = useCallback(
-    async (reset: boolean = false) => {
-      const supabase = createClient();
-      const currentOffset = reset ? 0 : offset;
-
-      if (reset) setLoading(true);
-      else setLoadingMore(true);
+    async (after: Article | null) => {
+      // A newer request (a filter change above all) makes this one's answer stale.
+      const seq = ++requestSeq.current;
+      setFailed(false);
+      setLoading(!after);
+      setLoadingMore(!!after);
+      if (!after) setArticles([]);
 
       try {
-        let query = supabase
+        let query = createClient()
           .from("news_articles")
           .select("id, source, section, title, abstract, byline, url, image_url, published_at")
-          .order("published_at", { ascending: false })
-          .range(currentOffset, currentOffset + PAGE_SIZE - 1);
+          .order("published_at", { ascending: false, nullsFirst: false })
+          .order("id", { ascending: false })
+          .limit(PAGE_SIZE);
 
         if (section !== "All") query = query.eq("section", section);
         if (source !== "All") query = query.eq("source", source);
+        if (after) query = query.or(olderThanNullsLast("published_at", { ts: after.published_at, id: after.id }));
 
         const { data, error } = await query;
-
+        if (seq !== requestSeq.current) return;
         if (error) throw error;
 
-        const incoming = data ?? [];
-        setArticles((prev) => (reset ? incoming : [...prev, ...incoming]));
-        setOffset(currentOffset + incoming.length);
+        const incoming = (data ?? []) as Article[];
+        setArticles((prev) => (after ? [...prev, ...incoming] : incoming));
         setHasMore(incoming.length === PAGE_SIZE);
       } catch (err) {
+        if (seq !== requestSeq.current) return;
         console.error("Error fetching articles:", err);
+        setFailed(true);
       } finally {
-        setLoading(false);
-        setLoadingMore(false);
+        if (seq === requestSeq.current) {
+          setLoading(false);
+          setLoadingMore(false);
+        }
       }
     },
-    [offset, section, source]
+    [section, source]
   );
 
-  // Reset on filter change
+  // First load, and a fresh start on a filter change
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setOffset(0);
-    setHasMore(true);
-    fetchArticles(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section, source]);
+    fetchArticles(null);
+  }, [fetchArticles]);
+
+  const last = articles[articles.length - 1] ?? null;
 
   // Intersection observer for infinite scroll sentinel
   useEffect(() => {
@@ -107,8 +115,8 @@ export default function NewsInfiniteScroll() {
 
     observerRef.current = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting && hasMore && !loadingMore && !loading) {
-          fetchArticles(false);
+        if (entries[0].isIntersecting && last && hasMore && !failed && !loadingMore && !loading) {
+          fetchArticles(last);
         }
       },
       { rootMargin: "200px" }
@@ -119,7 +127,7 @@ export default function NewsInfiniteScroll() {
     }
 
     return () => observerRef.current?.disconnect();
-  }, [hasMore, loadingMore, loading, fetchArticles]);
+  }, [last, hasMore, failed, loadingMore, loading, fetchArticles]);
 
   const formatDate = (dateStr: string | null) => {
     if (!dateStr) return "";
@@ -139,8 +147,8 @@ export default function NewsInfiniteScroll() {
   return (
     <div>
       {/* Filter bar */}
-      <div className="flex flex-wrap gap-2 mb-6">
-        <div className="flex items-center gap-1 flex-wrap">
+      <div className="flex flex-wrap gap-2 max-sm:gap-y-5 mb-6">
+        <div className="flex items-center gap-1 max-sm:gap-x-2 max-sm:gap-y-5 flex-wrap">
           <span className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mr-1">
             Section
           </span>
@@ -148,7 +156,7 @@ export default function NewsInfiniteScroll() {
             <button
               key={s}
               onClick={() => setSection(s)}
-              className={`text-[10px] font-mono uppercase tracking-wider px-2 py-1 border transition-colors ${
+              className={`${TAP_Y} before:-inset-x-1 relative text-[10px] font-mono uppercase tracking-wider px-2 py-1 border transition-colors ${
                 section === s
                   ? "border-news bg-news text-white"
                   : "border-border text-muted-foreground hover:border-foreground hover:text-foreground"
@@ -163,7 +171,7 @@ export default function NewsInfiniteScroll() {
             </button>
           ))}
         </div>
-        <div className={`items-center gap-1 ${sources.length > 2 ? "flex" : "hidden"}`}>
+        <div className={`items-center gap-1 max-sm:gap-x-2 ${sources.length > 2 ? "flex" : "hidden"}`}>
           <span className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mr-1">
             Source
           </span>
@@ -171,7 +179,7 @@ export default function NewsInfiniteScroll() {
             <button
               key={s}
               onClick={() => setSource(s)}
-              className={`text-[10px] font-mono uppercase tracking-wider px-2 py-1 border transition-colors ${
+              className={`${TAP_Y} before:-inset-x-1 relative text-[10px] font-mono uppercase tracking-wider px-2 py-1 border transition-colors ${
                 source === s
                   ? "border-foreground bg-foreground text-background"
                   : "border-border text-muted-foreground hover:border-foreground hover:text-foreground"
@@ -194,7 +202,7 @@ export default function NewsInfiniteScroll() {
             </div>
           ))}
         </div>
-      ) : articles.length === 0 ? (
+      ) : articles.length === 0 && !failed ? (
         <div className="border border-border p-12 text-center">
           <p className="text-xs font-mono text-muted-foreground tracking-wider">
             NO ARTICLES YET
@@ -285,7 +293,19 @@ export default function NewsInfiniteScroll() {
         </div>
       )}
 
-      {!hasMore && articles.length > 0 && (
+      {failed && (
+        <div className="py-6 flex flex-col items-center gap-3">
+          <p className="text-xs font-mono text-muted-foreground tracking-wider">Couldn&apos;t Load Articles</p>
+          <button
+            onClick={() => fetchArticles(last)}
+            className={`${TAP_Y} before:inset-x-0 relative text-[10px] font-mono uppercase tracking-wider px-3 py-1.5 border border-border hover:border-foreground transition-colors`}
+          >
+            Try Again
+          </button>
+        </div>
+      )}
+
+      {!hasMore && !failed && articles.length > 0 && (
         <div className="py-6 text-center">
           <p className="text-[10px] font-mono text-muted-foreground tracking-widest uppercase">
             — End of Feed —

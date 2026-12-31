@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { UpdatePasswordForm } from "@/components/update-password-form";
 import { AuthPanel, AuthLink } from "@/components/auth/auth-ui";
 import { createClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "Update password" };
 
 export default async function Page() {
   // The reset link has already exchanged its code by the time this renders, so

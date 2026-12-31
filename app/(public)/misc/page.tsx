@@ -1,4 +1,6 @@
+import type { Metadata } from "next";
 import { getMiscContent } from "@/lib/misc-content";
+import { formatDate } from "@/lib/format-date";
 import { almanacAnchor } from "@/lib/scroll/items";
 import {
   CountryCard,
@@ -11,6 +13,8 @@ import {
   WordCard,
 } from "@/components/misc-cards";
 import { LocalWeatherCard } from "@/components/local-weather-card";
+
+export const metadata: Metadata = { title: "Misc" };
 
 export default async function MiscPage() {
   const misc = await getMiscContent();
@@ -46,10 +50,7 @@ export default async function MiscPage() {
           </h2>
           {misc.fetchedAt && (
             <span className="text-xs font-mono text-muted-foreground">
-              {new Date(misc.fetchedAt).toLocaleDateString("en-US", {
-                month: "short",
-                day: "numeric",
-              })}
+              {formatDate(misc.fetchedAt)}
             </span>
           )}
         </div>

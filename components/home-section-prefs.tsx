@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { HOME_SECTIONS, sectionLabel } from "@/lib/home-sections";
+import { TAP, TAP_Y } from "@/components/tap-area";
 
 type Props = {
   initialOrder: string[] | null;
@@ -22,7 +23,17 @@ export function HomeSectionPrefs({ initialOrder, initialHidden }: Props) {
   const [hidden, setHidden] = useState<Set<string>>(new Set(initialHidden));
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
 
+  // What the server last accepted, and which save that was: a failed save puts the list back to it.
+  const saved = useRef({ order, hidden, seq: 0 });
+  const saveSeq = useRef(0);
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (savedTimer.current) clearTimeout(savedTimer.current);
+  }, []);
+
   async function persist(nextOrder: string[], nextHidden: Set<string>) {
+    const seq = ++saveSeq.current;
+    if (savedTimer.current) clearTimeout(savedTimer.current);
     setSaveState("saving");
     try {
       const supabase = createClient();
@@ -35,11 +46,16 @@ export function HomeSectionPrefs({ initialOrder, initialHidden }: Props) {
         updated_at: new Date().toISOString(),
       });
       if (error) throw error;
+      if (seq > saved.current.seq) saved.current = { order: nextOrder, hidden: nextHidden, seq };
+      // Every save carries the whole layout, so only the newest one speaks for the screen.
+      if (seq !== saveSeq.current) return;
       setSaveState("saved");
+      savedTimer.current = setTimeout(() => setSaveState("idle"), 2000);
     } catch {
+      if (seq !== saveSeq.current) return;
+      setOrder(saved.current.order);
+      setHidden(saved.current.hidden);
       setSaveState("error");
-    } finally {
-      setTimeout(() => setSaveState("idle"), 2000);
     }
   }
 
@@ -70,17 +86,17 @@ export function HomeSectionPrefs({ initialOrder, initialHidden }: Props) {
 
   return (
     <div>
-      <div className="flex items-center justify-between px-3 py-2 border-b border-border">
+      <div className="flex items-center justify-between px-3 py-2 max-sm:min-h-11 border-b border-border">
         <span className="text-[9px] font-mono text-muted-foreground">
           Order and visibility of Command Center sections
         </span>
         <div className="flex items-center gap-3">
           <span className="text-[9px] font-mono text-muted-foreground">
-            {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved ✓" : saveState === "error" ? "Save failed" : ""}
+            {saveState === "saving" ? "Saving…" : saveState === "saved" ? "Saved ✓" : saveState === "error" ? "Save Failed" : ""}
           </span>
           <button
             onClick={reset}
-            className="text-[9px] font-mono uppercase tracking-wider text-muted-foreground hover:text-foreground"
+            className={`${TAP} relative text-[9px] font-mono uppercase tracking-wider text-muted-foreground hover:text-foreground`}
           >
             Reset
           </button>
@@ -90,7 +106,7 @@ export function HomeSectionPrefs({ initialOrder, initialHidden }: Props) {
         {order.map((key, i) => {
           const isHidden = hidden.has(key);
           return (
-            <div key={key} className="flex items-center gap-2 px-3 py-1.5">
+            <div key={key} className="flex items-center gap-2 px-3 py-1.5 max-sm:min-h-11">
               <span className="text-[9px] font-mono text-muted-foreground w-5 shrink-0">{i + 1}.</span>
               <span className={`text-xs font-mono flex-1 ${isHidden ? "line-through text-muted-foreground" : ""}`}>
                 {sectionLabel(key)}
@@ -99,7 +115,7 @@ export function HomeSectionPrefs({ initialOrder, initialHidden }: Props) {
                 onClick={() => move(key, -1)}
                 disabled={i === 0}
                 aria-label={`Move ${sectionLabel(key)} up`}
-                className="text-xs font-mono px-1.5 py-0.5 border border-border disabled:opacity-30 hover:border-foreground"
+                className={`${TAP} relative max-sm:mr-4 text-xs font-mono px-1.5 py-0.5 border border-border disabled:opacity-30 hover:border-foreground`}
               >
                 ↑
               </button>
@@ -107,14 +123,14 @@ export function HomeSectionPrefs({ initialOrder, initialHidden }: Props) {
                 onClick={() => move(key, 1)}
                 disabled={i === order.length - 1}
                 aria-label={`Move ${sectionLabel(key)} down`}
-                className="text-xs font-mono px-1.5 py-0.5 border border-border disabled:opacity-30 hover:border-foreground"
+                className={`${TAP} relative max-sm:mr-1 text-xs font-mono px-1.5 py-0.5 border border-border disabled:opacity-30 hover:border-foreground`}
               >
                 ↓
               </button>
               <button
                 onClick={() => toggleHidden(key)}
                 aria-label={`${isHidden ? "Show" : "Hide"} ${sectionLabel(key)}`}
-                className="text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 border border-border w-14 hover:border-foreground"
+                className={`${TAP_Y} before:inset-x-0 relative text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 border border-border w-14 hover:border-foreground`}
               >
                 {isHidden ? "Show" : "Hide"}
               </button>

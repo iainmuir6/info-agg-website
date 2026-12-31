@@ -20,7 +20,7 @@ import {
 import Link from "next/link";
 import { DEFAULT_HOME_ORDER, SECTION_DOMAIN, type HomeSectionKey } from "@/lib/home-sections";
 import { TickerHoverChart } from "@/components/ticker-hover-chart";
-import { compactStatus, formatGameTime, isGameToday, formatGameDateShort, leadingDaySlate } from "@/lib/sports-status";
+import { compactStatus, formatGameTime, isGameToday, formatGameDateShort, gameState, leadingDaySlate } from "@/lib/sports-status";
 import { latestSeasonOnly, groupStandings, topNPerGroupWithFavorites, type StandingRow, type StandingsGroup } from "@/lib/standings";
 import { StandingsExpander } from "@/components/standings-expander";
 import {
@@ -46,6 +46,8 @@ import { CollapsibleCard } from "@/components/collapsible-card";
 import { CommandCenterCards, type CardMeta } from "@/components/command-center-cards";
 import type { PackHint } from "@/components/masonry-columns";
 import { forexPairName } from "@/lib/currencies";
+import { readableOnDark } from "@/lib/contrast";
+import { readIndicators, type EconRow } from "@/lib/economy";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -114,12 +116,6 @@ type LeagueSnapshot = {
   upcomingGames: ScoreRowType[];
   news: SportsNewsItem[];
   standings: StandingsGroup[];
-};
-
-type EconRow = {
-  indicator_name: string;
-  date: string;
-  value: number;
 };
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -478,7 +474,9 @@ async function getFavoriteExtraStocks(
       .in("ticker", tickers)
       .eq("is_core", false)
       .eq("is_active", true)
-      .eq("asset_type", "stock");
+      .eq("asset_type", "stock")
+      .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
+      .limit(1, { referencedTable: "stock_quotes" });
     return toQuoteRows(data as CoreAssetRow[] | null);
   } catch {
     return [];
@@ -491,7 +489,9 @@ async function getCoreAssetsByType(supabase: Awaited<ReturnType<typeof createCli
       .from("stocks")
       .select("ticker, name, asset_type, market_cap, stock_quotes(current_price, percent_change, quote_timestamp)")
       .eq("is_core", true)
-      .eq("is_active", true);
+      .eq("is_active", true)
+      .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
+      .limit(1, { referencedTable: "stock_quotes" });
 
     const withQuote = toQuoteRows(data as CoreAssetRow[] | null);
 
@@ -607,20 +607,11 @@ async function getEconomicIndicators(
   supabase: Awaited<ReturnType<typeof createClient>>
 ): Promise<EconRow[]> {
   try {
-    const { data } = await supabase
-      .from("economic_indicators")
-      .select("indicator_name, date, value")
-      .order("date", { ascending: false });
-    if (!data) return [];
-    const seen = new Set<string>();
-    const result: EconRow[] = [];
-    for (const row of data) {
-      if (!seen.has(row.indicator_name)) {
-        seen.add(row.indicator_name);
-        result.push({ indicator_name: row.indicator_name, date: row.date, value: parseFloat(String(row.value)) });
-      }
-    }
-    return result;
+    const latest = await readIndicators(
+      supabase,
+      Object.fromEntries(Object.keys(ECON_CONFIG).map((name) => [name, 1])),
+    );
+    return Object.values(latest).flat();
   } catch {
     return [];
   }
@@ -810,9 +801,9 @@ const HUB_CAP_COLORS: Record<string, [string, string]> = {
 
 const DEFAULT_HUB_CAP: [string, string] = ["rgba(120,120,140,0.13)", "#78788C"];
 
-function hubCapStyle(raw: string): { bg: string; fg: string } {
+function hubCapStyle(raw: string): { bg: string; fg: string; fgDark: string } {
   const [bg, fg] = HUB_CAP_COLORS[raw.toLowerCase()] ?? DEFAULT_HUB_CAP;
-  return { bg, fg };
+  return { bg, fg, fgDark: readableOnDark(fg, bg) };
 }
 
 // Short-form display labels — ONLY for raw labels longer than 8 characters.
@@ -859,11 +850,11 @@ function hubCapText(raw: string): string {
 /** Small source/section pill badge — fixed width, label centered inside. */
 function HubCap({ label }: { label: string }) {
   if (!label) return null;
-  const { bg, fg } = hubCapStyle(label);
+  const { bg, fg, fgDark } = hubCapStyle(label);
   return (
     <span
-      className="inline-flex shrink-0 items-center justify-center min-w-[8ch] w-[8ch] px-0.5 py-0.5 rounded text-[7px] font-mono leading-none whitespace-nowrap text-center"
-      style={{ backgroundColor: bg, color: fg }}
+      className="inline-flex shrink-0 items-center justify-center min-w-[8ch] w-[8ch] px-0.5 py-0.5 rounded text-[7px] font-mono leading-none whitespace-nowrap text-center text-[color:var(--cap)] dark:text-[color:var(--cap-dark)]"
+      style={{ backgroundColor: bg, "--cap": fg, "--cap-dark": fgDark } as React.CSSProperties}
       title={label}
     >
       {hubCapText(label)}
@@ -1009,9 +1000,9 @@ function ScoreCell({
   /** Either side is a favorite team — gets the faint gold ring */
   favorite?: boolean;
 }) {
-  const statusLow = (game.status ?? "").toLowerCase();
-  const isFinal = statusLow.includes("final");
-  const isLive = !isFinal && (statusLow.includes("progress") || statusLow.includes("live"));
+  const state = gameState(game.status);
+  const isFinal = state === "final";
+  const isLive = state === "live";
   const isScheduled = !isFinal && !isLive;
 
   // Prefer the official ESPN abbreviation stored with the score row
@@ -1771,12 +1762,10 @@ export default async function CommandCenter() {
       count={homePodcasts.length}>
       <div>
         {homePodcasts.map((p) => (
-          <a
+          // A row with a stretched link, not one big <a>: the star is a button of its own.
+          <div
             key={p.showId}
-            href={`https://open.spotify.com/show/${p.showId}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-2 px-2 py-1 border-b border-border last:border-0 hover:bg-secondary/50 transition-colors group"
+            className="relative flex items-center gap-2 px-2 py-1 max-sm:min-h-11 border-b border-border last:border-0 hover:bg-secondary/50 transition-colors group"
           >
             {(p.imageUrl ?? podcastImages[p.showId]) ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -1789,16 +1778,24 @@ export default async function CommandCenter() {
             ) : (
               <span className="w-5 h-5 shrink-0 flex items-center justify-center text-[10px]" style={{ color: "hsl(340 78% 50%)" }}>🎙</span>
             )}
-            <span className="text-[10px] font-bold line-clamp-1 group-hover:underline flex-1 min-w-0">{p.name}</span>
+            <a
+              href={`https://open.spotify.com/show/${p.showId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 min-w-0 after:absolute after:inset-0"
+            >
+              <span className="text-[10px] font-bold line-clamp-1 group-hover:underline">{p.name}</span>
+            </a>
             <FavoritePodcastButton
               showId={p.showId}
               name={p.name}
               imageUrl={p.imageUrl}
               initialFavorited={p.favorited}
               signedIn={signedIn}
-              className="shrink-0"
+              // The card clips at its edge, so the tap area reaches in from there rather than centering on the star.
+              className="z-10 shrink-0 before:left-auto before:-right-2 before:translate-x-0"
             />
-          </a>
+          </div>
         ))}
       </div>
     </CollapsibleCard>

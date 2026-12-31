@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isSuperAdmin } from "@/lib/rbac";
@@ -16,6 +17,8 @@ import {
   type RangeKey,
   type Totals,
 } from "@/lib/web-analytics";
+
+export const metadata: Metadata = { title: "Activity" };
 
 type SearchParams = Promise<{ range?: string; f?: string | string[] }>;
 

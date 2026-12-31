@@ -37,7 +37,7 @@ const ThemeSwitcher = () => {
     // Not modal: a modal menu locks the page and hides its scroll bar, shifting the page (Iain, 2026-12-09).
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size={"sm"}>
+        <Button variant="ghost" size={"sm"} aria-label="Theme">
           {theme === "light" ? (
             <Sun
               key="light"

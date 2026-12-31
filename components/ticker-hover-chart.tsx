@@ -16,6 +16,9 @@ type Cached = {
 
 const cache = new Map<string, Cached>();
 
+/** Quotes the chart draws. */
+const CHART_POINTS = 40;
+
 const CARD_W = 260;
 /** Only used to decide which side has room; the popup is anchored with a
  *  transform so its real height doesn't need to be known. */
@@ -38,6 +41,7 @@ export function TickerHoverChart({
   wrapperClassName,
   displayName,
   currency = true,
+  tabIndex,
 }: {
   ticker: string;
   children: React.ReactNode;
@@ -49,6 +53,8 @@ export function TickerHoverChart({
   displayName?: string;
   /** false for exchange rates, which are a ratio and not a dollar amount. */
   currency?: boolean;
+  /** -1 for a repeated copy that the keyboard should skip. */
+  tabIndex?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null);
@@ -82,20 +88,23 @@ export function TickerHoverChart({
     setLoading(true);
     try {
       const supabase = createClient();
-      const { data: row } = await supabase
+      const { data: row, error } = await supabase
         .from("stocks")
-        .select("name, stock_quotes(current_price, percent_change, fetched_at)")
+        .select("name, stock_quotes(current_price, percent_change, quote_timestamp)")
         .eq("ticker", ticker)
+        .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
+        .limit(CHART_POINTS, { referencedTable: "stock_quotes" })
         .maybeSingle();
+      if (error) throw error;
 
       /* eslint-disable @typescript-eslint/no-explicit-any */
       const quotes = (((row as any)?.stock_quotes ?? []) as any[])
         .slice()
         .sort(
-          (a, b) => new Date(a.fetched_at).getTime() - new Date(b.fetched_at).getTime(),
+          (a, b) => new Date(a.quote_timestamp).getTime() - new Date(b.quote_timestamp).getTime(),
         );
-      const points: ChartPoint[] = quotes.slice(-40).map((q) => ({
-        label: formatDate(q.fetched_at),
+      const points: ChartPoint[] = quotes.map((q) => ({
+        label: formatDate(q.quote_timestamp),
         value: parseFloat(String(q.current_price)),
       }));
       const last = quotes[quotes.length - 1];
@@ -109,7 +118,7 @@ export function TickerHoverChart({
       cache.set(ticker, payload);
       setData(payload);
     } catch {
-      cache.set(ticker, { points: [], price: null, pct: null, name: null });
+      // Not remembered: the next hover asks again.
     } finally {
       setLoading(false);
     }
@@ -240,7 +249,7 @@ export function TickerHoverChart({
       onBlur={hide}
     >
       {href ? (
-        <Link href={href} className={className}>
+        <Link href={href} className={className} tabIndex={tabIndex}>
           {children}
         </Link>
       ) : (

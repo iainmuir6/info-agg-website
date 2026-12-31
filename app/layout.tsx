@@ -14,7 +14,7 @@ const siteDescription =
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "Info Hub",
+  title: { default: "Info Hub", template: "%s | Info Hub" },
   description: siteDescription,
   authors: [{ name: "Info Hub" }],
   creator: "Info Hub",

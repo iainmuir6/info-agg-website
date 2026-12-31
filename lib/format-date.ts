@@ -56,6 +56,25 @@ export function formatDateLong(value: string | Date | null | undefined): string 
   });
 }
 
+/** "July 30" */
+export function formatMonthDay(value: string | Date | null | undefined): string {
+  const d = safeDate(value);
+  if (!d) return "";
+  return d.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: APP_TIME_ZONE });
+}
+
+/** "Thursday, July 30" */
+export function formatWeekdayLong(value: string | Date | null | undefined): string {
+  const d = safeDate(value);
+  if (!d) return "";
+  return d.toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: APP_TIME_ZONE,
+  });
+}
+
 /** "9:05 AM" — pass `withZone` to append "EDT"/"EST". */
 export function formatTime(
   value: string | Date | null | undefined,

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { redirect } from "next/navigation";
@@ -26,6 +27,8 @@ import { EtlTriggerButton } from "@/components/etl-trigger";
 import { formatDateLong } from "@/lib/format-date";
 import { leagueLabel } from "@/lib/leagues";
 import { OwnerMark } from "@/components/owner-mark";
+
+export const metadata: Metadata = { title: "Profile" };
 
 /** Matches the chrome the self-contained watchlist cards already render, so a
  *  wrapped section and an unwrapped one are indistinguishable in the grid. */
@@ -115,7 +118,9 @@ export default async function ProfilePage() {
         .from("watchlist_stocks")
         .select("id, stock_id, stocks(ticker, name, stock_quotes(current_price, percent_change, quote_timestamp))")
         .eq("user_id", userId)
-        .order("added_at", { ascending: true }),
+        .order("added_at", { ascending: true })
+        .order("quote_timestamp", { ascending: false, referencedTable: "stocks.stock_quotes" })
+        .limit(1, { referencedTable: "stocks.stock_quotes" }),
       supabase
         .from("watchlist_teams")
         .select("id, team_name, leagues(league, display_name)")
@@ -289,10 +294,14 @@ export default async function ProfilePage() {
         </div>
 
         <SectionCard title="Command Center Layout" accent="hsl(220 90% 52%)">
-          <HomeSectionPrefs
-            initialOrder={homePrefsRes.data?.section_order ?? null}
-            initialHidden={homePrefsRes.data?.hidden_sections ?? []}
-          />
+          {homePrefsRes.error ? (
+            <p className="px-3 py-2.5 text-[11px] font-mono text-red-500">Couldn&apos;t load your layout.</p>
+          ) : (
+            <HomeSectionPrefs
+              initialOrder={homePrefsRes.data?.section_order ?? null}
+              initialHidden={homePrefsRes.data?.hidden_sections ?? []}
+            />
+          )}
         </SectionCard>
       </div>
     </div>

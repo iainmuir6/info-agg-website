@@ -1,6 +1,7 @@
 "use client";
 
-import { Children, ReactNode, useSyncExternalStore } from "react";
+import { Children, isValidElement, ReactNode, useSyncExternalStore } from "react";
+import { BOARD_COLUMNS } from "@/components/board-columns";
 
 /** Never let a card get narrower than this — general readability floor for card
  *  content (titles, tickers, score rows). Score rows themselves are always two-up
@@ -9,6 +10,8 @@ import { Children, ReactNode, useSyncExternalStore } from "react";
 const MIN_CARD_PX = 300;
 const GAP_PX = 12;   // gap-3
 const MAX_COLS = 8;  // sanity ceiling for ultrawide displays
+/** The column count before the window's width can be read: the server's HTML and the render that hydrates it. */
+const UNKNOWN = 0;
 /** Used when a caller passes no weight for a card. */
 const DEFAULT_WEIGHT = 220;
 
@@ -20,7 +23,7 @@ const DEFAULT_WEIGHT = 220;
  * lets very wide screens add columns instead of just stretching.
  */
 function getColCount(): number {
-  if (typeof window === "undefined") return 1;
+  if (typeof window === "undefined") return UNKNOWN;
   const w = window.innerWidth;
   const pad = w >= 768 ? 32 : 24;            // px-4 from md, px-3 below
   const usable = w - pad + GAP_PX;           // +GAP: n cards have n-1 gaps
@@ -43,7 +46,7 @@ function getColCount(): number {
  */
 
 /** Width is external state, so it is read through useSyncExternalStore rather
- *  than mirrored into useState from an effect: that keeps SSR (1 column) and
+ *  than mirrored into useState from an effect: that keeps SSR (UNKNOWN) and
  *  the first client render in sync without the extra mount-then-setState pass,
  *  and drops the resize listener automatically on unmount. */
 function subscribeToResize(onStoreChange: () => void) {
@@ -241,12 +244,26 @@ export function MasonryColumns({
   /** Optional placement overrides, in the same order as `children`. */
   hints?: PackHint[];
 }) {
-  const cols = useSyncExternalStore(subscribeToResize, getColCount, () => 1);
+  const cols = useSyncExternalStore(subscribeToResize, getColCount, () => UNKNOWN);
 
   const items = Children.toArray(children).filter(Boolean);
 
-  if (cols === 1) {
-    return <div className="flex flex-col gap-3">{items}</div>;
+  // Until the width is known, CSS columns lay the cards out. One column keeps the same elements, so a phone's cards are
+  // not rebuilt when it settles.
+  if (cols === UNKNOWN || cols === 1) {
+    const unknown = cols === UNKNOWN;
+    return (
+      <div className={unknown ? BOARD_COLUMNS : "flex flex-col gap-3"}>
+        {items.map((item, i) => (
+          <div
+            key={isValidElement(item) ? item.key : i}
+            className={`flex flex-col${unknown ? " break-inside-avoid mb-3" : ""}`}
+          >
+            {item}
+          </div>
+        ))}
+      </div>
+    );
   }
 
   const columns = packColumns(items.length, cols, weights, hints);

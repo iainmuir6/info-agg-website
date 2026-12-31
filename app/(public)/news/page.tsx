@@ -1,38 +1,33 @@
+import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import NewsInfiniteScroll from "./NewsInfiniteScroll";
 import { formatDateTime } from "@/lib/format-date";
 
+export const metadata: Metadata = { title: "News" };
+
 async function getNewsStats(supabase: Awaited<ReturnType<typeof createClient>>) {
   try {
-    const { count: totalCount } = await supabase
-      .from("news_articles")
-      .select("*", { count: "exact", head: true });
-
-    const { count: nytCount } = await supabase
-      .from("news_articles")
-      .select("*", { count: "exact", head: true })
-      .eq("source", "nyt");
-
-    const { count: newsapiCount } = await supabase
-      .from("news_articles")
-      .select("*", { count: "exact", head: true })
-      .eq("source", "newsapi");
-
-    const { data: latestRow } = await supabase
-      .from("news_articles")
-      .select("fetched_at")
-      .order("fetched_at", { ascending: false })
-      .limit(1)
-      .single();
+    const [{ count: totalCount }, { count: nytCount }, { data: latestRow }] = await Promise.all([
+      supabase.from("news_articles").select("*", { count: "exact", head: true }),
+      supabase
+        .from("news_articles")
+        .select("*", { count: "exact", head: true })
+        .eq("source", "nyt"),
+      supabase
+        .from("news_articles")
+        .select("fetched_at")
+        .order("fetched_at", { ascending: false })
+        .limit(1)
+        .single(),
+    ]);
 
     return {
       total: totalCount ?? 0,
       nyt: nytCount ?? 0,
-      newsapi: newsapiCount ?? 0,
       lastSync: latestRow?.fetched_at ?? null,
     };
   } catch {
-    return { total: 0, nyt: 0, newsapi: 0, lastSync: null };
+    return { total: 0, nyt: 0, lastSync: null };
   }
 }
 
@@ -67,14 +62,6 @@ export default async function NewsPage() {
             </span>
             <span className="text-[10px] font-mono text-foreground font-bold">
               {stats.nyt.toLocaleString()}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-mono tracking-wider text-muted-foreground uppercase">
-              NewsAPI
-            </span>
-            <span className="text-[10px] font-mono text-foreground font-bold">
-              {stats.newsapi.toLocaleString()}
             </span>
           </div>
           <div className="flex items-center gap-2 ml-auto">

@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import { AuthPanel, AuthLink } from "@/components/auth/auth-ui";
+
+export const metadata: Metadata = { title: "Check your email" };
 
 export default function Page() {
   return (

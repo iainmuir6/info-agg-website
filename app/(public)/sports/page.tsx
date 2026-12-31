@@ -1,11 +1,14 @@
+import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { getFavorites, gameIsFavorite, byDayThenFavorites, teamKey } from "@/lib/favorites";
-import { leadingDaySlate, easternDay, formatDayKey } from "@/lib/sports-status";
+import { leadingDaySlate, easternDay, formatDayKey, gameState } from "@/lib/sports-status";
 import { FavoriteStar } from "@/components/favorite-star";
 import Link from "next/link";
 import { teamNickname } from "@/lib/sports-status";
 import { espnGameUrl } from "@/lib/leagues";
 import { APP_TIME_ZONE, formatWeekdayDateTime, formatDate as formatDateShort } from "@/lib/format-date";
+
+export const metadata: Metadata = { title: "Sports" };
 
 type League = { id: number; sport: string; league: string; display_name: string };
 type Score = {
@@ -50,13 +53,11 @@ const SPORT_COLORS: Record<string, string> = {
 function getStatusBadge(status: string | null) {
   if (!status) return null;
   const s = status.toLowerCase();
-  // Order matters, and the live test must NOT be a bare `includes("in")` —
-  // "final" contains "in", so every finished game was badged LIVE. Final is
-  // also checked first so a status like "Final/OT" can't fall through.
-  if (s.includes("final")) {
+  const state = gameState(status);
+  if (state === "final") {
     return { label: "FINAL", color: "hsl(var(--muted-foreground))" };
   }
-  if (s.includes("progress") || s.includes("live")) {
+  if (state === "live") {
     return { label: "LIVE", color: "hsl(0 72% 50%)" };
   }
   if (s.includes("pre") || s.includes("scheduled")) {
@@ -72,19 +73,15 @@ function formatDate(dateStr: string | null) {
 const SCORE_COLUMNS =
   "id, league_id, home_team, away_team, home_abbrev, away_abbrev, home_logo, away_logo, event_id, home_score, away_score, home_record, away_record, status, status_detail, game_date, venue, broadcast";
 
+/** Stories shown, and so loaded, for each league. */
+const NEWS_PER_LEAGUE = 5;
+
 async function getSportsData(supabase: Awaited<ReturnType<typeof createClient>>) {
-  const [leaguesRes, newsRes] = await Promise.all([
-    supabase
-      .from("leagues")
-      .select("id, sport, league, display_name")
-      .eq("is_active", true)
-      .order("sport"),
-    supabase
-      .from("sports_news")
-      .select("id, league_id, title, description, url, image_url, published_at, source")
-      .order("published_at", { ascending: false })
-      .limit(50),
-  ]);
+  const leaguesRes = await supabase
+    .from("leagues")
+    .select("id, sport, league, display_name")
+    .eq("is_active", true)
+    .order("sport");
   const leagues = (leaguesRes.data ?? []) as League[];
 
   // Window around today, read per league and per side of now. One query over
@@ -98,7 +95,7 @@ async function getSportsData(supabase: Awaited<ReturnType<typeof createClient>>)
   const nowIso = new Date(now).toISOString();
   const from = new Date(now - 10 * 24 * 3600 * 1000).toISOString();
   const to = new Date(now + 10 * 24 * 3600 * 1000).toISOString();
-  const perLeague = await Promise.all(
+  const scoresRead = Promise.all(
     leagues.flatMap((l) => [
       supabase
         .from("sports_scores")
@@ -118,11 +115,23 @@ async function getSportsData(supabase: Awaited<ReturnType<typeof createClient>>)
         .limit(200),
     ]),
   );
+  // News per league too: a shared limit let busy leagues crowd out quiet ones.
+  const newsRead = Promise.all(
+    leagues.map((l) =>
+      supabase
+        .from("sports_news")
+        .select("id, league_id, title, description, url, image_url, published_at, source")
+        .eq("league_id", l.id)
+        .order("published_at", { ascending: false, nullsFirst: false })
+        .limit(NEWS_PER_LEAGUE),
+    ),
+  );
+  const [perLeague, newsPerLeague] = await Promise.all([scoresRead, newsRead]);
 
   return {
     leagues,
     scores: perLeague.flatMap((r) => (r.data ?? []) as Score[]),
-    news: (newsRes.data ?? []) as NewsItem[],
+    news: newsPerLeague.flatMap((r) => (r.data ?? []) as NewsItem[]),
   };
 }
 
@@ -162,7 +171,7 @@ export default async function SportsPage() {
             <span style={{ color: "hsl(25 95% 50%)" }}>◉</span> SPORTS
           </h2>
           <span className="text-xs font-mono text-muted-foreground">
-            {scores.length} games · {news.length} articles
+            {scores.length} games
           </span>
         </div>
         <p className="text-xs font-mono text-muted-foreground mt-1 tracking-wider">
@@ -204,10 +213,7 @@ export default async function SportsPage() {
 
             // Same split as the league pages: a game whose start time has
             // passed but that is still reported Scheduled is not a result.
-            const isPlayed = (s: Score) => {
-              const st = (s.status ?? "").toLowerCase();
-              return st.includes("final") || st.includes("progress") || st.includes("live");
-            };
+            const isPlayed = (s: Score) => gameState(s.status) !== "scheduled";
             // Day is the primary sort; favorites only break ties within the
             // same day. Sorting on the full timestamp instead left no ties for
             // the favorite check to break, so favorites never surfaced.
@@ -253,7 +259,7 @@ export default async function SportsPage() {
                     {league.display_name}
                   </Link>
                   <span className="text-[10px] font-mono text-muted-foreground">
-                    {leagueScores.length} games · {leagueNews.length} articles
+                    {leagueScores.length} games
                   </span>
                 </div>
 
@@ -420,7 +426,7 @@ export default async function SportsPage() {
                         News
                       </p>
                       <div className="space-y-3">
-                        {leagueNews.slice(0, 5).map((article) => (
+                        {leagueNews.map((article) => (
                           <a
                             key={article.id}
                             href={article.url}

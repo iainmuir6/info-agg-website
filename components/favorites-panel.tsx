@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { leagueLabel } from "@/lib/leagues";
+import { TAP_Y } from "@/components/tap-area";
 import {
   TRACKED_STOCKS_CAP,
   type AddStockResult,
@@ -52,8 +53,8 @@ type AddMode = "stock" | "team" | "podcast";
 /** Mode pills and the search input share one height. */
 const CONTROL_H = "h-7";
 
-/** Stock search waits for a typing pause: each search is a Finnhub call. */
-const STOCK_SEARCH_DEBOUNCE_MS = 300;
+/** Every search waits for a typing pause: a stock one is a Finnhub call, a podcast one a Spotify call. */
+const SEARCH_DEBOUNCE_MS = 300;
 
 /** Row-side accent is the only thing distinguishing the three kinds of
  *  favorite — they share one panel, so a per-kind header would just be three
@@ -63,6 +64,48 @@ const ACCENT = {
   team: "hsl(25 95% 50%)",
   podcast: "hsl(340 78% 50%)",
 } as const;
+
+async function searchStocks(q: string): Promise<StockSearchResponse> {
+  const res = await fetch(`/api/stocks/search?q=${encodeURIComponent(q)}`);
+  if (!res.ok) throw new Error(`stock search ${res.status}`);
+  return res.json();
+}
+
+async function searchTeams(q: string): Promise<TeamResult[]> {
+  // Over-fetch and dedupe client-side: a team has one standings row per
+  // season, and PostgREST has no DISTINCT ON.
+  const { data, error } = await createClient()
+    .from("sports_standings")
+    .select("team_name, logo, league_id, season, leagues(league)")
+    .ilike("team_name", `%${q}%`)
+    .order("season", { ascending: false })
+    .limit(40);
+  if (error) throw error;
+  const seen = new Set<string>();
+  const hits: TeamResult[] = [];
+  /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+  for (const row of (data ?? []) as any[]) {
+    const key = `${row.league_id}:${row.team_name}`;
+    // No league slug means no team page to link the favorite to, so the
+    // row would be unusable once added.
+    if (!row.team_name || !row.leagues?.league || seen.has(key)) continue;
+    seen.add(key);
+    hits.push({
+      leagueId: row.league_id,
+      league: row.leagues.league,
+      teamName: row.team_name,
+      logo: row.logo ?? null,
+    });
+    if (hits.length === 8) break;
+  }
+  return hits;
+}
+
+async function searchPodcasts(q: string): Promise<PodcastResult[]> {
+  const res = await fetch(`/api/podcasts/search?q=${encodeURIComponent(q)}`);
+  if (!res.ok) throw new Error(`podcast search ${res.status}`);
+  return (await res.json()).results ?? [];
+}
 
 function Row({
   accent,
@@ -77,7 +120,7 @@ function Row({
 }) {
   return (
     <div
-      className="flex items-center gap-2 px-3 py-1.5 hover:bg-secondary/50 transition-colors"
+      className="flex items-center gap-2 px-3 py-1.5 max-sm:min-h-11 hover:bg-secondary/50 transition-colors"
       style={{ borderLeftColor: accent, borderLeftWidth: 3 }}
     >
       <div className="flex items-center gap-2 min-w-0 flex-1">{children}</div>
@@ -85,7 +128,8 @@ function Row({
         onClick={onRemove}
         aria-label={removeLabel}
         title={removeLabel}
-        className="shrink-0 text-[10px] font-mono text-muted-foreground hover:text-foreground transition-colors"
+        // The 44px reaches from the row's edge; the margin keeps it off the name's link.
+        className={`${TAP_Y} before:-right-3 before:w-11 relative max-sm:ml-[18px] shrink-0 text-[10px] font-mono text-muted-foreground hover:text-foreground transition-colors`}
       >
         ×
       </button>
@@ -121,104 +165,78 @@ export function FavoritesPanel({
   const [query, setQuery] = useState("");
   const [stockHits, setStockHits] = useState<StockSearchHit[]>([]);
   const [tracked, setTracked] = useState<number | null>(initialTracked);
-  const stockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stockSeq = useRef(0);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchSeq = useRef(0);
   const [teamHits, setTeamHits] = useState<TeamResult[]>([]);
   const [podcastHits, setPodcastHits] = useState<PodcastResult[]>([]);
   const [searching, setSearching] = useState(false);
+  const [noResults, setNoResults] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => () => {
-    if (stockTimer.current) clearTimeout(stockTimer.current);
+    if (searchTimer.current) clearTimeout(searchTimer.current);
   }, []);
 
-  function resetSearch() {
-    if (stockTimer.current) clearTimeout(stockTimer.current);
-    stockSeq.current++;
-    setSearching(false);
-    setQuery("");
+  function clearHits() {
     setStockHits([]);
     setTeamHits([]);
     setPodcastHits([]);
   }
 
-  async function handleSearch(value: string) {
+  function resetSearch() {
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    searchSeq.current++;
+    setSearching(false);
+    setNoResults(false);
+    setError(null);
+    setQuery("");
+    clearHits();
+  }
+
+  function handleSearch(value: string) {
     setQuery(value);
     setError(null);
-    if (mode === "stock") {
-      if (stockTimer.current) clearTimeout(stockTimer.current);
-      // A newer keystroke invalidates any response still in flight.
-      const seq = ++stockSeq.current;
-      if (value.trim().length < 1) {
-        setSearching(false);
-        return setStockHits([]);
-      }
-      stockTimer.current = setTimeout(async () => {
-        setSearching(true);
-        try {
-          const res = await fetch(`/api/stocks/search?q=${encodeURIComponent(value.trim())}`);
-          const data = (await res.json()) as StockSearchResponse;
-          if (seq !== stockSeq.current) return;
-          setStockHits(res.ok ? (data.results ?? []) : []);
-          if (res.ok) setTracked(data.tracked);
-        } catch {
-          if (seq === stockSeq.current) setStockHits([]);
-        } finally {
-          if (seq === stockSeq.current) setSearching(false);
-        }
-      }, STOCK_SEARCH_DEBOUNCE_MS);
+    setNoResults(false);
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    // A newer keystroke invalidates any response still in flight.
+    const seq = ++searchSeq.current;
+    const q = value.trim();
+    if (q.length < (mode === "stock" ? 1 : 2)) {
+      setSearching(false);
+      clearHits();
       return;
     }
-    if (mode === "team") {
-      if (value.trim().length < 2) return setTeamHits([]);
+    searchTimer.current = setTimeout(async () => {
       setSearching(true);
       try {
-        const supabase = createClient();
-        // Over-fetch and dedupe client-side: a team has one standings row per
-        // season, and PostgREST has no DISTINCT ON.
-        const { data } = await supabase
-          .from("sports_standings")
-          .select("team_name, logo, league_id, season, leagues(league)")
-          .ilike("team_name", `%${value.trim()}%`)
-          .order("season", { ascending: false })
-          .limit(40);
-        const seen = new Set<string>();
-        const hits: TeamResult[] = [];
-        /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
-        for (const row of (data ?? []) as any[]) {
-          const key = `${row.league_id}:${row.team_name}`;
-          // No league slug means no team page to link the favorite to, so the
-          // row would be unusable once added.
-          if (!row.team_name || !row.leagues?.league || seen.has(key)) continue;
-          seen.add(key);
-          hits.push({
-            leagueId: row.league_id,
-            league: row.leagues.league,
-            teamName: row.team_name,
-            logo: row.logo ?? null,
-          });
-          if (hits.length === 8) break;
+        let found: number;
+        if (mode === "stock") {
+          const data = await searchStocks(q);
+          if (seq !== searchSeq.current) return;
+          setStockHits(data.results ?? []);
+          setTracked(data.tracked);
+          found = data.results?.length ?? 0;
+        } else if (mode === "team") {
+          const hits = await searchTeams(q);
+          if (seq !== searchSeq.current) return;
+          setTeamHits(hits);
+          found = hits.length;
+        } else {
+          const hits = await searchPodcasts(q);
+          if (seq !== searchSeq.current) return;
+          setPodcastHits(hits);
+          found = hits.length;
         }
-        setTeamHits(hits);
+        setNoResults(found === 0);
       } catch {
-        setTeamHits([]);
+        if (seq !== searchSeq.current) return;
+        clearHits();
+        setError("Search Failed");
       } finally {
-        setSearching(false);
+        if (seq === searchSeq.current) setSearching(false);
       }
-      return;
-    }
-    if (value.trim().length < 2) return setPodcastHits([]);
-    setSearching(true);
-    try {
-      const res = await fetch(`/api/podcasts/search?q=${encodeURIComponent(value)}`);
-      const data = await res.json();
-      setPodcastHits(res.ok ? (data.results ?? []) : []);
-    } catch {
-      setPodcastHits([]);
-    } finally {
-      setSearching(false);
-    }
+    }, SEARCH_DEBOUNCE_MS);
   }
 
   /** One path for every stock: the route favorites a quoted ticker and
@@ -252,53 +270,63 @@ export function FavoritesPanel({
   async function addTeam(hit: TeamResult) {
     setBusy(true);
     setError(null);
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    const { data: inserted, error: insertError } = await supabase
-      .from("watchlist_teams")
-      .insert({ user_id: user?.id, league_id: hit.leagueId, team_name: hit.teamName })
-      .select("id")
-      .single();
-    if (insertError) {
-      // 23505 = the (user_id, league_id, team_name) unique constraint: the team
-      // is already favorited, most likely starred from its own team page.
-      setError(
-        insertError.code === "23505"
-          ? `${hit.teamName} is already in your favorites.`
-          : insertError.message,
-      );
-    } else if (inserted) {
-      setTeams((prev) => [
-        ...prev,
-        {
-          id: inserted.id as string,
-          team_name: hit.teamName,
-          league: hit.league,
-          league_label: leagueLabel(hit.league),
-        },
-      ]);
-      resetSearch();
+    try {
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      const { data: inserted, error: insertError } = await supabase
+        .from("watchlist_teams")
+        .insert({ user_id: user?.id, league_id: hit.leagueId, team_name: hit.teamName })
+        .select("id")
+        .single();
+      if (insertError) {
+        // 23505 = the (user_id, league_id, team_name) unique constraint: the team
+        // is already favorited, most likely starred from its own team page.
+        setError(
+          insertError.code === "23505"
+            ? `${hit.teamName} is already in your favorites.`
+            : insertError.message,
+        );
+      } else if (inserted) {
+        setTeams((prev) => [
+          ...prev,
+          {
+            id: inserted.id as string,
+            team_name: hit.teamName,
+            league: hit.league,
+            league_label: leagueLabel(hit.league),
+          },
+        ]);
+        resetSearch();
+      }
+    } catch {
+      setError("Add Failed");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   async function addPodcast(hit: PodcastResult) {
     setBusy(true);
     setError(null);
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    const { data: inserted, error: insertError } = await supabase
-      .from("watchlist_podcasts")
-      .insert({ user_id: user?.id, show_id: hit.showId, name: hit.name, image_url: hit.imageUrl })
-      .select("id, show_id, name, image_url")
-      .single();
-    if (insertError) {
-      setError(insertError.message);
-    } else if (inserted) {
-      setPodcasts((prev) => [...prev, inserted as FavoritePodcastRow]);
-      resetSearch();
+    try {
+      const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      const { data: inserted, error: insertError } = await supabase
+        .from("watchlist_podcasts")
+        .insert({ user_id: user?.id, show_id: hit.showId, name: hit.name, image_url: hit.imageUrl })
+        .select("id, show_id, name, image_url")
+        .single();
+      if (insertError) {
+        setError(insertError.message);
+      } else if (inserted) {
+        setPodcasts((prev) => [...prev, inserted as FavoritePodcastRow]);
+        resetSearch();
+      }
+    } catch {
+      setError("Add Failed");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
 
   async function removeStock(stockId: string) {
@@ -455,6 +483,7 @@ export function FavoritesPanel({
         </div>
 
         {searching && <p className="text-[10px] font-mono text-muted-foreground mt-1">Searching…</p>}
+        {noResults && !searching && <p className="text-[10px] font-mono text-muted-foreground mt-1">No Results</p>}
 
         {mode === "stock" && stockHits.length > 0 && (
           <div className="absolute left-3 right-3 top-full z-10 border border-border bg-background divide-y divide-border shadow-sm max-h-64 overflow-y-auto">

@@ -428,6 +428,8 @@ def _mover_rows(supabase: Client, limit: int, registry: SourceRegistry) -> List[
         .select('ticker, name, asset_type, stock_quotes(current_price, percent_change, quote_timestamp)')
         .eq('is_core', True)
         .eq('is_active', True)
+        .order('quote_timestamp', desc=True, foreign_table='stock_quotes')
+        .limit(1, foreign_table='stock_quotes')
         .execute()
     )
     movers: List[Dict[str, Any]] = []
@@ -461,6 +463,13 @@ def _mover_rows(supabase: Client, limit: int, registry: SourceRegistry) -> List[
     return out
 
 
+def _is_final(status: Optional[str]) -> bool:
+    """True when a game is over. Mirrors gameState() in lib/sports-status.ts:
+    soccer ends as "Full Time" and never says "final"."""
+    s = (status or '').lower()
+    return s == 'post' or re.search(r'final|full[ -]?time', s) is not None
+
+
 def _score_rows(
     supabase: Client, start: datetime, end: datetime, limit: int, finished: bool,
     registry: SourceRegistry,
@@ -471,15 +480,15 @@ def _score_rows(
                 'status_detail, game_date, broadcast, leagues(league)')
         .gte('game_date', start.isoformat())
         .lte('game_date', end.isoformat())
-        .order('game_date', desc=True)
+        # Results newest first, fixtures soonest first: the cap below must not
+        # cut tonight's games in favour of tomorrow's.
+        .order('game_date', desc=finished)
         .limit(limit * 3)
         .execute()
     )
     out: List[Dict[str, Any]] = []
     for r in res.data or []:
-        status = (r.get('status') or '').lower()
-        is_final = status in ('final', 'post', 'status_final') or 'final' in status
-        if is_final != finished:
+        if _is_final(r.get('status')) != finished:
             continue
         league = ((r.get('leagues') or {}) or {}).get('league')
         url = espn_game_url(league, r.get('event_id'))

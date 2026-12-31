@@ -44,18 +44,17 @@ export type PodcastSearchResult = {
   imageUrl: string | null;
 };
 
-/** Search Spotify shows (podcasts) by name. Returns [] on any failure —
- *  callers treat that the same as "no results" rather than surfacing
- *  Spotify-specific errors to the UI. */
+/** Search Spotify shows (podcasts) by name. Throws when the search itself
+ *  fails, so the UI can tell that apart from "no results". */
 export async function searchPodcasts(query: string, limit = 10): Promise<PodcastSearchResult[]> {
   const token = await getAccessToken();
-  if (!token) return [];
+  if (!token) throw new Error("spotify token unavailable");
 
   const params = new URLSearchParams({ q: query, type: "show", market: "US", limit: String(limit) });
   const res = await fetch(`https://api.spotify.com/v1/search?${params}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  if (!res.ok) return [];
+  if (!res.ok) throw new Error(`spotify search ${res.status}`);
 
   const data = await res.json();
   const items = data?.shows?.items ?? [];

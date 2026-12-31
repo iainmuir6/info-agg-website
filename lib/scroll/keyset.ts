@@ -13,6 +13,11 @@ export function olderThan(col: string, c: Bound): string {
   return `${col}.lt.${quote(c.ts)},and(${col}.eq.${quote(c.ts)},id.lt.${c.id})`;
 }
 
+/** Rows after a row in a (col DESC NULLS LAST, id DESC) order, for a column that can be empty. */
+export function olderThanNullsLast(col: string, c: { ts: string | null; id: string }): string {
+  return c.ts === null ? `and(${col}.is.null,id.lt.${c.id})` : `${olderThan(col, { ts: c.ts, id: c.id })},${col}.is.null`;
+}
+
 /** Rows after `c` in a (col ASC, id ASC) order. */
 export function newerThan(col: string, c: Bound): string {
   return `${col}.gt.${quote(c.ts)},and(${col}.eq.${quote(c.ts)},id.gt.${c.id})`;
