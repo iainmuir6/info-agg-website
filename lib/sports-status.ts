@@ -4,8 +4,8 @@ export type GameState = "final" | "live" | "scheduled" | "postponed" | "canceled
 
 /** A game's state from ESPN's status description, as `sports_scores.status` stores it. Soccer ends as "Full Time" and
  *  never says "final"; a break in play ("Halftime", "End of Period") is still a live game. A postponed or canceled game
- *  is neither played nor coming up. Anything else, a delay included, is still to be played. The AI briefing mirrors the final rule
- *  (`_is_final` in src/api/summary/summary_db_helper.py). */
+ *  is neither played nor coming up. Anything else, a delay included, is still to be played. The AI briefing mirrors these
+ *  (`_is_final` and `_is_called_off` in src/api/summary/summary_db_helper.py). */
 export function gameState(status: string | null | undefined): GameState {
   const s = (status ?? "").toLowerCase();
   if (/postpon/.test(s)) return "postponed";

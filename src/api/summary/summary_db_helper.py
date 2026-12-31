@@ -471,6 +471,11 @@ def _is_final(status: Optional[str]) -> bool:
     return s == 'post' or re.search(r'final|full[ -]?time', s) is not None
 
 
+def _is_called_off(status: Optional[str]) -> bool:
+    """Postponed or canceled: neither played nor coming up. Mirrors `gameState` in lib/sports-status.ts."""
+    return re.search(r'postpon|cancel', (status or '').lower()) is not None
+
+
 # Leagues in the order they take places when a day has more games than the
 # briefing holds; any league not listed goes last.
 LEAGUE_PRIORITY = ['nfl', 'nba', 'mlb', 'nhl', 'eng.1', 'wnba', 'college-football',
@@ -531,7 +536,9 @@ def _score_rows(
             .execute()
         )
         batch = res.data or []
-        rows.extend(r for r in batch if _is_final(r.get('status')) == finished)
+        # The model sees no status for a fixture, so one that is off must not reach it.
+        rows.extend(r for r in batch if _is_final(r.get('status')) == finished
+                    and (finished or not _is_called_off(r.get('status'))))
         if len(batch) < _SCORE_PAGE_SIZE:
             break
     out: List[Dict[str, Any]] = []
