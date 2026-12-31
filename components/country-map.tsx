@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useTheme } from "next-themes";
 import Map from "ol/Map";
 import View from "ol/View";
 import VectorLayer from "ol/layer/Vector";
@@ -45,15 +46,14 @@ export function CountryMap({
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const { resolvedTheme } = useTheme();
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
 
-    const explicit = document.documentElement.getAttribute("data-theme");
-    const isDark = explicit
-      ? explicit === "dark"
-      : !!window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+    // Dark with the site's theme, and always inside a frame that is dark in either theme (/scroll's cards).
+    const isDark = resolvedTheme === "dark" || !!el.closest(".dark:not(html)");
 
     const land = isDark ? "hsl(220 6% 26%)" : "hsl(220 10% 90%)";
     const border = isDark ? "hsl(220 6% 38%)" : "hsl(220 8% 78%)";
@@ -161,7 +161,7 @@ export function CountryMap({
       observer.disconnect();
       map.setTarget(undefined);
     };
-  }, [lat, lng, ccn3, areaKm2]);
+  }, [lat, lng, ccn3, areaKm2, resolvedTheme]);
 
   return (
     <div

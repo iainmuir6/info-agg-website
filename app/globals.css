@@ -311,7 +311,7 @@
 
 /* Country map: no raster tiles, so the "ocean" is just this background. */
 .country-map {
-  background: color-mix(in srgb, var(--muted) 55%, var(--background));
+  background: color-mix(in srgb, hsl(var(--muted)) 55%, hsl(var(--background)));
 }
 .country-map canvas {
   border-radius: 0;
