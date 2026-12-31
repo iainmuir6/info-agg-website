@@ -12,7 +12,7 @@ import {
   type StockSearchHit,
   type StockSearchResponse,
 } from "@/lib/tracked-stocks-shared";
-import { UP_TEXT } from "@/lib/contrast";
+import { changeColor, formatPercent } from "@/lib/price";
 
 export type FavoriteStock = {
   stock_id: string;
@@ -422,9 +422,9 @@ export function FavoritesPanel({
               {s.percent_change != null && (
                 <span
                   className="text-[10px] font-mono tabular-nums shrink-0"
-                  style={{ color: s.percent_change >= 0 ? UP_TEXT : "hsl(0 72% 50%)" }}
+                  style={{ color: changeColor(s.percent_change) }}
                 >
-                  {s.percent_change >= 0 ? "+" : ""}{s.percent_change.toFixed(2)}%
+                  {formatPercent(s.percent_change)}
                 </span>
               )}
             </Row>

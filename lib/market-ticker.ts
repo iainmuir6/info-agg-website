@@ -2,11 +2,13 @@
 // Server Component that imports a function from a "use client" module gets a reference it cannot call, so the layout's
 // server snapshot threw and the ticker stayed empty until the browser filled it.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { formatPrice, quoteNumber } from "@/lib/price";
 
 export type TickerItem = {
   label: string;
   value: string;
-  change: number;
+  /** Null when the quote has none. */
+  change: number | null;
 };
 
 const TICKER_MAG7 = ["AAPL", "GOOGL", "MSFT", "AMZN", "NVDA", "META", "TSLA"];
@@ -23,8 +25,8 @@ export function normalizeTickerRows(rows: any[], order: string[]): TickerItem[] 
       if (!latest) return null;
       return {
         label: s.ticker as string,
-        value: `$${parseFloat(latest.current_price ?? 0).toFixed(2)}`,
-        change: parseFloat(latest.percent_change ?? 0),
+        value: formatPrice(latest.current_price, "stock"),
+        change: quoteNumber(latest.percent_change),
       };
     })
     .filter((x): x is TickerItem => x !== null)

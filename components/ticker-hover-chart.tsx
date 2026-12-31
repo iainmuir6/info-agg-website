@@ -6,7 +6,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { LineChart, type ChartPoint } from "@/components/line-chart";
 import { formatDate } from "@/lib/format-date";
-import { formatPrice, priceDigits } from "@/lib/price";
+import { formatPercent, formatPrice, priceDigits, quoteNumber } from "@/lib/price";
 import { accentText } from "@/lib/contrast";
 
 type Cached = {
@@ -103,15 +103,15 @@ export function TickerHoverChart({
         .sort(
           (a, b) => new Date(a.quote_timestamp).getTime() - new Date(b.quote_timestamp).getTime(),
         );
-      const points: ChartPoint[] = quotes.map((q) => ({
-        label: formatDate(q.quote_timestamp),
-        value: parseFloat(String(q.current_price)),
-      }));
+      const points: ChartPoint[] = quotes.flatMap((q) => {
+        const value = quoteNumber(q.current_price);
+        return value == null ? [] : [{ label: formatDate(q.quote_timestamp), value }];
+      });
       const last = quotes[quotes.length - 1];
       const payload: Cached = {
         points,
-        price: last ? parseFloat(String(last.current_price)) : null,
-        pct: last ? parseFloat(String(last.percent_change)) : null,
+        price: quoteNumber(last?.current_price),
+        pct: quoteNumber(last?.percent_change),
         name: ((row as any)?.name as string | null) ?? null,
         assetType: ((row as any)?.asset_type as string | null) ?? null,
       };
@@ -195,8 +195,7 @@ export function TickerHoverChart({
               {formatPrice(data.price, data.assetType)}
               {pct != null && (
                 <span className="ml-1 font-bold" style={{ color: accentText(color) }}>
-                  {up ? "+" : ""}
-                  {pct.toFixed(2)}%
+                  {formatPercent(pct)}
                 </span>
               )}
             </span>

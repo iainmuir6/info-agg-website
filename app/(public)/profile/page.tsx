@@ -4,6 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { rowsOf } from "@/lib/supabase/read";
+import { quoteNumber } from "@/lib/price";
 import { isSuperAdmin } from "@/lib/rbac";
 import { UpdatePasswordForm } from "@/components/update-password-form";
 import { UpdateDisplayNameForm } from "@/components/update-display-name-form";
@@ -152,8 +153,8 @@ export default async function ProfilePage() {
       stock_id: row.stock_id,
       ticker: row.stocks?.ticker ?? "",
       name: row.stocks?.name ?? "",
-      current_price: latest ? parseFloat(latest.current_price) : null,
-      percent_change: latest ? parseFloat(latest.percent_change) : null,
+      current_price: quoteNumber(latest?.current_price),
+      percent_change: quoteNumber(latest?.percent_change),
     };
   });
 

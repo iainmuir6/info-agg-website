@@ -48,7 +48,7 @@ import { CommandCenterCards, type CardMeta } from "@/components/command-center-c
 import type { PackHint } from "@/components/masonry-columns";
 import { forexPairName } from "@/lib/currencies";
 import { UP_TEXT, hslToRgb, readableOnDark, readableText } from "@/lib/contrast";
-import { formatPrice } from "@/lib/price";
+import { changeColor, formatPercent, formatPrice } from "@/lib/price";
 import { readIndicators, type EconRow } from "@/lib/economy";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -697,15 +697,13 @@ async function getLeagueSnapshot(
 
 // ─── Helper components ────────────────────────────────────────────────────────
 
-function ChangeTag({ pct, large }: { pct: number; large?: boolean }) {
-  const isPos = pct >= 0;
+function ChangeTag({ pct, large }: { pct: unknown; large?: boolean }) {
   return (
     <span
       className={`font-mono font-bold tabular-nums leading-none ${large ? "text-[11px]" : "text-[10px]"}`}
-      style={{ color: isPos ? UP_TEXT : "hsl(0 72% 50%)" }}
+      style={{ color: changeColor(pct) }}
     >
-      {isPos ? "+" : ""}
-      {pct.toFixed(2)}%
+      {formatPercent(pct)}
     </span>
   );
 }
@@ -928,7 +926,6 @@ function TickerGrid({
     <div className={columns === 2 ? "grid grid-cols-2" : "grid grid-cols-3"}>
       {leadCell}
       {ordered.map((s) => {
-        const pct = parseFloat(String(s.quote?.percent_change ?? 0));
         const favorite = !!favoriteTickers?.has(s.ticker.toUpperCase());
         // Forex is stored USD-base, so "USDJPY" is 1 USD in yen. The USD leg
         // is the same on every row, so the label drops it; formatPrice leaves
@@ -953,7 +950,7 @@ function TickerGrid({
               <span className={`font-mono tabular-nums font-bold leading-none ${large ? "text-[11px]" : "text-[9px]"}`}>
                 {value}
               </span>
-              <ChangeTag pct={pct} large={large} />
+              <ChangeTag pct={s.quote?.percent_change} large={large} />
             </span>
           </TickerHoverChart>
         );

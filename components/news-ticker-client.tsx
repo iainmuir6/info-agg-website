@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { readMarketTicker, type TickerItem } from "@/lib/market-ticker";
 import { TickerShell } from "@/components/ticker-shell";
 import { TickerHoverChart } from "@/components/ticker-hover-chart";
-import { UP_TEXT } from "@/lib/contrast";
+import { changeColor, NO_VALUE } from "@/lib/price";
 
 const POLL_INTERVAL_MS = 60_000;
 
@@ -51,7 +51,6 @@ export function NewsTickerClient({ items: initialItems }: { items: TickerItem[] 
         style={{ animationDuration: `${Math.max(30, items.length * 4)}s` }}
       >
         {looped.map((item, i) => {
-          const isPos = item.change >= 0;
           return (
             <span
               key={i}
@@ -74,9 +73,9 @@ export function NewsTickerClient({ items: initialItems }: { items: TickerItem[] 
               <span className="text-[10px] sm:text-xs font-mono text-muted-foreground tabular-nums">{item.value}</span>
               <span
                 className="text-[10px] sm:text-xs font-mono tabular-nums"
-                style={{ color: isPos ? UP_TEXT : "hsl(0 72% 50%)" }}
+                style={{ color: changeColor(item.change) }}
               >
-                {isPos ? "▲" : "▼"} {Math.abs(item.change).toFixed(2)}%
+                {item.change == null ? NO_VALUE : `${item.change >= 0 ? "▲" : "▼"} ${Math.abs(item.change).toFixed(2)}%`}
               </span>
               <span className="text-muted-foreground/30">·</span>
             </span>
