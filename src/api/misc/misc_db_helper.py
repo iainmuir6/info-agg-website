@@ -24,7 +24,7 @@ if _HERE not in sys.path:
 _PARENT = os.path.dirname(_HERE)
 if _PARENT not in sys.path:
     sys.path.insert(0, _PARENT)
-from etl_lib import chunked_upsert
+from etl_lib import chunked_upsert, et_today
 
 try:
     from .weather import fetch_weather_timeline, get_weather_api_key
@@ -306,7 +306,7 @@ def sync_misc_data(supabase: Client) -> Dict[str, Any]:
     else:
         for location in WEATHER_LOCATIONS:
             try:
-                today = datetime.now(timezone.utc).date()
+                today = et_today()
                 raw = fetch_weather_timeline(
                     location,
                     start_date=today.isoformat(),
@@ -328,7 +328,7 @@ def sync_misc_data(supabase: Client) -> Dict[str, Any]:
         stats['notes'].append('CALENDAR_API_KEY not set — holidays skipped')
     else:
         try:
-            upcoming = fetch_upcoming_holidays(HOLIDAY_COUNTRY, limit=8)
+            upcoming = fetch_upcoming_holidays(HOLIDAY_COUNTRY, limit=8, today=et_today())
             if upcoming:
                 records.append(_record('holiday', HOLIDAY_COUNTRY, {'holidays': upcoming}))
                 stats['holidays_upserted'] = 1
@@ -363,7 +363,8 @@ def sync_misc_data(supabase: Client) -> Dict[str, Any]:
 
     # ── Wikipedia — on this day ──────────────────────────────
     try:
-        events = fetch_on_this_day(limit=ONTHISDAY_COUNT)
+        today = et_today()
+        events = fetch_on_this_day(month=today.month, day=today.day, limit=ONTHISDAY_COUNT)
         if events:
             records.append(_record('onthisday', '', {'events': events}))
             stats['onthisday_upserted'] = 1

@@ -63,13 +63,6 @@ export function formatMonthDay(value: string | Date | null | undefined): string 
   return d.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: APP_TIME_ZONE });
 }
 
-/** "July 30", in UTC: the day the sync picks On This Day's events by. */
-export function formatMonthDayUtc(value: string | Date | null | undefined): string {
-  const d = safeDate(value);
-  if (!d) return "";
-  return d.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" });
-}
-
 /** "Thursday, July 30" */
 export function formatWeekdayLong(value: string | Date | null | undefined): string {
   const d = safeDate(value);

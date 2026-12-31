@@ -25,7 +25,7 @@ import { PriceChart } from "@/components/scroll/sparkline";
 import { ThumbImage } from "@/components/thumb-image";
 import { forexPairName } from "@/lib/currencies";
 import { chartColors, type GameDetail, type GameDetailTeam } from "@/lib/espn-summary";
-import { easternDayKey, formatDateTime, formatMonthDay, formatMonthDayUtc, formatQuoteAsOf } from "@/lib/format-date";
+import { easternDayKey, formatDateTime, formatMonthDay, formatQuoteAsOf } from "@/lib/format-date";
 import { leagueBySlug } from "@/lib/leagues";
 import { formatDuration, formatViews } from "@/lib/media-format";
 import { clockLabel, countdownLabel, rangeBar } from "@/lib/scroll/almanac";
@@ -1138,7 +1138,7 @@ function holidaysLook(holidays: Extract<AlmanacItem["almanac"], { type: "holiday
 function onThisDayLook({ events, fetchedAt }: Extract<AlmanacItem["almanac"], { type: "onthisday" }>): Look {
   const tint = TINT.onthisday;
   // The day the events are for, not the reader's own date.
-  const day = fetchedAt ? formatMonthDayUtc(fetchedAt) : formatMonthDay(new Date());
+  const day = formatMonthDay(fetchedAt ?? new Date());
   return typeLook(
     "On This Day",
     <Field tint={tint} texture={HATCH} />,
