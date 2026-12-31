@@ -90,7 +90,8 @@ function bucketLabel(iso: string, bucket: "hour" | "day"): string {
   const d = new Date(iso);
   return bucket === "hour"
     ? d.toLocaleString("en-US", { timeZone: TZ, weekday: "short", hour: "numeric" })
-    : d.toLocaleDateString("en-US", { timeZone: TZ, month: "short", day: "numeric", weekday: "short" });
+    : // A day's total is stamped at midnight UTC, which is still the evening before in New York.
+      d.toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", weekday: "short" });
 }
 
 function delta(now: number, before: number): { text: string; color: string } | null {
