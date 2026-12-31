@@ -468,9 +468,11 @@ export function FavoritesPanel({
               onRemove={() => removePodcast(p.id)}
               removeLabel={`Remove ${p.name} from favorites`}
             >
-              {p.image_url && (
+              {p.image_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={p.image_url} alt="" className="w-5 h-5 shrink-0 object-cover rounded-sm" />
+              ) : (
+                <span className="w-5 h-5 shrink-0" />
               )}
               <span className="text-[11px] font-mono truncate">{p.name}</span>
             </Row>
@@ -586,9 +588,11 @@ export function FavoritesPanel({
                   onClick={() => addPodcast(s)}
                   className="w-full text-left px-3 py-1.5 flex items-center gap-2 hover:bg-muted transition-colors disabled:opacity-50"
                 >
-                  {s.imageUrl && (
+                  {s.imageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={s.imageUrl} alt="" className="w-6 h-6 shrink-0 object-cover rounded-sm" />
+                  ) : (
+                    <span className="w-6 h-6 shrink-0" />
                   )}
                   <span className="min-w-0 flex-1">
                     <span className="block text-[11px] font-mono truncate">{s.name}</span>
