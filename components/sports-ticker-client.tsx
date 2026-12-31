@@ -5,6 +5,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { TickerShell } from "@/components/ticker-shell";
 import { readSportsTicker, type SportsTickerItem, type SportsSide as Side } from "@/lib/sports-ticker";
+import { UP_TEXT } from "@/lib/contrast";
 
 export type { SportsTickerItem };
 
@@ -104,7 +105,7 @@ export function SportsTickerClient({ items: initialItems }: { items: SportsTicke
                 <Team side={g.home} slug={g.leagueSlug} won={homeWon} lost={awayWon} hidden={hidden} />
                 <span
                   className={`inline-flex items-center gap-1 text-[9px] sm:text-[10px] ${g.state === "live" ? "" : "text-muted-foreground"}`}
-                  style={g.state === "live" ? { color: "hsl(142 65% 42%)" } : undefined}
+                  style={g.state === "live" ? { color: UP_TEXT } : undefined}
                 >
                   {g.state === "live" && <span aria-hidden className="size-1.5 rounded-full bg-current animate-pulse-dot" />}
                   {g.status}

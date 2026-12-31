@@ -47,7 +47,7 @@ import { CollapsibleCard } from "@/components/collapsible-card";
 import { CommandCenterCards, type CardMeta } from "@/components/command-center-cards";
 import type { PackHint } from "@/components/masonry-columns";
 import { forexPairName } from "@/lib/currencies";
-import { readableOnDark } from "@/lib/contrast";
+import { UP_TEXT, hslToRgb, readableOnDark, readableText } from "@/lib/contrast";
 import { formatPrice } from "@/lib/price";
 import { readIndicators, type EconRow } from "@/lib/economy";
 
@@ -702,7 +702,7 @@ function ChangeTag({ pct, large }: { pct: number; large?: boolean }) {
   return (
     <span
       className={`font-mono font-bold tabular-nums leading-none ${large ? "text-[11px]" : "text-[10px]"}`}
-      style={{ color: isPos ? "hsl(142 65% 42%)" : "hsl(0 72% 50%)" }}
+      style={{ color: isPos ? UP_TEXT : "hsl(0 72% 50%)" }}
     >
       {isPos ? "+" : ""}
       {pct.toFixed(2)}%
@@ -873,8 +873,8 @@ function weightedAvgPercent(rows: QuoteRow[]): number | null {
 
 /** Background for the weighted-avg summary cell: hue signals direction, and
  *  lightness scales with magnitude (capped at +/-3% for full saturation) so
- *  bigger moves read as visibly stronger color. White text stays legible
- *  across the whole range since lightness never climbs above ~46%. */
+ *  bigger moves read as visibly stronger color. The text is black or white,
+ *  whichever reads on that shade. */
 function weightedChangeColors(pct: number): { bg: string; text: string } {
   // True diverging scale: red -> white -> green, not just two independent
   // hues. Fix hue per sign and pull saturation/lightness toward white as
@@ -889,9 +889,7 @@ function weightedChangeColors(pct: number): { bg: string; text: string } {
   const baseLightness = pct >= 0 ? 42 : 45;
   const saturation = maxSat * magnitude;
   const lightness = 100 - (100 - baseLightness) * magnitude;
-  // Near white, white text disappears — flip to dark text once the
-  // background gets light enough that white would lose contrast.
-  const text = lightness > 65 ? "hsl(0 0% 20%)" : "#fff";
+  const text = readableText(hslToRgb(hue, saturation, lightness));
   return { bg: `hsl(${hue} ${saturation}% ${lightness}%)`, text };
 }
 
@@ -905,7 +903,7 @@ function WeightedAvgCell({ label, pct }: { label: string; pct: number }) {
       style={{ backgroundColor: bg }}
       title={`${label} — market-cap-weighted average change`}
     >
-      <span className="text-[7px] font-mono uppercase tracking-wider leading-none" style={{ color: text, opacity: 0.8 }}>
+      <span className="text-[7px] font-mono uppercase tracking-wider leading-none" style={{ color: text }}>
         Avg
       </span>
       <span className="text-[10px] font-mono font-black tabular-nums leading-none" style={{ color: text }}>
@@ -1073,7 +1071,7 @@ function ScoreCell({
            reads as 1:21 / 1st rather than being clipped to "1:21 -". */
         <span
           className="flex flex-col items-end justify-center leading-none text-[0.78em]"
-          style={{ color: "hsl(142 65% 42%)" }}
+          style={{ color: UP_TEXT }}
           title={game.status_detail ?? "Live"}
         >
           <span>{liveStatus.top}</span>

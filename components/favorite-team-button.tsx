@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { signedInUserId } from "@/lib/signed-in-user";
 import { TAP_Y } from "@/components/tap-area";
+import { GOLD_TEXT } from "@/lib/contrast";
 
 type Props = {
   leagueId: string;
@@ -62,7 +63,7 @@ export function FavoriteTeamButton({ leagueId, teamName, initialFavorited, signe
         disabled={busy}
         title={favorited ? "Remove from favorites" : "Add to favorites"}
         className={`${TAP_Y} before:inset-x-0 relative text-sm font-mono border border-border px-2 py-1 hover:border-foreground transition-colors disabled:opacity-50`}
-        style={favorited ? { color: "hsl(45 90% 52%)", borderColor: "hsl(45 90% 52%)" } : undefined}
+        style={favorited ? { color: GOLD_TEXT, borderColor: "hsl(45 90% 52%)" } : undefined}
       >
         {favorited ? "★ Favorited" : "☆ Favorite"}
       </button>

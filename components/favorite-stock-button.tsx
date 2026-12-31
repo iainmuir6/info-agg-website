@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { goToSignIn, signedInUserId } from "@/lib/signed-in-user";
 import { TAP_Y } from "@/components/tap-area";
+import { GOLD_TEXT } from "@/lib/contrast";
 
 type Props = {
   stockId: string;
@@ -64,7 +65,7 @@ export function FavoriteStockButton({ stockId, ticker, initialFavorited, signedI
         disabled={busy}
         title={favorited ? `Remove ${ticker} from favorites` : `Add ${ticker} to favorites`}
         className={`${TAP_Y} before:inset-x-0 relative text-[10px] font-mono tracking-wider uppercase border border-border px-2 py-0.5 hover:border-foreground transition-colors disabled:opacity-50`}
-        style={favorited ? { color: "hsl(45 90% 52%)", borderColor: "hsl(45 90% 52%)" } : undefined}
+        style={favorited ? { color: GOLD_TEXT, borderColor: "hsl(45 90% 52%)" } : undefined}
       >
         {favorited ? "★ Favorited" : "☆ Favorite"}
       </button>

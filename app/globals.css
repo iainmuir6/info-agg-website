@@ -32,6 +32,10 @@
     --sports-accent: 25 95% 50%;
     --markets-accent: 142 65% 42%;
     --media-accent: 340 78% 50%;
+    /* Green and gold as small text: dark enough to read on the light surfaces (4.5:1). Bars, dots and the dark theme
+       keep the bright ones (lib/contrast.ts). */
+    --up-text: 142 65% 27%;
+    --gold-text: 45 90% 26%;
   }
 
   :root[data-in-assistant] {
@@ -62,6 +66,8 @@
     --sports-accent: 25 90% 60%;
     --markets-accent: 142 60% 50%;
     --media-accent: 340 75% 62%;
+    --up-text: 142 65% 42%;
+    --gold-text: 45 90% 52%;
   }
 }
 
@@ -243,7 +249,8 @@
 /* ============================================================
    MARKET DATA COLORS
    ============================================================ */
-.text-positive { color: hsl(var(--markets-accent)); }
+.text-positive { color: hsl(var(--up-text)); }
+.dark .text-positive { color: hsl(var(--markets-accent)); }
 .text-negative { color: hsl(0 72% 50%); }
 
 /* ============================================================

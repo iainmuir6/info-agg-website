@@ -12,6 +12,7 @@ import { HoverReveal } from "@/components/hover-reveal";
 import { SummarySourcesToggle } from "@/components/summary-sources-toggle";
 import { CiteLink } from "@/components/cite-link";
 import { formatDateTime } from "@/lib/format-date";
+import { accentText } from "@/lib/contrast";
 
 /** Distinct from every nav accent: these cards belong to no single category,
  *  and colouring them like one would imply they only cover it. */
@@ -37,7 +38,7 @@ function DomainPill({ domain }: { domain: SummaryDomain }) {
       className="inline-flex shrink-0 items-center justify-center px-1 py-0.5 rounded text-[7px] font-mono uppercase leading-none tracking-wide"
       style={{
         background: `color-mix(in srgb, ${accent} 15%, transparent)`,
-        color: accent,
+        color: accentText(accent),
         // border-box means width includes the px-1 padding, and the mono font
         // makes `ch` exact — so add the padding back rather than letting the
         // longest label be squeezed. The extra 2px covers `tracking-wide`,
@@ -334,7 +335,7 @@ export function WeekSummaryMini({ summary }: { summary: WeekSummary }) {
             <div key={i} className="flex gap-1.5 items-start px-2 pb-1 last:pb-1.5">
               <span
                 className="shrink-0 text-[10px] leading-[13px]"
-                style={{ color: SUMMARY_DOMAINS[section.domain].accent }}
+                style={{ color: accentText(SUMMARY_DOMAINS[section.domain].accent) }}
               >
                 ·
               </span>
@@ -448,7 +449,7 @@ export function WeekSummaryFull({ summary }: { summary: WeekSummary }) {
               <li key={i} className="flex gap-2 items-start">
                 <span
                   className="shrink-0 text-sm leading-snug"
-                  style={{ color: SUMMARY_DOMAINS[section.domain].accent }}
+                  style={{ color: accentText(SUMMARY_DOMAINS[section.domain].accent) }}
                 >
                   ·
                 </span>

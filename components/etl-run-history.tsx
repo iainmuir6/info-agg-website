@@ -4,6 +4,7 @@ import { useState } from "react";
 import { EtlRunBreakdown } from "@/components/etl-run-breakdown";
 import { STATUS_COLOR, tierLabel, type EtlRun } from "@/lib/etl-runs";
 import { formatTime } from "@/lib/format-date";
+import { GOLD_TEXT } from "@/lib/contrast";
 
 /**
  * Run history where each row expands into the same per-domain breakdown the
@@ -58,7 +59,7 @@ export function EtlRunHistory({ runs }: { runs: EtlRun[] }) {
               {r.errors.length > 0 && (
                 <span
                   className="text-[9px] font-mono tabular-nums shrink-0"
-                  style={{ color: "hsl(45 90% 45%)" }}
+                  style={{ color: GOLD_TEXT }}
                   title={`${r.errors.length} errors`}
                 >
                   {r.errors.length}⚠

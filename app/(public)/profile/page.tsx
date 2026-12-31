@@ -28,6 +28,7 @@ import { EtlTriggerButton } from "@/components/etl-trigger";
 import { formatDateLong } from "@/lib/format-date";
 import { leagueLabel } from "@/lib/leagues";
 import { OwnerMark } from "@/components/owner-mark";
+import { GOLD_TEXT } from "@/lib/contrast";
 
 export const metadata: Metadata = { title: "Profile" };
 
@@ -184,7 +185,7 @@ export default async function ProfilePage() {
               <p className="text-[8px] font-mono tracking-widest text-muted-foreground uppercase">Role</p>
               <p
                 className="text-[10px] font-mono tracking-wider uppercase font-bold mt-0.5"
-                style={{ color: admin ? "hsl(45 90% 52%)" : "hsl(220 90% 52%)" }}
+                style={{ color: admin ? GOLD_TEXT : "hsl(220 90% 52%)" }}
               >
                 {admin ? "Super Admin" : "User"}
               </p>

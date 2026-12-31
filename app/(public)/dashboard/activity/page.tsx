@@ -17,6 +17,7 @@ import {
   type RangeKey,
   type Totals,
 } from "@/lib/web-analytics";
+import { UP_TEXT } from "@/lib/contrast";
 
 export const metadata: Metadata = { title: "Activity" };
 
@@ -93,12 +94,12 @@ function bucketLabel(iso: string, bucket: "hour" | "day"): string {
 }
 
 function delta(now: number, before: number): { text: string; color: string } | null {
-  if (before === 0) return now === 0 ? null : { text: "new", color: "hsl(142 65% 42%)" };
+  if (before === 0) return now === 0 ? null : { text: "new", color: UP_TEXT };
   const pct = ((now - before) / before) * 100;
   const rounded = Math.abs(pct) < 10 ? pct.toFixed(1) : Math.round(pct).toString();
   if (Math.abs(pct) < 0.05) return { text: "±0%", color: "hsl(0 0% 50%)" };
   return pct > 0
-    ? { text: `▲ ${rounded}%`, color: "hsl(142 65% 42%)" }
+    ? { text: `▲ ${rounded}%`, color: UP_TEXT }
     : { text: `▼ ${rounded.replace("-", "")}%`, color: "hsl(0 72% 51%)" };
 }
 

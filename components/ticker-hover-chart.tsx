@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { LineChart, type ChartPoint } from "@/components/line-chart";
 import { formatDate } from "@/lib/format-date";
 import { formatPrice, priceDigits } from "@/lib/price";
+import { accentText } from "@/lib/contrast";
 
 type Cached = {
   points: ChartPoint[];
@@ -193,7 +194,7 @@ export function TickerHoverChart({
             <span className="text-[11px] font-mono tabular-nums">
               {formatPrice(data.price, data.assetType)}
               {pct != null && (
-                <span className="ml-1 font-bold" style={{ color }}>
+                <span className="ml-1 font-bold" style={{ color: accentText(color) }}>
                   {up ? "+" : ""}
                   {pct.toFixed(2)}%
                 </span>

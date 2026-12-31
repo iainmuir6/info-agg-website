@@ -5,6 +5,7 @@ import { LineChart, type ChartPoint } from "@/components/line-chart";
 import { formatDate } from "@/lib/format-date";
 import { priceDigits } from "@/lib/price";
 import { TAP_Y } from "@/components/tap-area";
+import { accentText } from "@/lib/contrast";
 
 type QuotePoint = {
   current_price: number;
@@ -74,7 +75,7 @@ export function StockChartPanel({
         </div>
         <div className="flex items-center gap-2">
           {rangePct != null && (
-            <span className="text-[10px] font-mono font-bold tabular-nums" style={{ color }}>
+            <span className="text-[10px] font-mono font-bold tabular-nums" style={{ color: accentText(color) }}>
               {isPos ? "+" : ""}{rangePct.toFixed(2)}%
             </span>
           )}

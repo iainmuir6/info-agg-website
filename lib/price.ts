@@ -1,3 +1,5 @@
+import { UP_TEXT } from "@/lib/contrast";
+
 /** How a price and a percent change are read and written, everywhere they show. Pure and client-safe. */
 
 export const NO_VALUE = "—";
@@ -30,7 +32,7 @@ export function formatPercent(v: unknown): string {
 export function changeColor(v: unknown): string {
   const n = quoteNumber(v);
   if (n == null) return "hsl(var(--muted-foreground))";
-  return n >= 0 ? "hsl(142 65% 42%)" : "hsl(0 72% 50%)";
+  return n >= 0 ? UP_TEXT : "hsl(0 72% 50%)";
 }
 
 /** Whether a tracked asset is a stock or a fund (not an exchange rate, a coin or a commodity). */

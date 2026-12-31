@@ -9,6 +9,7 @@ import { LEAGUES, leagueBySlug, espnGameUrl } from "@/lib/leagues";
 import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameState } from "@/lib/sports-status";
 import { latestSeasonOnly, groupStandings, type StandingRow } from "@/lib/standings";
 import { formatDate } from "@/lib/format-date";
+import { UP_TEXT } from "@/lib/contrast";
 
 // Top-level league routes: /nba, /wnba, /mlb … Static routes (/news, /markets,
 // /economy …) take precedence over this dynamic segment; anything not in the
@@ -202,7 +203,7 @@ export default async function LeaguePage({
           </Link>
           {state === "live" ? (
             <span className="flex flex-col items-end leading-none text-[8px]"
-              style={{ color: "hsl(142 65% 42%)" }} title={g.status_detail ?? "Live"}>
+              style={{ color: UP_TEXT }} title={g.status_detail ?? "Live"}>
               <span className="truncate max-w-full">{liveStatus.top}</span>
               {liveStatus.bottom && <span className="truncate max-w-full">{liveStatus.bottom}</span>}
             </span>

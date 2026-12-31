@@ -9,6 +9,7 @@ import Link from "next/link";
 import { teamNickname } from "@/lib/sports-status";
 import { espnGameUrl } from "@/lib/leagues";
 import { APP_TIME_ZONE, formatWeekdayDateTime, formatDate as formatDateShort } from "@/lib/format-date";
+import { accentText } from "@/lib/contrast";
 
 export const metadata: Metadata = { title: "Sports" };
 
@@ -256,7 +257,7 @@ export default async function SportsPage() {
                   <Link
                     href={`/${league.league}`}
                     className="text-xs font-mono font-bold tracking-widest uppercase hover:underline"
-                    style={{ color }}
+                    style={{ color: accentText(color) }}
                   >
                     {league.display_name}
                   </Link>

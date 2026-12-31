@@ -7,6 +7,7 @@ import { ThumbImage } from "@/components/thumb-image";
 import Link from "next/link";
 import { formatDate, formatTime } from "@/lib/format-date";
 import { changeColor, formatPercent, formatPrice, isStockOrFund } from "@/lib/price";
+import { UP_TEXT } from "@/lib/contrast";
 
 export const metadata: Metadata = { title: "Markets" };
 
@@ -322,7 +323,7 @@ export default async function MarketsPage() {
                       <div className="flex items-center gap-2 mb-1">
                         <span
                           className="text-[10px] font-mono uppercase tracking-wider"
-                          style={{ color: "hsl(142 65% 42%)" }}
+                          style={{ color: UP_TEXT }}
                         >
                           {article.category}
                         </span>

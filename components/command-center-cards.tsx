@@ -5,6 +5,7 @@ import Link from "next/link";
 import { MasonryColumns, type PackHint } from "@/components/masonry-columns";
 import { useSectionFilter } from "@/components/section-filter";
 import { TAP_Y } from "@/components/tap-area";
+import { accentText } from "@/lib/contrast";
 
 export type CardMeta = {
   section: string;
@@ -81,7 +82,7 @@ export function CommandCenterCards({
             href={domain.href}
             aria-label={`Open the ${domain.label} page`}
             className={`${TAP_Y} before:inset-x-0 relative ml-auto flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider transition-colors hover:opacity-80`}
-            style={{ color: domain.accent }}
+            style={{ color: accentText(domain.accent) }}
           >
             All {domain.label}
             <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-border text-[10px]">
@@ -110,7 +111,7 @@ export function CommandCenterCards({
             href={domain.href}
             aria-label={`Open the ${domain.label} page`}
             className={`${TAP_Y} before:inset-x-0 relative ml-auto flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider transition-colors hover:opacity-80`}
-            style={{ color: domain.accent }}
+            style={{ color: accentText(domain.accent) }}
           >
             All {domain.label}
             <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-border text-[10px]">

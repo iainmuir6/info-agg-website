@@ -8,6 +8,7 @@ import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameState } 
 import { FavoriteTeamButton } from "@/components/favorite-team-button";
 import { GameResultsChart, type GameResultBar } from "@/components/game-results-chart";
 import { formatDate } from "@/lib/format-date";
+import { UP_TEXT } from "@/lib/contrast";
 
 type Score = {
   id: string;
@@ -258,7 +259,7 @@ export default async function TeamPage({
         <div className="grid items-center gap-x-1 text-[11px] font-mono overflow-hidden [grid-template-columns:2.6rem_0.8rem_1.3rem_minmax(3.5ch,1fr)_auto]">
           {state === "live" ? (
             <span className="flex flex-col leading-none text-[8px]"
-              style={{ color: "hsl(142 65% 42%)" }} title={g.status_detail ?? "Live"}>
+              style={{ color: UP_TEXT }} title={g.status_detail ?? "Live"}>
               <span className="truncate max-w-full">{liveStatus.top}</span>
               {liveStatus.bottom && <span className="truncate max-w-full">{liveStatus.bottom}</span>}
             </span>
@@ -274,7 +275,7 @@ export default async function TeamPage({
           )}
           {state === "final" ? (
             <span className="font-black"
-              style={{ color: won ? "hsl(142 65% 42%)" : lost ? "hsl(0 72% 50%)" : undefined }}>
+              style={{ color: won ? UP_TEXT : lost ? "hsl(0 72% 50%)" : undefined }}>
               {won ? "W" : lost ? "L" : "–"}
             </span>
           ) : (

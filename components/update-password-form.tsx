@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { UP_TEXT } from "@/lib/contrast";
 
 /**
  * Chromeless password form — no card, no heading of its own. It renders in two
@@ -101,7 +102,7 @@ export function UpdatePasswordForm({
         </p>
       )}
       {saved && !error && (
-        <p className="text-[10px] font-mono" style={{ color: "hsl(142 65% 42%)" }}>
+        <p className="text-[10px] font-mono" style={{ color: UP_TEXT }}>
           Password updated.
         </p>
       )}

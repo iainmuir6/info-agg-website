@@ -53,7 +53,7 @@ export function PriceChart({
 
   return (
     <div
-      className={cn("relative", up ? "text-positive" : "text-negative", className)}
+      className={cn("relative", up ? "text-markets" : "text-negative", className)}
       onPointerMove={onMove}
       onPointerLeave={() => setHover(null)}
       role="img"

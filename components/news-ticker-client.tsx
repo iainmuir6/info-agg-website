@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { TickerShell } from "@/components/ticker-shell";
 import { TickerHoverChart } from "@/components/ticker-hover-chart";
+import { UP_TEXT } from "@/lib/contrast";
 
 export type TickerItem = {
   label: string;
@@ -122,7 +123,7 @@ export function NewsTickerClient({ items: initialItems }: { items: TickerItem[] 
               <span className="text-[10px] sm:text-xs font-mono text-muted-foreground tabular-nums">{item.value}</span>
               <span
                 className="text-[10px] sm:text-xs font-mono tabular-nums"
-                style={{ color: isPos ? "hsl(142 65% 42%)" : "hsl(0 72% 50%)" }}
+                style={{ color: isPos ? UP_TEXT : "hsl(0 72% 50%)" }}
               >
                 {isPos ? "▲" : "▼"} {Math.abs(item.change).toFixed(2)}%
               </span>

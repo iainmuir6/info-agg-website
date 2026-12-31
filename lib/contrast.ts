@@ -18,6 +18,31 @@ export const hexToRgb = (hex: string): number[] => [1, 3, 5].map((i) => parseInt
 export const blend = (over: number[], under: number[], alpha: number): number[] =>
   over.map((v, i) => v * alpha + under[i] * (1 - alpha));
 
+/** Green and gold as small text, by theme (app/globals.css). */
+export const UP_TEXT = "hsl(var(--up-text))";
+export const GOLD_TEXT = "hsl(var(--gold-text))";
+
+/** An accent as small text: the bright green and golds take their text tokens, any other color is itself. */
+export function accentText(accent: string): string {
+  if (accent.startsWith("hsl(142 ")) return UP_TEXT;
+  if (accent.startsWith("hsl(45 ")) return GOLD_TEXT;
+  return accent;
+}
+
+export function hslToRgb(h: number, s: number, l: number): number[] {
+  const sat = s / 100;
+  const light = l / 100;
+  const channel = (n: number) => {
+    const k = (n + h / 30) % 12;
+    return 255 * (light - sat * Math.min(light, 1 - light) * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
+  };
+  return [channel(0), channel(8), channel(4)];
+}
+
+/** Black or white, whichever reads better on a solid color. One of them always reaches 4.5:1. */
+export const readableText = (rgb: number[]): string =>
+  contrastRatio([0, 0, 0], rgb) >= contrastRatio([255, 255, 255], rgb) ? "#000" : "#fff";
+
 /** The dark theme's card with a row's hover wash on it (app/globals.css): the lightest surface a label sits on. */
 export const DARK_SURFACE = [26, 26, 26];
 

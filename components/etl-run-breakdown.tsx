@@ -5,6 +5,7 @@ import {
   STATE_LABEL,
   type EtlRun,
 } from "@/lib/etl-runs";
+import { GOLD_TEXT } from "@/lib/contrast";
 
 /**
  * Per-domain breakdown of one ETL run: outcome, counters, errors and notes.
@@ -73,7 +74,7 @@ export function EtlRunBreakdown({
               <p
                 key={e}
                 className="mt-1 text-[10px] font-mono break-words"
-                style={{ color: "hsl(45 90% 45%)" }}
+                style={{ color: GOLD_TEXT }}
               >
                 ↳ {e}
               </p>

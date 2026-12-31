@@ -12,6 +12,7 @@ import {
   AuthPanel,
   AuthSubmit,
 } from "@/components/auth/auth-ui";
+import { GOLD_TEXT } from "@/lib/contrast";
 
 export function SignUpForm({
   className,
@@ -113,7 +114,7 @@ export function SignUpForm({
           {mismatch && !error && (
             <p
               className="text-[10px] font-mono tracking-wider uppercase"
-              style={{ color: "hsl(45 90% 45%)" }}
+              style={{ color: GOLD_TEXT }}
             >
               Passwords do not match yet
             </p>

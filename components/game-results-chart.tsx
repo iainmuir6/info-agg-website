@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { APP_TIME_ZONE } from "@/lib/format-date";
+import { GOLD_TEXT, UP_TEXT } from "@/lib/contrast";
 
 export type GameResultBar = {
   id: string;
@@ -112,7 +113,7 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
   return (
     <section>
       <div className="flex items-baseline gap-2 flex-wrap mb-2">
-        <p className="text-[10px] font-mono tracking-widest uppercase font-bold" style={{ color: "hsl(var(--favorite))" }}>
+        <p className="text-[10px] font-mono tracking-widest uppercase font-bold" style={{ color: GOLD_TEXT }}>
           Game Results
         </p>
         <p className="text-[9px] font-mono text-muted-foreground">
@@ -148,7 +149,7 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
                 {activeParts?.dayLabel} · {active.isHome ? "vs" : "@"} {active.oppAbbrev}
               </p>
               <p className="text-[11px] font-mono font-bold leading-tight tabular-nums">
-                <span style={{ color: activeMargin > 0 ? WIN : activeMargin < 0 ? LOSS : undefined }}>
+                <span style={{ color: activeMargin > 0 ? UP_TEXT : activeMargin < 0 ? LOSS : undefined }}>
                   {activeMargin > 0 ? "W" : activeMargin < 0 ? "L" : "T"}
                 </span>{" "}
                 {active.own}–{active.opp}
