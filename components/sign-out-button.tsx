@@ -1,8 +1,12 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
+import { disableOnThisDevice } from "@/lib/push";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+
+/** How long signing out waits for this device's notifications to turn off. */
+const PUSH_OFF_WAIT_MS = 3000;
 
 export function SignOutButton() {
   const [loading, setLoading] = useState(false);
@@ -12,6 +16,12 @@ export function SignOutButton() {
   async function handleSignOut() {
     setLoading(true);
     setFailed(false);
+    // Off first, while the session can still remove this device's registration; a failure or a slow answer never keeps
+    // anyone signed in.
+    await Promise.race([
+      disableOnThisDevice().catch(() => {}),
+      new Promise((done) => setTimeout(done, PUSH_OFF_WAIT_MS)),
+    ]);
     const { error } = await createClient()
       .auth.signOut({ scope: "local" })
       .catch((e: unknown) => ({ error: e }));
