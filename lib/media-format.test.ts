@@ -6,6 +6,9 @@ test("formatViews abbreviates", () => {
   assert.equal(formatViews(null), null);
   assert.equal(formatViews(999), "999");
   assert.equal(formatViews(1_234), "1.2K");
+  assert.equal(formatViews(999_949), "999.9K");
+  assert.equal(formatViews(999_999), "1.0M");
+  assert.equal(formatViews(999_999_999), "1.0B");
   assert.equal(formatViews(1_234_567), "1.2M");
   assert.equal(formatViews(2_500_000_000), "2.5B");
 });

@@ -3,7 +3,7 @@ import { Fragment } from "react";
 import { getPodcastImages } from "@/lib/podcast-images";
 import { createClient } from "@/lib/supabase/server";
 import { rowsOf } from "@/lib/supabase/read";
-import { hoursAgo, VIDEO_FRESH_H } from "@/lib/media-format";
+import { formatViews, hoursAgo, VIDEO_FRESH_H } from "@/lib/media-format";
 import { getMiscContent } from "@/lib/misc-content";
 import { getAiSummaries } from "@/lib/ai-summary";
 import {
@@ -1774,9 +1774,7 @@ export default async function CommandCenter() {
               </div>
               {v.view_count != null && (
                 <span className="text-[8px] font-mono text-muted-foreground shrink-0 tabular-nums">
-                  {v.view_count >= 1_000_000
-                    ? `${(v.view_count / 1_000_000).toFixed(1)}M`
-                    : `${Math.round(v.view_count / 1000)}K`}
+                  {formatViews(v.view_count)}
                 </span>
               )}
             </a>
