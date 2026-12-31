@@ -4,9 +4,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CategoryTabRow, CategoryTabUnderline, categoryTabClass } from "@/components/category-tabs";
 import { useSectionFilter } from "@/components/section-filter";
+import { leagueBySlug } from "@/lib/leagues";
 import { cn } from "@/lib/utils";
 
 export type NavLink = { href: string; label: string; accent: string; domain: string };
+
+/** The tab a page sits under: its own first segment (/markets/AAPL is Markets), or Sports for a league or team page. */
+function sectionOf(pathname: string): string {
+  const first = pathname.split("/")[1] ?? "";
+  return leagueBySlug(first) ? "/sports" : `/${first}`;
+}
 
 /**
  * Category nav. On a phone, while on the dashboard, a tap filters the
@@ -21,11 +28,13 @@ export function CategoryNav({ links }: { links: NavLink[] }) {
   const { active, setActive, isMobile } = useSectionFilter();
   const onDashboard = pathname === "/";
   const filtering = isMobile && onDashboard;
+  const here = sectionOf(pathname);
 
   return (
     <CategoryTabRow>
       {links.map((item) => {
-        const isActive = filtering && active === item.domain;
+        const isHere = here === item.href;
+        const isActive = isHere || (filtering && active === item.domain);
         return (
           <Link
             key={item.href}
@@ -39,6 +48,7 @@ export function CategoryNav({ links }: { links: NavLink[] }) {
                 : undefined
             }
             aria-pressed={filtering ? isActive : undefined}
+            aria-current={isHere ? "page" : undefined}
             className={categoryTabClass(isActive, cn("group", !isActive && "hover:text-foreground"))}
             style={isActive ? { color: item.accent } : undefined}
           >
