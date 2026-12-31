@@ -127,13 +127,14 @@ def generate_json(
 
         # Fall through to the next candidate on the statuses that are about
         # THIS model rather than the request: 404 (id retired), 429 (this
-        # model's quota) and 503 (this model overloaded — the free tier serves
+        # model's quota) and any 5xx (a server fault, most often 503: this
+        # model overloaded — the free tier serves
         # 503 on the newest alias regularly, while an older pinned id answers
         # immediately). Everything else — 400 bad schema, 401/403 bad key — is
         # a property of the request and would fail identically on every model,
         # so it ends the attempt and the card serves its previous value rather
         # than burning the budget proving the point three times.
-        if resp.status_code in (404, 429, 503):
+        if resp.status_code in (404, 429) or resp.status_code >= 500:
             failures.append(f"{model}: HTTP {resp.status_code}")
             continue
         if resp.status_code != 200:
