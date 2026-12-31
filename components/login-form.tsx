@@ -3,6 +3,7 @@
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { useState } from "react";
+import { withNext } from "@/lib/site-url";
 import {
   AuthError,
   AuthField,
@@ -42,7 +43,7 @@ export function LoginForm({
         description="Your watchlist, favourite teams and dashboard layout are waiting."
         footer={
           <>
-            No account yet? <AuthLink href="/auth/sign-up">Create one</AuthLink>
+            No account yet? <AuthLink href={withNext("/auth/sign-up", next)}>Create one</AuthLink>
           </>
         }
       >
@@ -81,7 +82,7 @@ export function LoginForm({
             revealable
             action={
               <Link
-                href="/auth/forgot-password"
+                href={withNext("/auth/forgot-password", next)}
                 className="text-[10px] font-mono tracking-wider uppercase text-muted-foreground hover:text-foreground transition-colors"
               >
                 Forgot?

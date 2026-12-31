@@ -27,6 +27,11 @@ export function getAuthCallbackUrl(): string {
   return `${getSiteUrl()}/auth/callback`;
 }
 
+/** An auth page that carries where the reader was going; `next` must already be a safe path. */
+export function withNext(path: string, next: string | undefined): string {
+  return next ? `${path}?next=${encodeURIComponent(next)}` : path;
+}
+
 /** Same-origin path only; avoids open redirects after auth callback. */
 export function isSafeAuthNextPath(path: string): boolean {
   if (!path.startsWith("/") || path.startsWith("//")) return false;

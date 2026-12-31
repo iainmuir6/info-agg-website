@@ -15,12 +15,15 @@ import { UP_TEXT } from "@/lib/contrast";
 export function UpdatePasswordForm({
   className,
   email,
+  next = "/profile",
   ...props
 }: React.ComponentPropsWithoutRef<"form"> & {
   /** The signed-in account's address. Rendered as a hidden `username` field so
    *  iOS Keychain / Chrome can attach the new password to the right account —
    *  a lone password input gives them nothing to key the save on. */
   email?: string;
+  /** Where a saved password leads. */
+  next?: string;
 }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +46,7 @@ export function UpdatePasswordForm({
       // used to give no feedback at all.
       setSaved(true);
       setPassword("");
-      router.push("/profile");
+      router.push(next);
       router.refresh();
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "An error occurred");

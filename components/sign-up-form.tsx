@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { getAuthCallbackUrl } from "@/lib/site-url";
+import { getAuthCallbackUrl, withNext } from "@/lib/site-url";
 import {
   AuthError,
   AuthField,
@@ -15,9 +15,12 @@ import {
 import { GOLD_TEXT } from "@/lib/contrast";
 
 export function SignUpForm({
+  next,
   className,
   ...props
-}: React.ComponentPropsWithoutRef<"div">) {
+}: React.ComponentPropsWithoutRef<"div"> & {
+  next?: string;
+}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [repeatPassword, setRepeatPassword] = useState("");
@@ -45,13 +48,13 @@ export function SignUpForm({
         email,
         password,
         options: {
-          emailRedirectTo: `${getAuthCallbackUrl()}?next=${encodeURIComponent("/")}`,
+          emailRedirectTo: withNext(getAuthCallbackUrl(), next ?? "/"),
         },
       });
       if (error) throw error;
       // Signed in already when the project confirms on its own: there is no email to go and check.
       if (data.session) {
-        router.push("/");
+        router.push(next ?? "/");
         router.refresh();
         return;
       }
@@ -71,7 +74,7 @@ export function SignUpForm({
         description="One account, one dashboard — pick the teams, tickers and podcasts you follow and the front page rearranges around them."
         footer={
           <>
-            Already registered? <AuthLink href="/auth/login">Sign in</AuthLink>
+            Already registered? <AuthLink href={withNext("/auth/login", next)}>Sign in</AuthLink>
           </>
         }
       >
