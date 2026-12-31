@@ -114,6 +114,15 @@ function toWidgetGame(row: GameRow, site: string): WidgetGame | null {
 /** PostgREST `or()` value: double-quoted so a name with a comma, dot or parenthesis stays one value. */
 const quoted = (value: string) => `"${value.replace(/[\\"]/g, "\\$&")}"`;
 
+const STATE_ORDER: Record<WidgetGame["state"], number> = { live: 0, pre: 1, final: 2 };
+
+/** Live first, then upcoming soonest first, then results newest first, so the cut to MAX_GAMES drops the oldest. */
+function byUrgency(a: WidgetGame, b: WidgetGame): number {
+  if (a.state !== b.state) return STATE_ORDER[a.state] - STATE_ORDER[b.state];
+  const gap = Date.parse(a.start ?? "") - Date.parse(b.start ?? "");
+  return (a.state === "final" ? -gap : gap) || 0;
+}
+
 async function loadWidgetData(userId: string) {
   const site = getSiteUrl();
   const anon = createStaticClient();
@@ -205,7 +214,10 @@ async function loadWidgetData(userId: string) {
   ]);
 
   const seen = new Set<string>();
-  const games = perTeam.flat().filter((game) => !seen.has(game.id) && seen.add(game.id));
+  const games = perTeam
+    .flat()
+    .filter((game) => !seen.has(game.id) && seen.add(game.id))
+    .sort(byUrgency);
   const headlines = (newsRes.data ?? [])
     .filter((n) => n.title)
     .map((n) => ({ title: (n.title as string).slice(0, 160), source: SOURCE_LABELS[n.source ?? ""] ?? n.source ?? "", url: n.url ?? `${site}/news`, image: allowedImage(n.image_url) }));
