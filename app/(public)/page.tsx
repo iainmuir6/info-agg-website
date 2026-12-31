@@ -3,6 +3,7 @@ import { Fragment } from "react";
 import { getPodcastImages } from "@/lib/podcast-images";
 import { createClient } from "@/lib/supabase/server";
 import { rowsOf } from "@/lib/supabase/read";
+import { hoursAgo, VIDEO_FRESH_H } from "@/lib/media-format";
 import { getMiscContent } from "@/lib/misc-content";
 import { getAiSummaries } from "@/lib/ai-summary";
 import {
@@ -590,6 +591,7 @@ async function getYouTubeVideos(supabase: Awaited<ReturnType<typeof createClient
   const res = await supabase
     .from("youtube_videos")
     .select("id, video_id, title, channel_title, view_count, thumbnail_url")
+    .gte("fetched_at", hoursAgo(VIDEO_FRESH_H))
     .order("view_count", { ascending: false })
     .limit(10);
   return rowsOf("youtube_videos", res) ?? [];

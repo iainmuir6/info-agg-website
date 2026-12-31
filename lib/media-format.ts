@@ -1,3 +1,8 @@
+/** How long a trending video stays listed after a sync last saw it trending. */
+export const VIDEO_FRESH_H = 48;
+
+export const hoursAgo = (hours: number): string => new Date(Date.now() - hours * 3_600_000).toISOString();
+
 /** 1234567 → "1.2M". Null stays null so callers can drop the label. */
 export function formatViews(n: number | null | undefined): string | null {
   if (n == null) return null;

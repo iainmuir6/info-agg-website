@@ -8,6 +8,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { LEAGUES } from "@/lib/leagues";
+import { VIDEO_FRESH_H } from "@/lib/media-format";
 import { latestPerDay } from "@/lib/quotes";
 import {
   fromFavoriteLists,
@@ -43,7 +44,6 @@ export const LIVE_LOOKBACK_H = 8;
 export const MARKET_NEWS_PAGE = 15;
 export const MARKET_NEWS_WINDOW_H = 48;
 export const VIDEO_PAGE = 20;
-export const VIDEO_FRESH_H = 48;
 /** Quote rows fetched for a sparkline; latestPerDay then keeps one per day and the last SPARK_DAYS are drawn. */
 export const SPARK_QUOTES = 60;
 export const SPARK_DAYS = 30;

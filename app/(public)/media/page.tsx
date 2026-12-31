@@ -12,7 +12,7 @@ import {
 import { buildPodcastList } from "@/lib/podcast-list";
 import { FavoritePodcastButton } from "@/components/favorite-podcast-button";
 import { CollapsibleSection } from "@/components/collapsible-section";
-import { formatDuration, formatViews } from "@/lib/media-format";
+import { formatDuration, formatViews, hoursAgo, VIDEO_FRESH_H } from "@/lib/media-format";
 
 export const metadata: Metadata = { title: "Media" };
 
@@ -32,6 +32,7 @@ async function getMediaData(supabase: Awaited<ReturnType<typeof createClient>>) 
   const res = await supabase
     .from("youtube_videos")
     .select("id, video_id, title, channel_title, thumbnail_url, published_at, view_count, like_count, duration")
+    .gte("fetched_at", hoursAgo(VIDEO_FRESH_H))
     .order("view_count", { ascending: false })
     .limit(30);
 
