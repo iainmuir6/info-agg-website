@@ -261,14 +261,17 @@ export default async function SportsPage() {
             const upcomingOnly = notYetPlayed.filter((s) => stillToPlay(s, new Date(nowMs)));
             const lastNight = upcomingOnly.filter((s) => easternDay(s.game_date) < todayKey);
             const fromToday = upcomingOnly.filter((s) => easternDay(s.game_date) >= todayKey);
+            const slate = leadingDaySlate(fromToday, (s) => s.game_date, "asc", isFavGame);
             const scheduled = byDayThenFavorites(
-              [...lastNight, ...leadingDaySlate(fromToday, (s) => s.game_date, "asc", isFavGame)],
+              [...lastNight, ...slate],
               (s) => s.game_date,
               isFavGame,
               "asc",
             );
             const playedDay = formatDayKey(easternDay(played[0]?.game_date));
-            const scheduledDay = formatDayKey(easternDay(scheduled[0]?.game_date));
+            // The heading names and counts the coming slate; last night's leftovers only when there is nothing else.
+            const headed = slate.length > 0 ? scheduled.filter((s) => !lastNight.includes(s)) : scheduled;
+            const scheduledDay = formatDayKey(easternDay(headed[0]?.game_date));
 
             return (
               <section key={league.id} className="bg-background">
@@ -394,7 +397,7 @@ export default async function SportsPage() {
                       <p className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mb-3">
                         Schedule
                         <span className="normal-case tracking-normal text-muted-foreground/70">
-                          {scheduledDay ? ` · ${scheduledDay} · ${counted(scheduled.length, "game")}` : ` · ${counted(scheduled.length, "game")}`}
+                          {scheduledDay ? ` · ${scheduledDay} · ${counted(headed.length, "game")}` : ` · ${counted(headed.length, "game")}`}
                         </span>
                       </p>
                       <div className="space-y-2">
