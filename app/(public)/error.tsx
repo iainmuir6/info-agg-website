@@ -21,7 +21,7 @@ export default function PublicError({
         className="text-2xl font-black tracking-tight mb-2"
         style={{ fontFamily: "Georgia, serif" }}
       >
-        Something went wrong
+        Something Went Wrong
       </h2>
       <p className="text-sm text-muted-foreground font-mono mb-6">
         This section failed to load. The rest of the site is unaffected — try

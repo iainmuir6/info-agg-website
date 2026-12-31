@@ -531,7 +531,7 @@ export function FavoritesPanel({
                 >
                   <span className="text-[11px] font-mono font-bold shrink-0">{s.ticker}</span>
                   <span className="text-[10px] font-mono text-muted-foreground truncate">{s.name}</span>
-                  {added && <span className="text-[9px] font-mono text-muted-foreground ml-auto shrink-0">added</span>}
+                  {added && <span className="text-[9px] font-mono text-muted-foreground ml-auto shrink-0">Added</span>}
                   {addable && (
                     <span
                       className="text-[9px] font-mono uppercase tracking-wider ml-auto shrink-0 border px-1.5 py-0.5"
@@ -567,7 +567,7 @@ export function FavoritesPanel({
                     {t.league.toUpperCase()}
                   </span>
                   <span className="text-[11px] font-mono truncate">{t.teamName}</span>
-                  {added && <span className="text-[9px] font-mono text-muted-foreground ml-auto shrink-0">added</span>}
+                  {added && <span className="text-[9px] font-mono text-muted-foreground ml-auto shrink-0">Added</span>}
                 </button>
               );
             })}
@@ -595,7 +595,7 @@ export function FavoritesPanel({
                       <span className="block text-[9px] font-mono text-muted-foreground truncate">{s.publisher}</span>
                     )}
                   </span>
-                  {added && <span className="text-[9px] font-mono text-muted-foreground shrink-0">added</span>}
+                  {added && <span className="text-[9px] font-mono text-muted-foreground shrink-0">Added</span>}
                 </button>
               );
             })}
