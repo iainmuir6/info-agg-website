@@ -41,7 +41,7 @@ export function SignUpForm({
     }
 
     try {
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
@@ -49,6 +49,12 @@ export function SignUpForm({
         },
       });
       if (error) throw error;
+      // Signed in already when the project confirms on its own: there is no email to go and check.
+      if (data.session) {
+        router.push("/");
+        router.refresh();
+        return;
+      }
       router.push("/auth/sign-up-success");
     } catch (error: unknown) {
       setError(error instanceof Error ? error.message : "An error occurred");
