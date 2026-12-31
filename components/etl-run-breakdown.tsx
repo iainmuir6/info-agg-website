@@ -26,6 +26,11 @@ export function EtlRunBreakdown({
   // (--news-only, or an intraday tier that carries no news) look like a full
   // run that had failed three quarters of its work.
   const ran = DOMAIN_ORDER.filter((key) => run.domains[key]);
+  // A part this page has no row for still shows what went wrong in it.
+  const known: readonly string[] = DOMAIN_ORDER;
+  const otherErrors = Object.entries(run.domains)
+    .filter(([key]) => !known.includes(key))
+    .flatMap(([key, d]) => [...(d.error ? [d.error] : []), ...d.errors].map((e) => `${key}: ${e}`));
   const notRun = DOMAIN_ORDER.filter((key) => !run.domains[key]);
 
   return (
@@ -87,6 +92,17 @@ export function EtlRunBreakdown({
           </div>
         );
       })}
+
+      {otherErrors.length > 0 && (
+        <div className="px-3 py-1.5 border-l-[3px] border-l-border">
+          <span className="text-[10px] font-mono uppercase tracking-wider font-bold">Other</span>
+          {otherErrors.map((e) => (
+            <p key={e} className="mt-1 text-[10px] font-mono break-words" style={{ color: GOLD_TEXT }}>
+              ↳ {e}
+            </p>
+          ))}
+        </div>
+      )}
 
       {notRun.length > 0 && (
         <div className="px-3 py-1.5">
