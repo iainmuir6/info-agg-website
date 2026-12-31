@@ -30,9 +30,6 @@ import sys
 
 from supabase import create_client, Client
 from supabase import ClientOptions
-from dotenv import load_dotenv
-
-load_dotenv()
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
@@ -41,6 +38,10 @@ if _HERE not in sys.path:
 _PARENT = os.path.dirname(_HERE)
 if _PARENT not in sys.path:
     sys.path.insert(0, _PARENT)
+
+from env_files import load_env
+
+load_env()
 
 from etl_lib import et_now
 

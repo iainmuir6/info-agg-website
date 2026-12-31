@@ -16,11 +16,14 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional
 from supabase import create_client, Client
 from supabase import ClientOptions
-from dotenv import load_dotenv
 
 _API_DIR = os.path.dirname(os.path.abspath(__file__))
 if _API_DIR not in sys.path:
     sys.path.insert(0, _API_DIR)
+
+from env_files import load_env
+
+load_env()
 
 from etl_lib import (
     get_logger,
@@ -46,8 +49,6 @@ from news.nyt import NYT_SECTIONS
 from media.media_db_helper import sync_youtube_data
 from misc.misc_db_helper import sync_misc_data
 from summary.summary_db_helper import sync_summaries
-
-load_dotenv()
 
 log = get_logger('etl')
 

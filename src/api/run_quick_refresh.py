@@ -28,7 +28,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from typing import Dict, Any, List
 
-from dotenv import load_dotenv
+from env_files import load_env
+
+load_env()
 
 from etl_lib import (
     get_logger,
@@ -54,8 +56,6 @@ from markets.markets_db_helper import (
     sync_market_news,
     upsert_daily_stock_quotes_batch,
 )
-
-load_dotenv()
 
 log = get_logger('quick_refresh')
 

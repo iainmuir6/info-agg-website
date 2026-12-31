@@ -41,15 +41,16 @@ if _API_DIR not in sys.path:
     sys.path.insert(0, _API_DIR)
 
 from supabase import create_client, Client, ClientOptions
-from dotenv import load_dotenv
+
+from env_files import load_env
+
+load_env()
 
 from etl_lib import et_today
 from sports.espn import (
     SPORT_CONFIGS, DAILY_ONLY_LEAGUES, MONTH_LIMIT, fetch_espn_scores, months_spanning,
 )
 from sports.sports_db_helper import _sports_score_records, _upsert_sports_score_records
-
-load_dotenv()
 
 # Months each league actually plays (1-12). Chunks entirely outside these are
 # skipped, which removes most of the wasted calls in a season-long backfill.
