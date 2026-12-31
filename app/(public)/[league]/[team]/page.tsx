@@ -8,7 +8,7 @@ import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameLinkLabe
 import { FavoriteTeamButton } from "@/components/favorite-team-button";
 import { GameResultsChart, type GameResultBar } from "@/components/game-results-chart";
 import { formatDate } from "@/lib/format-date";
-import { UP_TEXT } from "@/lib/contrast";
+import { accentText, UP_TEXT } from "@/lib/contrast";
 import { counted } from "@/lib/count";
 
 type Score = {
@@ -313,7 +313,7 @@ export default async function TeamPage({
             <div className="flex items-center gap-3 mt-2 flex-wrap">
               <Link href={`/${meta.slug}`}
                 className="text-xs font-mono font-bold tracking-widest uppercase hover:underline"
-                style={{ color: accent }}>
+                style={{ color: accentText(accent) }}>
                 {leagueRow.display_name}
               </Link>
               <span className="text-[10px] font-mono text-muted-foreground">{teamAbbrev}</span>

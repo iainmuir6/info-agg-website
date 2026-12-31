@@ -515,9 +515,11 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
                       cn(
                         "min-h-11 rounded-full !px-1 !py-0 !tracking-wider max-[359px]:!text-[10px] sm:!px-4 sm:!tracking-widest motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-40",
                         !active && "enabled:hover:text-foreground",
+                        // The bright green is too light for small text on the light glass.
+                        active && c === "markets" && "text-positive",
                       ),
                     )}
-                    style={active ? { color: CATEGORY_ACCENT[c] } : undefined}
+                    style={active && c !== "markets" ? { color: CATEGORY_ACCENT[c] } : undefined}
                   >
                     <span ref={(el) => void (tabLabels.current[c] = el)} className="inline-block">
                       {CATEGORY_LABEL[c]}

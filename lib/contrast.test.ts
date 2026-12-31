@@ -30,6 +30,7 @@ test("green and gold text tokens reach 4.5:1 on every surface of their theme", (
     byTheme.forEach((rgb, i) => surfaces[i].forEach((bg) => assert.ok(contrastRatio(rgb, bg) >= 4.5, `${name} ${i}`)));
   }
   assert.equal(accentText("hsl(45 93% 47%)"), "hsl(var(--gold-text))");
+  assert.equal(accentText("hsl(40 90% 50%)"), "hsl(var(--gold-text))");
   assert.equal(accentText("hsl(25 95% 50%)"), "hsl(25 95% 50%)");
 });
 
