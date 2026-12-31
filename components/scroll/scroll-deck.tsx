@@ -26,6 +26,7 @@ import {
   navigable,
   neighbours,
   prependItem,
+  readToCard,
   sessionFilter,
   setStatus,
   shouldPrefetch,
@@ -53,6 +54,8 @@ import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
 const SEEN_WRITE_MS = 500;
+/** How long a deck read again may look for the reader's card before it opens without it. */
+const RESTORE_MS = 5000;
 
 /** Sparkline points by stock id, for the life of the tab. */
 const sparkCache = new Map<string, SparkPoint[]>();
@@ -173,9 +176,49 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
     for (const c of CATEGORY_ORDER) {
       lists[c] = { ...lists[c], items: sessionFilter(lists[c].items, stored, s.startedAt) };
     }
-    commit(initDeck(lists, stored, returning ? { cat: s.cat, key: s.key } : null));
-    stage.current?.focus({ preventScroll: true });
-  }, [initial, userId, commit]);
+    const { cat, key, startedAt } = s;
+    let open = true;
+    const place = (at: { cat: Category; key: string | null } | null) => {
+      if (!open) return;
+      open = false;
+      window.clearTimeout(late);
+      commit(initDeck(lists, stored, at));
+      stage.current?.focus({ preventScroll: true });
+    };
+    const asSaved = () => place(returning ? { cat, key } : null);
+    const late = window.setTimeout(asSaved, RESTORE_MS);
+    const stop = () => {
+      open = false;
+      window.clearTimeout(late);
+    };
+    if (!returning || !key || !lists[cat] || lists[cat].items.some((it) => it.key === key)) {
+      asSaved();
+      return stop;
+    }
+    // The saved card is on a later page (or a game whose state has changed): find it before opening, so the reader is
+    // not sent back up the list.
+    let pager: Pagers[Category] = initial.pagers[cat];
+    readToCard(lists[cat], key, async () => {
+      if (!open) return null;
+      const page = await fetchNextPage(supabase, cat, pager, ctx);
+      if (JSON.stringify(page.pager) === JSON.stringify(pager)) return null;
+      pager = page.pager;
+      return { items: sessionFilter(page.items, stored, startedAt), hasMore: page.hasMore };
+    }).then(
+      (r) => {
+        if (!open) return;
+        if (!r) return asSaved();
+        lists[cat] = r.list;
+        (pagers.current as Record<Category, unknown>)[cat] = pager;
+        place({ cat, key: r.key });
+      },
+      (e) => {
+        console.error(`[scroll] ${cat} place not restored:`, e);
+        asSaved();
+      },
+    );
+    return stop;
+  }, [initial, userId, commit, supabase, ctx]);
 
   /* ── My Location weather: leads the Almanac when it arrives (Iain, 2026-12-09) ── */
 
