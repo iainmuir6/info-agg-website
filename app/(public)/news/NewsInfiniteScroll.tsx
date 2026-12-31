@@ -209,6 +209,7 @@ export default function NewsInfiniteScroll() {
             <button
               key={s}
               onClick={() => setFilter("section", s)}
+              aria-pressed={section === s}
               className={`${TAP_Y} before:-inset-x-1 relative text-[10px] font-mono uppercase tracking-wider px-2 py-1 border transition-colors ${
                 section === s
                   ? "border-news bg-news text-white"
@@ -232,6 +233,7 @@ export default function NewsInfiniteScroll() {
             <button
               key={s}
               onClick={() => setFilter("source", s)}
+              aria-pressed={source === s}
               className={`${TAP_Y} before:-inset-x-1 relative text-[10px] font-mono uppercase tracking-wider px-2 py-1 border transition-colors ${
                 source === s
                   ? "border-foreground bg-foreground text-background"

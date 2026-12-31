@@ -492,6 +492,7 @@ export function FavoritesPanel({
               <button
                 key={m}
                 onClick={() => { setMode(m); resetSearch(); }}
+                aria-pressed={mode === m}
                 className={`text-[9px] font-mono uppercase tracking-wider px-1.5 transition-colors ${
                   mode === m ? "bg-foreground text-background font-bold" : "text-muted-foreground hover:text-foreground"
                 }`}

@@ -63,6 +63,7 @@ export function StockChartPanel({
             <button
               key={r}
               onClick={() => setRange(r)}
+              aria-pressed={r === range}
               className={`${TAP_Y} before:-inset-x-1 relative text-[9px] font-mono uppercase tracking-wider px-1.5 py-0.5 transition-colors ${
                 r === range
                   ? "bg-foreground text-background font-bold"
