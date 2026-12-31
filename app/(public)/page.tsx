@@ -19,7 +19,7 @@ import {
   WeatherGridMini,
 } from "@/components/misc-cards";
 import Link from "next/link";
-import { DEFAULT_HOME_ORDER, SECTION_DOMAIN, type HomeSectionKey } from "@/lib/home-sections";
+import { homeSectionOrder, SECTION_DOMAIN, type HomeSectionKey } from "@/lib/home-sections";
 import { TickerHoverChart } from "@/components/ticker-hover-chart";
 import { calledOffLabel, compactStatus, formatGameTime, isGameToday, formatGameDateShort, gameState, leadingDaySlate, resultsSlate } from "@/lib/sports-status";
 import { latestSeasonOnly, groupStandings, topNPerGroupWithFavorites, type StandingRow, type StandingsGroup } from "@/lib/standings";
@@ -1832,38 +1832,7 @@ export default async function CommandCenter() {
   )});
 
   // Apply user prefs: hide, then stable-sort by section position.
-  //
-  // Sections added after a user saved their layout are spliced in at their
-  // DEFAULT_HOME_ORDER neighbourhood, not appended. Appending meant every new
-  // card landed at the bottom of the page for anyone with saved prefs, and no
-  // amount of reordering DEFAULT_HOME_ORDER could move it — the saved list won
-  // for every key it knew about, and the rest were dumped at the end.
-  const orderList = (() => {
-    const saved = (userOrder ?? []).filter((k) =>
-      (DEFAULT_HOME_ORDER as string[]).includes(k)
-    );
-    if (saved.length === 0) return DEFAULT_HOME_ORDER as string[];
-
-    const savedSet = new Set(saved);
-    const result = [...saved];
-    for (const key of DEFAULT_HOME_ORDER as string[]) {
-      if (savedSet.has(key)) continue;
-      // Anchor on the closest earlier default-order key the user already has,
-      // so a new card appears where it was designed to sit rather than last.
-      const defaults = DEFAULT_HOME_ORDER as string[];
-      let anchor = -1;
-      for (let i = defaults.indexOf(key) - 1; i >= 0; i--) {
-        const at = result.indexOf(defaults[i]);
-        if (at !== -1) {
-          anchor = at;
-          break;
-        }
-      }
-      result.splice(anchor + 1, 0, key);
-      savedSet.add(key);
-    }
-    return result;
-  })();
+  const orderList = homeSectionOrder(userOrder);
   const sectionPos = new Map(orderList.map((k, i) => [k, i]));
   const visibleCards = cards
     .map((c, i) => ({ ...c, i }))
