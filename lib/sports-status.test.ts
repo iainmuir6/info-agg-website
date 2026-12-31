@@ -66,6 +66,10 @@ test("a scheduled game stays to come all through its own Eastern day, started or
   assert.equal(game("Scheduled", "2026-12-31T03:40:00Z"), true);
   assert.equal(game("Scheduled", "2026-12-30T01:00:00Z"), false); // last night
   assert.equal(game("Final", "2026-12-31T00:00:00Z"), false);
+  // 2am on the 31st: a late game no sync has reached is still there. By 9am the morning sync has run.
+  const late = { status: "Scheduled", game_date: "2026-12-31T03:30:00Z" };
+  assert.equal(stillToPlay(late, "2026-12-31T07:00:00Z"), true);
+  assert.equal(stillToPlay(late, "2026-12-31T14:00:00Z"), false);
   assert.equal(game("Postponed", "2027-01-02T00:00:00Z"), false);
 });
 

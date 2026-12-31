@@ -15,10 +15,14 @@ export function gameState(status: string | null | undefined): GameState {
   return "scheduled";
 }
 
-/** Whether a game is still to come: not played or called off, today or later in Eastern time. One whose start has
- *  passed stays until a sync marks it live, so it is never on no list. Shared by the league and team pages. */
+/** No sync runs overnight, so after midnight a late game can stay stored as Scheduled until the morning one: the day
+ *  turns over this much later. */
+const DAY_GRACE_MS = 8 * 3600_000;
+
+/** Whether a game is still to come: not played or called off, today (or last night) or later in Eastern time. One whose
+ *  start has passed stays until a sync marks it live, so it is never on no list. Shared by the league and team pages. */
 export function stillToPlay(g: { status: string | null; game_date: string | null }, now: string | Date): boolean {
-  return gameState(g.status) === "scheduled" && easternDay(g.game_date) >= easternDayKey(now);
+  return gameState(g.status) === "scheduled" && easternDay(g.game_date) >= easternDayKey(new Date(new Date(now).getTime() - DAY_GRACE_MS));
 }
 
 /** What a postponed or canceled game shows where its start time would go; null for any other game. `short` is for the
