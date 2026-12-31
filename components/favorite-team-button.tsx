@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { signedInUserId } from "@/lib/signed-in-user";
 import { TAP_Y } from "@/components/tap-area";
 
 type Props = {
@@ -24,8 +25,8 @@ export function FavoriteTeamButton({ leagueId, teamName, initialFavorited, signe
     setError(null);
     try {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      const userId = await signedInUserId(supabase);
+      if (!userId) return;
       if (favorited) {
         const { error: deleteError } = await supabase
           .from("watchlist_teams")
@@ -33,20 +34,22 @@ export function FavoriteTeamButton({ leagueId, teamName, initialFavorited, signe
           .eq("league_id", leagueId)
           .eq("team_name", teamName);
         if (deleteError) {
-          setError(deleteError.message);
+          setError("Couldn't Save");
         } else {
           setFavorited(false);
         }
       } else {
         const { error: insertError } = await supabase
           .from("watchlist_teams")
-          .insert({ user_id: user.id, league_id: leagueId, team_name: teamName });
+          .insert({ user_id: userId, league_id: leagueId, team_name: teamName });
         if (insertError) {
-          setError(insertError.message);
+          setError("Couldn't Save");
         } else {
           setFavorited(true);
         }
       }
+    } catch {
+      setError("Couldn't Save");
     } finally {
       setBusy(false);
     }

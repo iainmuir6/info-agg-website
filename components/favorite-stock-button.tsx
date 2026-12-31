@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { goToSignIn, signedInUserId } from "@/lib/signed-in-user";
 import { TAP_Y } from "@/components/tap-area";
 
 type Props = {
@@ -26,14 +27,13 @@ export function FavoriteStockButton({ stockId, ticker, initialFavorited, signedI
     setError(null);
     try {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!(await signedInUserId(supabase))) return;
       if (favorited) {
         const { error: deleteError } = await supabase
           .from("watchlist_stocks")
           .delete()
           .eq("stock_id", stockId);
-        if (deleteError) setError(deleteError.message);
+        if (deleteError) setError("Couldn't Save");
         else setFavorited(false);
       } else {
         // Same add path as /profile: a basket or tracked stock is just
@@ -45,9 +45,13 @@ export function FavoriteStockButton({ stockId, ticker, initialFavorited, signedI
           body: JSON.stringify({ ticker }),
         });
         const data = (await res.json().catch(() => ({}))) as { error?: string };
-        if (!res.ok) setError(data.error ?? "Add Failed");
-        else setFavorited(true);
+        if (res.ok) setFavorited(true);
+        else if (res.status === 401) goToSignIn();
+        // Only a refusal (unknown ticker, no room) has words of its own to show.
+        else setError((res.status < 500 && data.error) || "Couldn't Save");
       }
+    } catch {
+      setError("Couldn't Save");
     } finally {
       setBusy(false);
     }

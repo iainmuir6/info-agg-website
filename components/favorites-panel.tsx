@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
+import { goToSignIn, signedInUserId } from "@/lib/signed-in-user";
 import { leagueLabel } from "@/lib/leagues";
 import { TAP_Y } from "@/components/tap-area";
 import {
@@ -252,7 +253,10 @@ export function FavoritesPanel({
       });
       const data = (await res.json()) as AddStockResult | { error: string };
       if (!res.ok || !("ok" in data) || !data.ok) {
-        setError("error" in data ? data.error : "message" in data ? data.message : "Add Failed");
+        if (res.status === 401) return goToSignIn();
+        // Only a refusal (unknown ticker, no room) has words of its own to show.
+        const reason = "error" in data ? data.error : "message" in data ? data.message : null;
+        setError((res.status < 500 && reason) || "Couldn't Save");
         return;
       }
       setTracked(data.tracked);
@@ -261,7 +265,7 @@ export function FavoritesPanel({
       );
       resetSearch();
     } catch {
-      setError("Add Failed");
+      setError("Couldn't Save");
     } finally {
       setBusy(false);
     }
@@ -272,10 +276,11 @@ export function FavoritesPanel({
     setError(null);
     try {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const userId = await signedInUserId(supabase);
+      if (!userId) return;
       const { data: inserted, error: insertError } = await supabase
         .from("watchlist_teams")
-        .insert({ user_id: user?.id, league_id: hit.leagueId, team_name: hit.teamName })
+        .insert({ user_id: userId, league_id: hit.leagueId, team_name: hit.teamName })
         .select("id")
         .single();
       if (insertError) {
@@ -284,7 +289,7 @@ export function FavoritesPanel({
         setError(
           insertError.code === "23505"
             ? `${hit.teamName} is already in your favorites.`
-            : insertError.message,
+            : "Couldn't Save",
         );
       } else if (inserted) {
         setTeams((prev) => [
@@ -299,7 +304,7 @@ export function FavoritesPanel({
         resetSearch();
       }
     } catch {
-      setError("Add Failed");
+      setError("Couldn't Save");
     } finally {
       setBusy(false);
     }
@@ -310,52 +315,58 @@ export function FavoritesPanel({
     setError(null);
     try {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const userId = await signedInUserId(supabase);
+      if (!userId) return;
       const { data: inserted, error: insertError } = await supabase
         .from("watchlist_podcasts")
-        .insert({ user_id: user?.id, show_id: hit.showId, name: hit.name, image_url: hit.imageUrl })
+        .insert({ user_id: userId, show_id: hit.showId, name: hit.name, image_url: hit.imageUrl })
         .select("id, show_id, name, image_url")
         .single();
       if (insertError) {
-        setError(insertError.message);
+        setError("Couldn't Save");
       } else if (inserted) {
         setPodcasts((prev) => [...prev, inserted as FavoritePodcastRow]);
         resetSearch();
       }
     } catch {
-      setError("Add Failed");
+      setError("Couldn't Save");
     } finally {
       setBusy(false);
     }
   }
 
-  async function removeStock(stockId: string) {
+  /** Deletes one favorite's row; false (with the reason shown) when it could not. */
+  async function removeRow(table: string, column: string, id: string): Promise<boolean> {
     setError(null);
-    const supabase = createClient();
-    const { error: e } = await supabase.from("watchlist_stocks").delete().eq("stock_id", stockId);
-    if (e) return setError(e.message);
+    try {
+      const supabase = createClient();
+      // Signed out, the delete would match no row and still answer without an error.
+      if (!(await signedInUserId(supabase))) return false;
+      const { error: e } = await supabase.from(table).delete().eq(column, id);
+      if (e) throw e;
+      return true;
+    } catch {
+      setError("Couldn't Save");
+      return false;
+    }
+  }
+
+  async function removeStock(stockId: string) {
+    if (!(await removeRow("watchlist_stocks", "stock_id", stockId))) return;
     setStocks((prev) => prev.filter((s) => s.stock_id !== stockId));
     // Removing the last favorite can auto-untrack it (supabase/15).
-    const { count } = await supabase
+    const { count } = await createClient()
       .from("tracked_stocks")
       .select("stock_id", { count: "exact", head: true });
     if (count != null) setTracked(count);
   }
 
   async function removeTeam(id: string) {
-    setError(null);
-    const supabase = createClient();
-    const { error: e } = await supabase.from("watchlist_teams").delete().eq("id", id);
-    if (e) return setError(e.message);
-    setTeams((prev) => prev.filter((t) => t.id !== id));
+    if (await removeRow("watchlist_teams", "id", id)) setTeams((prev) => prev.filter((t) => t.id !== id));
   }
 
   async function removePodcast(id: string) {
-    setError(null);
-    const supabase = createClient();
-    const { error: e } = await supabase.from("watchlist_podcasts").delete().eq("id", id);
-    if (e) return setError(e.message);
-    setPodcasts((prev) => prev.filter((p) => p.id !== id));
+    if (await removeRow("watchlist_podcasts", "id", id)) setPodcasts((prev) => prev.filter((p) => p.id !== id));
   }
 
   const total = stocks.length + teams.length + podcasts.length;

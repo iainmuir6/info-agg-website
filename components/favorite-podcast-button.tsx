@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { signedInUserId } from "@/lib/signed-in-user";
 import { TAP } from "@/components/tap-area";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +20,7 @@ type Props = {
 export function FavoritePodcastButton({ showId, name, imageUrl, initialFavorited, signedIn, className }: Props) {
   const [favorited, setFavorited] = useState(initialFavorited);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   if (!signedIn) return null;
 
@@ -27,19 +29,21 @@ export function FavoritePodcastButton({ showId, name, imageUrl, initialFavorited
     e.stopPropagation();
     const was = favorited;
     setBusy(true);
+    setFailed(false);
     setFavorited(!was);
     try {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("not signed in");
+      const userId = await signedInUserId(supabase);
+      if (!userId) return setFavorited(was);
       const { error } = was
         ? await supabase.from("watchlist_podcasts").delete().eq("show_id", showId)
         : await supabase
             .from("watchlist_podcasts")
-            .insert({ user_id: user.id, show_id: showId, name, image_url: imageUrl });
+            .insert({ user_id: userId, show_id: showId, name, image_url: imageUrl });
       if (error) throw error;
     } catch {
       setFavorited(was);
+      setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -56,6 +60,14 @@ export function FavoritePodcastButton({ showId, name, imageUrl, initialFavorited
       style={{ color: favorited ? "hsl(45 90% 52%)" : "hsl(var(--muted-foreground))" }}
     >
       {favorited ? "★" : "☆"}
+      {failed && (
+        <span
+          role="alert"
+          className="absolute right-full top-1/2 mr-1 -translate-y-1/2 whitespace-nowrap border border-border bg-background px-1.5 py-1 text-[9px] font-mono leading-none text-red-500"
+        >
+          Couldn&apos;t Save
+        </span>
+      )}
     </button>
   );
 }

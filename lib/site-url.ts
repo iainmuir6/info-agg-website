@@ -1,3 +1,5 @@
+import { LEAGUES } from "@/lib/leagues";
+
 /**
  * Canonical public site origin (no trailing slash).
  * Set NEXT_PUBLIC_SITE_URL in production (e.g. https://your-app.vercel.app).
@@ -40,6 +42,10 @@ export function isSafeAuthNextPath(path: string): boolean {
     "/premium",
     "/dashboard",
     "/scroll",
+    // Where a favorite can be saved: an ended session returns to the page the star was on.
+    "/markets",
+    "/media",
+    ...LEAGUES.map((l) => `/${l.slug}`),
   ];
 
   return prefixes.some((p) =>
