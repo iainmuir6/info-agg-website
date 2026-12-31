@@ -42,11 +42,8 @@ export function StandingsExpander({
         <span className="text-[9px] font-mono text-muted-foreground">{open ? "▲" : "▼"}</span>
       </button>
       <div
-        style={{
-          display: "grid",
-          gridTemplateRows: open ? "1fr" : "0fr",
-          transition: "grid-template-rows 250ms ease",
-        }}
+        className="grid transition-[grid-template-rows] duration-[250ms] ease-[ease] motion-reduce:transition-none"
+        style={{ gridTemplateRows: open ? "1fr" : "0fr" }}
       >
         <div className="min-h-0 overflow-hidden" inert={!open}>
           <div className="px-2 pb-2 space-y-2">

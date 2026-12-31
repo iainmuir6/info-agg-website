@@ -163,6 +163,10 @@
   .animate-scroll-left,
   .animate-scroll-right,
   .animate-pulse-dot,
+  .animate-nf-scan,
+  .animate-nf-glitch,
+  .animate-nf-drift,
+  .animate-nf-pulse-ring,
   .animate-fade-in-up {
     animation: none;
   }
