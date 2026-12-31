@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
 import { getFavorites, favoritesFirst } from "@/lib/favorites";
 import { FavoriteStar } from "@/components/favorite-star";
 import Link from "next/link";
@@ -81,13 +82,11 @@ async function getMarketsData(supabase: Awaited<ReturnType<typeof createClient>>
       .limit(30),
   ]);
 
-  if (newsRes.error) console.error("[markets] market_news read failed:", newsRes.error.message);
-
   // For each stock, get the most recent quote — by quote_timestamp (the
   // trading day/moment it's FOR), not fetched_at (when we pulled it); a
   // historical backfill run after today's live quote would otherwise
   // outrank it since every backfilled row gets a fresh fetched_at.
-  const stocks: StockRow[] = ((stocksRes.data ?? []) as StockWithQuote[]).map((s) => ({
+  const stocks: StockRow[] = ((rowsOf("stocks", stocksRes) ?? []) as StockWithQuote[]).map((s) => ({
     ...s,
     quote:
       s.stock_quotes?.sort(
@@ -97,7 +96,7 @@ async function getMarketsData(supabase: Awaited<ReturnType<typeof createClient>>
 
   return {
     stocks,
-    news: (newsRes.data ?? []) as MarketNews[],
+    news: (rowsOf("market_news", newsRes) ?? []) as MarketNews[],
   };
 }
 

@@ -1,34 +1,33 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
 import NewsInfiniteScroll from "./NewsInfiniteScroll";
 import { formatDateTime } from "@/lib/format-date";
 
 export const metadata: Metadata = { title: "News" };
 
 async function getNewsStats(supabase: Awaited<ReturnType<typeof createClient>>) {
-  try {
-    const [{ count: totalCount }, { count: nytCount }, { data: latestRow }] = await Promise.all([
-      supabase.from("news_articles").select("*", { count: "exact", head: true }),
-      supabase
-        .from("news_articles")
-        .select("*", { count: "exact", head: true })
-        .eq("source", "nyt"),
-      supabase
-        .from("news_articles")
-        .select("fetched_at")
-        .order("fetched_at", { ascending: false })
-        .limit(1)
-        .single(),
-    ]);
+  const [totalRes, nytRes, latestRes] = await Promise.all([
+    supabase.from("news_articles").select("*", { count: "exact", head: true }),
+    supabase
+      .from("news_articles")
+      .select("*", { count: "exact", head: true })
+      .eq("source", "nyt"),
+    supabase
+      .from("news_articles")
+      .select("fetched_at")
+      .order("fetched_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+  rowsOf("news_articles", totalRes);
+  rowsOf("news_articles", nytRes);
 
-    return {
-      total: totalCount ?? 0,
-      nyt: nytCount ?? 0,
-      lastSync: latestRow?.fetched_at ?? null,
-    };
-  } catch {
-    return { total: 0, nyt: 0, lastSync: null };
-  }
+  return {
+    total: totalRes.count ?? 0,
+    nyt: nytRes.count ?? 0,
+    lastSync: rowsOf("news_articles", latestRes)?.fetched_at ?? null,
+  };
 }
 
 export default async function NewsPage() {

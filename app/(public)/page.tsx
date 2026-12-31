@@ -2,6 +2,7 @@ import { ThumbImage } from "@/components/thumb-image";
 import { Fragment } from "react";
 import { getPodcastImages } from "@/lib/podcast-images";
 import { createClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
 import { getMiscContent } from "@/lib/misc-content";
 import { getAiSummaries } from "@/lib/ai-summary";
 import {
@@ -116,6 +117,8 @@ type LeagueSnapshot = {
   upcomingGames: ScoreRowType[];
   news: SportsNewsItem[];
   standings: StandingsGroup[];
+  /** The league's reads failed, as opposed to the league having nothing on. */
+  failed?: boolean;
 };
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -345,6 +348,16 @@ const TEAM_ABBREVS: Record<string, string> = {
 
 // ─── Data fetchers ────────────────────────────────────────────────────────────
 
+/** One card's data, or null when its read failed: that card says so and the rest of the board still draws. */
+async function attempt<T>(what: string, read: Promise<T>): Promise<T | null> {
+  try {
+    return await read;
+  } catch (e) {
+    console.error(`[home] ${what} failed:`, e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
 /** A core stocks row with its embedded quotes, as PostgREST returns it.
  *  market_cap is a BIGINT, which comes back as a string to avoid precision
  *  loss above 2^53 — see the normalisation in the mapper below. */
@@ -468,7 +481,7 @@ async function getFavoriteExtraStocks(
 ): Promise<QuoteRow[]> {
   if (tickers.length === 0) return [];
   try {
-    const { data } = await supabase
+    const res = await supabase
       .from("stocks")
       .select("ticker, name, asset_type, market_cap, stock_quotes(current_price, percent_change, quote_timestamp)")
       .in("ticker", tickers)
@@ -477,144 +490,125 @@ async function getFavoriteExtraStocks(
       .eq("asset_type", "stock")
       .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
       .limit(1, { referencedTable: "stock_quotes" });
-    return toQuoteRows(data as CoreAssetRow[] | null);
-  } catch {
+    return toQuoteRows(rowsOf("favorite stocks", res) as CoreAssetRow[] | null);
+  } catch (e) {
+    console.error("[home] favorite stocks failed:", e instanceof Error ? e.message : e);
     return [];
   }
 }
 
 async function getCoreAssetsByType(supabase: Awaited<ReturnType<typeof createClient>>) {
-  try {
-    const { data } = await supabase
-      .from("stocks")
-      .select("ticker, name, asset_type, market_cap, stock_quotes(current_price, percent_change, quote_timestamp)")
-      .eq("is_core", true)
-      .eq("is_active", true)
-      .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
-      .limit(1, { referencedTable: "stock_quotes" });
+  const res = await supabase
+    .from("stocks")
+    .select("ticker, name, asset_type, market_cap, stock_quotes(current_price, percent_change, quote_timestamp)")
+    .eq("is_core", true)
+    .eq("is_active", true)
+    .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
+    .limit(1, { referencedTable: "stock_quotes" });
 
-    const withQuote = toQuoteRows(data as CoreAssetRow[] | null);
+  const withQuote = toQuoteRows(rowsOf("stocks", res) as CoreAssetRow[] | null);
 
-    const byType = (type: string) =>
-      withQuote
-        .filter((r) => r.asset_type === type)
-        .filter((r) => !(type === "stock" && HOME_HIDDEN_STOCKS.has(r.ticker)))
-        .sort((a, b) => {
-          if (type === "stock") {
-            const pa = STOCK_TICKER_PRIORITY[a.ticker] ?? 99;
-            const pb = STOCK_TICKER_PRIORITY[b.ticker] ?? 99;
-            if (pa !== pb) return pa - pb;
-          }
-          return a.ticker.localeCompare(b.ticker);
-        });
+  const byType = (type: string) =>
+    withQuote
+      .filter((r) => r.asset_type === type)
+      .filter((r) => !(type === "stock" && HOME_HIDDEN_STOCKS.has(r.ticker)))
+      .sort((a, b) => {
+        if (type === "stock") {
+          const pa = STOCK_TICKER_PRIORITY[a.ticker] ?? 99;
+          const pb = STOCK_TICKER_PRIORITY[b.ticker] ?? 99;
+          if (pa !== pb) return pa - pb;
+        }
+        return a.ticker.localeCompare(b.ticker);
+      });
 
-    return {
-      stocks: byType("stock"),
-      etfs: byType("etf"),
-      forex: byType("forex"),
-      commodities: byType("commodity"),
-      crypto: byType("crypto"),
-      coreTickers: [...new Set(withQuote.map((r) => r.ticker))],
-    };
-  } catch {
-    return { stocks: [], etfs: [], forex: [], commodities: [], crypto: [], coreTickers: [] };
-  }
+  return {
+    stocks: byType("stock"),
+    etfs: byType("etf"),
+    forex: byType("forex"),
+    commodities: byType("commodity"),
+    crypto: byType("crypto"),
+    coreTickers: [...new Set(withQuote.map((r) => r.ticker))],
+  };
 }
 
 async function getCompanyNews(
   supabase: Awaited<ReturnType<typeof createClient>>,
   coreTickers: string[]
 ): Promise<CompanyNewsItem[]> {
-  try {
-    if (coreTickers.length > 0) {
-      const { data } = await supabase
-        .from("company_news")
-        .select("id, headline, url, source, published_at, related_tickers")
-        .overlaps("related_tickers", coreTickers)
-        .order("published_at", { ascending: false })
-        .limit(10);
-      if (data && data.length > 0) return data as CompanyNewsItem[];
-    }
-    const { data } = await supabase
+  if (coreTickers.length > 0) {
+    const res = await supabase
       .from("company_news")
       .select("id, headline, url, source, published_at, related_tickers")
+      .overlaps("related_tickers", coreTickers)
       .order("published_at", { ascending: false })
       .limit(10);
-    return (data ?? []) as CompanyNewsItem[];
-  } catch {
-    return [];
+    const data = rowsOf("company_news", res);
+    if (data && data.length > 0) return data as CompanyNewsItem[];
   }
+  const res = await supabase
+    .from("company_news")
+    .select("id, headline, url, source, published_at, related_tickers")
+    .order("published_at", { ascending: false })
+    .limit(10);
+  return (rowsOf("company_news", res) ?? []) as CompanyNewsItem[];
 }
 
 async function getCryptoHeadlines(supabase: Awaited<ReturnType<typeof createClient>>) {
-  try {
-    const { data } = await supabase
-      .from("market_news")
-      .select("id, headline, url, source, published_at")
-      .eq("category", "crypto")
-      .order("published_at", { ascending: false })
-      .limit(6);
-    return data ?? [];
-  } catch {
-    return [];
-  }
+  const res = await supabase
+    .from("market_news")
+    .select("id, headline, url, source, published_at")
+    .eq("category", "crypto")
+    .order("published_at", { ascending: false })
+    .limit(6);
+  return rowsOf("market_news", res) ?? [];
 }
 
 async function getMarketNews(supabase: Awaited<ReturnType<typeof createClient>>) {
-  try {
-    const { data } = await supabase
-      .from("market_news")
-      .select("id, headline, url, source, published_at, category")
-      .not("category", "eq", "crypto")
-      .order("published_at", { ascending: false })
-      .limit(10);
-    return data ?? [];
-  } catch {
-    return [];
-  }
+  const res = await supabase
+    .from("market_news")
+    .select("id, headline, url, source, published_at, category")
+    .not("category", "eq", "crypto")
+    .order("published_at", { ascending: false })
+    .limit(10);
+  return rowsOf("market_news", res) ?? [];
 }
 
 async function getAllNyt(
   supabase: Awaited<ReturnType<typeof createClient>>
 ): Promise<NyTimesArticle[]> {
-  try {
-    const { data } = await supabase
-      .from("news_articles")
-      .select("id, title, section, url, published_at")
-      .eq("source", "nyt")
-      .order("published_at", { ascending: false, nullsFirst: false })
-      .limit(100);
-    return (data ?? []) as NyTimesArticle[];
-  } catch {
-    return [];
-  }
+  const res = await supabase
+    .from("news_articles")
+    .select("id, title, section, url, published_at")
+    .eq("source", "nyt")
+    .order("published_at", { ascending: false, nullsFirst: false })
+    .limit(100);
+  return (rowsOf("news_articles", res) ?? []) as NyTimesArticle[];
 }
 
 async function getYouTubeVideos(supabase: Awaited<ReturnType<typeof createClient>>) {
-  try {
-    const { data } = await supabase
-      .from("youtube_videos")
-      .select("id, video_id, title, channel_title, view_count, thumbnail_url")
-      .order("view_count", { ascending: false })
-      .limit(10);
-    return data ?? [];
-  } catch {
-    return [];
-  }
+  const res = await supabase
+    .from("youtube_videos")
+    .select("id, video_id, title, channel_title, view_count, thumbnail_url")
+    .order("view_count", { ascending: false })
+    .limit(10);
+  return rowsOf("youtube_videos", res) ?? [];
 }
 
 async function getEconomicIndicators(
   supabase: Awaited<ReturnType<typeof createClient>>
 ): Promise<EconRow[]> {
-  try {
-    const latest = await readIndicators(
-      supabase,
-      Object.fromEntries(Object.keys(ECON_CONFIG).map((name) => [name, 1])),
-    );
-    return Object.values(latest).flat();
-  } catch {
-    return [];
-  }
+  const latest = await readIndicators(
+    supabase,
+    Object.fromEntries(Object.keys(ECON_CONFIG).map((name) => [name, 1])),
+  );
+  return Object.values(latest).flat();
+}
+
+const NO_LEAGUE: LeagueSnapshot = { league: null, recentGames: [], upcomingGames: [], news: [], standings: [] };
+
+/** getLeagueSnapshot, with a failure flagged so that league's card can say so. */
+async function leagueSnapshot(...args: Parameters<typeof getLeagueSnapshot>): Promise<LeagueSnapshot> {
+  return (await attempt(args[2], getLeagueSnapshot(...args))) ?? { ...NO_LEAGUE, failed: true };
 }
 
 async function getLeagueSnapshot(
@@ -628,77 +622,76 @@ async function getLeagueSnapshot(
   scoreLimit = 40,
   newsLimit = 4
 ): Promise<LeagueSnapshot> {
-  try {
-    const { data: leagueRow } = await supabase
+  const leagueRow = rowsOf(
+    "leagues",
+    await supabase
       .from("leagues")
       .select("id, sport, league, display_name, is_active")
       .eq("sport", sport)
       .eq("league", league)
-      .single();
+      .maybeSingle(),
+  );
 
-    if (!leagueRow) return { league: null, recentGames: [], upcomingGames: [], news: [], standings: [] };
+  if (!leagueRow) return NO_LEAGUE;
 
-    // Two windowed queries rather than one "latest N by game_date".
-    // Unwindowed, the newest rows are the furthest-FUTURE fixtures — once the
-    // season backfill loaded full schedules, every league's top rows were
-    // weeks out, so recentGames came back empty and the in-season check
-    // rejected every card. Anchoring each side on now() is immune to how much
-    // future schedule the table holds.
-    const SCORE_COLS =
-      "event_id, home_team, away_team, home_abbrev, away_abbrev, home_logo, away_logo, home_score, away_score, status, status_detail, game_date";
-    const nowIso = new Date().toISOString();
+  // Two windowed queries rather than one "latest N by game_date".
+  // Unwindowed, the newest rows are the furthest-FUTURE fixtures — once the
+  // season backfill loaded full schedules, every league's top rows were
+  // weeks out, so recentGames came back empty and the in-season check
+  // rejected every card. Anchoring each side on now() is immune to how much
+  // future schedule the table holds.
+  const SCORE_COLS =
+    "event_id, home_team, away_team, home_abbrev, away_abbrev, home_logo, away_logo, home_score, away_score, status, status_detail, game_date";
+  const nowIso = new Date().toISOString();
 
-    const STANDING_COLS =
-      "team_name, team_abbrev, logo, conference, division, wins, losses, ties, win_percent, games_behind, streak, playoff_seed, point_differential, points, rank, season";
+  const STANDING_COLS =
+    "team_name, team_abbrev, logo, conference, division, wins, losses, ties, win_percent, games_behind, streak, playoff_seed, point_differential, points, rank, season";
 
-    const [recentRes, upcomingRes, newsRes, standingsRes] = await Promise.all([
-      supabase
-        .from("sports_scores")
-        .select(SCORE_COLS)
-        .eq("league_id", leagueRow.id)
-        .lte("game_date", nowIso)
-        .order("game_date", { ascending: false })
-        .limit(scoreLimit),
-      supabase
-        .from("sports_scores")
-        .select(SCORE_COLS)
-        .eq("league_id", leagueRow.id)
-        .gt("game_date", nowIso)
-        .order("game_date", { ascending: true })
-        .limit(scoreLimit),
-      supabase
-        .from("sports_news")
-        .select("id, title, url, published_at, source")
-        .eq("league_id", leagueRow.id)
-        .order("published_at", { ascending: false })
-        .limit(newsLimit),
-      supabase
-        .from("sports_standings")
-        .select(STANDING_COLS)
-        .eq("league_id", leagueRow.id),
-    ]);
+  const [recentRes, upcomingRes, newsRes, standingsRes] = await Promise.all([
+    supabase
+      .from("sports_scores")
+      .select(SCORE_COLS)
+      .eq("league_id", leagueRow.id)
+      .lte("game_date", nowIso)
+      .order("game_date", { ascending: false })
+      .limit(scoreLimit),
+    supabase
+      .from("sports_scores")
+      .select(SCORE_COLS)
+      .eq("league_id", leagueRow.id)
+      .gt("game_date", nowIso)
+      .order("game_date", { ascending: true })
+      .limit(scoreLimit),
+    supabase
+      .from("sports_news")
+      .select("id, title, url, published_at, source")
+      .eq("league_id", leagueRow.id)
+      .order("published_at", { ascending: false })
+      .limit(newsLimit),
+    supabase
+      .from("sports_standings")
+      .select(STANDING_COLS)
+      .eq("league_id", leagueRow.id),
+  ]);
 
-    // A live game has a start time in the past, so it lands in recentGames.
-    const recentGames = (recentRes.data ?? []) as ScoreRowType[];
-    const upcomingGames = (upcomingRes.data ?? []) as ScoreRowType[];
-    const news = (newsRes.data ?? []) as SportsNewsItem[];
-    // Full groups, not yet capped to top N — this snapshot is fetched before
-    // the user's favorites are known (see below), and truncating here would
-    // permanently drop a followed team that sits outside a large league's
-    // (e.g. NCAAF's) top-N-per-conference cut. Capping happens at render time
-    // via `topNPerGroupWithFavorites`, once `favorites` is available.
-    const standings = groupStandings(latestSeasonOnly((standingsRes.data ?? []) as StandingRow[]));
+  // A live game has a start time in the past, so it lands in recentGames.
+  const recentGames = (rowsOf("sports_scores", recentRes) ?? []) as ScoreRowType[];
+  const upcomingGames = (rowsOf("sports_scores", upcomingRes) ?? []) as ScoreRowType[];
+  const news = (rowsOf("sports_news", newsRes) ?? []) as SportsNewsItem[];
+  // Full groups, not yet capped to top N — this snapshot is fetched before
+  // the user's favorites are known (see below), and truncating here would
+  // permanently drop a followed team that sits outside a large league's
+  // (e.g. NCAAF's) top-N-per-conference cut. Capping happens at render time
+  // via `topNPerGroupWithFavorites`, once `favorites` is available.
+  const standings = groupStandings(latestSeasonOnly((rowsOf("sports_standings", standingsRes) ?? []) as StandingRow[]));
 
-    return {
-      league: leagueRow as LeagueRow,
-      recentGames: leagueRow.is_active ? recentGames : [],
-      upcomingGames: leagueRow.is_active ? upcomingGames : [],
-      news,
-      standings: leagueRow.is_active ? standings : [],
-    };
-  } catch {
-    return { league: null, recentGames: [], upcomingGames: [], news: [], standings: [] };
-  }
+  return {
+    league: leagueRow as LeagueRow,
+    recentGames: leagueRow.is_active ? recentGames : [],
+    upcomingGames: leagueRow.is_active ? upcomingGames : [],
+    news,
+    standings: leagueRow.is_active ? standings : [],
+  };
 }
 
 // ─── Helper components ────────────────────────────────────────────────────────
@@ -1112,40 +1105,50 @@ function ScoreCell({
 export default async function CommandCenter() {
   const supabase = await createClient();
 
-  const assets = await getCoreAssetsByType(supabase);
+  const assetsRead = await attempt("stocks", getCoreAssetsByType(supabase));
+  const assets: Awaited<ReturnType<typeof getCoreAssetsByType>> = assetsRead ?? {
+    stocks: [], etfs: [], forex: [], commodities: [], crypto: [], coreTickers: [],
+  };
 
   const [
-    companyNews,
-    cryptoHeadlines,
-    marketNews,
-    nytAll,
-    youtubeVideos,
-    econIndicators,
+    companyNewsRead,
+    cryptoHeadlinesRead,
+    marketNewsRead,
+    nytRead,
+    youtubeRead,
+    econRead,
     misc,
     aiSummaries,
     nba, mlb, nfl, nhl, ncaab, ncaaf, wnba,
   ] = await Promise.all([
-    getCompanyNews(supabase, assets.coreTickers),
-    getCryptoHeadlines(supabase),
-    getMarketNews(supabase),
-    getAllNyt(supabase),
-    getYouTubeVideos(supabase),
-    getEconomicIndicators(supabase),
-    getMiscContent(supabase),
-    getAiSummaries(supabase),
-    getLeagueSnapshot(supabase, "basketball", "nba"),
-    getLeagueSnapshot(supabase, "baseball", "mlb"),
-    getLeagueSnapshot(supabase, "football", "nfl"),
-    getLeagueSnapshot(supabase, "hockey", "nhl"),
+    attempt("company news", getCompanyNews(supabase, assets.coreTickers)),
+    attempt("crypto news", getCryptoHeadlines(supabase)),
+    attempt("market news", getMarketNews(supabase)),
+    attempt("news", getAllNyt(supabase)),
+    attempt("videos", getYouTubeVideos(supabase)),
+    attempt("indicators", getEconomicIndicators(supabase)),
+    attempt("almanac", getMiscContent(supabase)),
+    attempt("briefings", getAiSummaries(supabase)),
+    leagueSnapshot(supabase, "basketball", "nba"),
+    leagueSnapshot(supabase, "baseball", "mlb"),
+    leagueSnapshot(supabase, "football", "nfl"),
+    leagueSnapshot(supabase, "hockey", "nhl"),
     // College leagues run 60-80+ games on their busiest single day (a full
     // FBS/FCS Saturday, a loaded November D1 slate) — the default 40-row
     // headroom didn't even cover that one day, let alone reach back far
     // enough for a favorited team's game on a lighter day (e.g. Friday CFB)
     // to survive the fetch at all.
-    getLeagueSnapshot(supabase, "basketball", "mens-college-basketball", 100),
-    getLeagueSnapshot(supabase, "football", "college-football", 100),
-    getLeagueSnapshot(supabase, "basketball", "wnba"),
+    leagueSnapshot(supabase, "basketball", "mens-college-basketball", 100),
+    leagueSnapshot(supabase, "football", "college-football", 100),
+    leagueSnapshot(supabase, "basketball", "wnba"),
   ]);
+
+  const companyNews = companyNewsRead ?? [];
+  const cryptoHeadlines = cryptoHeadlinesRead ?? [];
+  const marketNews = marketNewsRead ?? [];
+  const nytAll = nytRead ?? [];
+  const youtubeVideos = youtubeRead ?? [];
+  const econIndicators = econRead ?? [];
 
   // ── NYT digest: one top story per section — the single NYT card.
   // (The former US / World / Today cards duplicated these articles.)
@@ -1242,6 +1245,7 @@ export default async function CommandCenter() {
       supabase.from("watchlist_podcasts").select("show_id, name, image_url").eq("user_id", userId),
       getFavorites(supabase, userId),
     ]);
+    if (prefsRes.error) console.error("[home] layout read failed:", prefsRes.error.message);
     userOrder = prefsRes.data?.section_order ?? null;
     hiddenSections = prefsRes.data?.hidden_sections ?? [];
     favoritePodcastRows = favoritePodcastsRes.data ?? [];
@@ -1260,9 +1264,37 @@ export default async function CommandCenter() {
   //    news / sports (DEFAULT_HOME_ORDER).
   const cards: { section: HomeSectionKey; node: React.ReactNode }[] = [];
 
+  // A card whose read failed says so, rather than leaving the board as if there were nothing to show.
+  const MARKETS = "hsl(142 65% 42%)";
+  const failedCard = (section: HomeSectionKey, label: string, accent: string, href: string) =>
+    cards.push({ section, node: (
+      <CollapsibleCard label={label} accent={accent} href={href}>
+        <p className="px-2.5 py-3 text-[10px] font-mono text-muted-foreground">Couldn&apos;t Load</p>
+      </CollapsibleCard>
+    )});
+  if (!assetsRead) {
+    failedCard("stocks", "Stocks", MARKETS, "/markets");
+    failedCard("etfs", "ETFs", MARKETS, "/markets");
+    failedCard("forex", "ForEx", MARKETS, "/markets");
+    failedCard("commodities", "Commodities", "hsl(45 93% 47%)", "/markets");
+  }
+  if ((!assetsRead || !cryptoHeadlinesRead) && !hasCryptoQuotes && !hasCryptoHeadlines) {
+    failedCard("crypto", "Crypto", "hsl(45 93% 47%)", "/markets");
+  }
+  if (!companyNewsRead) failedCard("stock_news", "Stock News", MARKETS, "/markets");
+  if (!marketNewsRead) failedCard("market_news", "Market News", MARKETS, "/markets");
+  if (!econRead) failedCard("econ", "Economic Indicators", MARKETS, "/economy");
+  if (!nytRead) failedCard("nyt", "NYT — Top Stories", "hsl(220 90% 52%)", "/news");
+  if (!youtubeRead) failedCard("youtube", "YouTube", "hsl(0 72% 50%)", "/media");
+  if (!misc) failedCard("almanac", "Misc", MISC_ACCENT, "/misc");
+  if (!aiSummaries) failedCard("ai_day", "Summary of the Day", AI_ACCENT, "/summary");
+  for (const [key, snap] of Object.entries(sportsSnapshots)) {
+    if (snap.failed) failedCard("sports", SPORTS_LABEL[key], "hsl(25 95% 50%)", "/sports");
+  }
+
   // /summary is reached ONLY from these two cards — it is not in NAV_LINKS.
   // The compact rows clamp their text; the page carries it in full.
-  if (aiSummaries.day) {
+  if (aiSummaries?.day) {
     const dayRows = aiSummaries.day.yesterday.length + aiSummaries.day.today.length;
     cards.push({ section: "ai_day", node: (
       <CollapsibleCard label="Summary of the Day" accent={AI_ACCENT} href="/summary" count={dayRows}>
@@ -1271,7 +1303,7 @@ export default async function CommandCenter() {
     )});
   }
 
-  if (aiSummaries.week) {
+  if (aiSummaries?.week) {
     const weekRows = aiSummaries.week.sections.reduce(
       (n, s) => n + s.bullets.length + 1,
       0,
@@ -1292,7 +1324,7 @@ export default async function CommandCenter() {
     )});
   }
 
-  if (misc.weather.length > 0) {
+  if (misc && misc.weather.length > 0) {
     cards.push({ section: "weather", node: (
       <CollapsibleCard label="Weather" accent={MISC_ACCENT} href="/misc"
         count={misc.weather.length} summary={`${misc.weather.length} cities`}>
@@ -1301,7 +1333,7 @@ export default async function CommandCenter() {
     )});
   }
 
-  if (misc.holidays.length > 0) {
+  if (misc && misc.holidays.length > 0) {
     cards.push({ section: "calendar", node: (
       <CollapsibleCard label="Calendar" accent={MISC_ACCENT} href="/misc"
         count={misc.holidays.length} summary={`${misc.holidays.length} upcoming`}>
@@ -1310,7 +1342,7 @@ export default async function CommandCenter() {
     )});
   }
 
-  if (misc.country) {
+  if (misc?.country) {
     cards.push({ section: "country", node: (
       <CollapsibleCard label="Country of the Day" accent={MISC_ACCENT} href="/misc"
         summary={misc.country.name_common ?? undefined}>
@@ -1319,7 +1351,7 @@ export default async function CommandCenter() {
     )});
   }
 
-  if (misc.onThisDay.length > 0) {
+  if (misc && misc.onThisDay.length > 0) {
     cards.push({ section: "onthisday", node: (
       <CollapsibleCard label="On This Day" accent={MISC_ACCENT} href="/misc"
         count={Math.min(misc.onThisDay.length, 5)}>
@@ -1328,7 +1360,7 @@ export default async function CommandCenter() {
     )});
   }
 
-  if (misc.word || misc.wikipedia.length > 0 || misc.facts.length > 0) {
+  if (misc && (misc.word || misc.wikipedia.length > 0 || misc.facts.length > 0)) {
     const almanacCount =
       (misc.word ? 1 : 0) + misc.wikipedia.length + misc.facts.length;
     cards.push({ section: "almanac", node: (

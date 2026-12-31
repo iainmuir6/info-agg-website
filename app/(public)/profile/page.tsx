@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
 import { isSuperAdmin } from "@/lib/rbac";
 import { UpdatePasswordForm } from "@/components/update-password-form";
 import { UpdateDisplayNameForm } from "@/components/update-display-name-form";
@@ -82,14 +83,14 @@ export default async function ProfilePage() {
   let latestRun: EtlRun | null = null;
   if (admin) {
     /* eslint-disable @typescript-eslint/no-explicit-any */
-    const { data: r } = (await supabase
+    const r = rowsOf("etl_runs", (await supabase
       .from("etl_runs")
       .select(
         "id, status, tier, triggered_by, started_at, finished_at, duration_seconds, stats, errors, cleanup",
       )
       .order("started_at", { ascending: false })
       .limit(1)
-      .maybeSingle()) as { data: any };
+      .maybeSingle()) as { data: any; error: { message: string } | null });
     if (r) {
       latestRun = {
         id: r.id,
@@ -141,7 +142,7 @@ export default async function ProfilePage() {
     ]);
 
   /* eslint-disable @typescript-eslint/no-explicit-any */
-  const stocks: FavoriteStock[] = (watchlistStocksRes.data ?? []).map((row: any) => {
+  const stocks: FavoriteStock[] = (rowsOf("watchlist_stocks", watchlistStocksRes) ?? []).map((row: any) => {
     const quotes = (row.stocks?.stock_quotes ?? []).sort(
       (a: any, b: any) => new Date(b.quote_timestamp).getTime() - new Date(a.quote_timestamp).getTime()
     );
@@ -155,7 +156,7 @@ export default async function ProfilePage() {
     };
   });
 
-  const favoriteTeams: FavoriteTeamRow[] = (favoriteTeamsRes.data ?? []).map((row: any) => ({
+  const favoriteTeams: FavoriteTeamRow[] = (rowsOf("watchlist_teams", favoriteTeamsRes) ?? []).map((row: any) => ({
     id: row.id,
     team_name: row.team_name,
     league: row.leagues?.league ?? "",
@@ -206,7 +207,7 @@ export default async function ProfilePage() {
           <FavoritesPanel
             initialStocks={stocks}
             initialTeams={favoriteTeams}
-            initialPodcasts={watchlistPodcastsRes.data ?? []}
+            initialPodcasts={rowsOf("watchlist_podcasts", watchlistPodcastsRes) ?? []}
             initialTracked={trackedRes.error ? null : (trackedRes.count ?? 0)}
           />
 

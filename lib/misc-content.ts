@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
 import { demoWeather } from "@/lib/demo/weather";
 import { isDemoViewer } from "@/lib/demo/viewer";
 
@@ -176,17 +177,18 @@ export const WEATHER_ORDER = [
 /** The ('country','ranks') row is an ETL-side rank cache, not a card. */
 const RANKS_KEY = "ranks";
 
+/** Throws when the read fails, so a failure is never drawn as an empty page. */
 export async function getMiscContent(
   supabase?: Awaited<ReturnType<typeof createClient>>
 ): Promise<MiscContent> {
   const client = supabase ?? (await createClient());
   // A demo login (public demo video) sees stand-in cities: see lib/demo/weather.ts.
-  const [{ data }, demo] = await Promise.all([
+  const [res, demo] = await Promise.all([
     client.from("misc_content").select("kind, key, payload, fetched_at"),
     isDemoViewer(client),
   ]);
 
-  const rows = (data ?? []) as MiscRow[];
+  const rows = (rowsOf("misc_content", res) ?? []) as MiscRow[];
   const byKind = (kind: string) =>
     rows
       .filter((r) => r.kind === kind && r.key !== RANKS_KEY)

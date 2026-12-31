@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ThumbImage } from "@/components/thumb-image";
 import { createClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
 import {
   SPOTIFY_HOME_PLAYLISTS,
   SPOTIFY_EMBED_ALLOW,
@@ -28,13 +29,13 @@ type YouTubeVideo = {
 };
 
 async function getMediaData(supabase: Awaited<ReturnType<typeof createClient>>) {
-  const { data } = await supabase
+  const res = await supabase
     .from("youtube_videos")
     .select("id, video_id, title, channel_title, thumbnail_url, published_at, view_count, like_count, duration")
     .order("view_count", { ascending: false })
     .limit(30);
 
-  return { videos: (data ?? []) as YouTubeVideo[] };
+  return { videos: (rowsOf("youtube_videos", res) ?? []) as YouTubeVideo[] };
 }
 
 export default async function MediaPage() {
@@ -44,9 +45,12 @@ export default async function MediaPage() {
   const { data: claimsData } = await supabase.auth.getClaims();
   const signedIn = !!claimsData?.claims;
   const userId = claimsData?.claims?.sub as string | undefined;
-  const { data: favoriteRows } = signedIn
-    ? await supabase.from("watchlist_podcasts").select("show_id, name, image_url").eq("user_id", userId!)
-    : { data: null };
+  const favoriteRows = signedIn
+    ? rowsOf(
+        "watchlist_podcasts",
+        await supabase.from("watchlist_podcasts").select("show_id, name, image_url").eq("user_id", userId!),
+      )
+    : null;
   const podcasts = buildPodcastList(favoriteRows ?? []);
 
   const hasYouTube = videos.length > 0;

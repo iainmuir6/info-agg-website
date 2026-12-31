@@ -4,10 +4,11 @@ import { useEffect } from "react";
 
 export default function PublicError({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  /** Fetches the page again; `reset` would only redraw the failed one. */
+  retry: () => void;
 }) {
   useEffect(() => {
     console.error("Page error:", error);
@@ -27,7 +28,7 @@ export default function PublicError({
         again, or come back in a moment.
       </p>
       <button
-        onClick={reset}
+        onClick={() => retry()}
         className="text-[10px] font-mono tracking-widest uppercase border border-border px-4 py-2 hover:border-foreground transition-colors"
       >
         Try again

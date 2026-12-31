@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient, createStaticClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
 import { leagueBySlug, espnGameUrl, espnTeamUrl } from "@/lib/leagues";
 import { compactStatus, formatGameTime, gameState } from "@/lib/sports-status";
 import { FavoriteTeamButton } from "@/components/favorite-team-button";
@@ -60,11 +61,14 @@ export default async function TeamPage({
 
   const supabase = await createClient();
 
-  const { data: leagueRow } = await supabase
-    .from("leagues")
-    .select("id, sport, league, display_name")
-    .eq("league", meta.slug)
-    .maybeSingle();
+  const leagueRow = rowsOf(
+    "leagues",
+    await supabase
+      .from("leagues")
+      .select("id, sport, league, display_name")
+      .eq("league", meta.slug)
+      .maybeSingle(),
+  );
   if (!leagueRow) notFound();
 
   // Slugs are team abbreviations (e.g. /wnba/DAL). Legacy full-name links
@@ -102,8 +106,9 @@ export default async function TeamPage({
       .order("game_date", { ascending: false })
       .limit(400);
 
-  const { data: abbrevRows } = await byTeam().or(
-    `home_abbrev.eq.${slug},away_abbrev.eq.${slug}`,
+  const abbrevRows = rowsOf(
+    "sports_scores",
+    await byTeam().or(`home_abbrev.eq.${slug},away_abbrev.eq.${slug}`),
   );
 
   let all = (abbrevRows ?? []) as Score[];
@@ -114,7 +119,7 @@ export default async function TeamPage({
       byTeam().eq("home_team", raw),
       byTeam().eq("away_team", raw),
     ]);
-    all = [...((homeRes.data ?? []) as Score[]), ...((awayRes.data ?? []) as Score[])].sort(
+    all = [...((rowsOf("sports_scores", homeRes) ?? []) as Score[]), ...((rowsOf("sports_scores", awayRes) ?? []) as Score[])].sort(
       (a, b) => new Date(b.game_date ?? 0).getTime() - new Date(a.game_date ?? 0).getTime(),
     );
   }
@@ -203,12 +208,15 @@ export default async function TeamPage({
   const signedIn = !!claimsData?.claims;
   let initialFavorited = false;
   if (signedIn) {
-    const { data: fav } = await supabase
-      .from("watchlist_teams")
-      .select("id")
-      .eq("league_id", leagueRow.id)
-      .eq("team_name", teamName)
-      .maybeSingle();
+    const fav = rowsOf(
+      "watchlist_teams",
+      await supabase
+        .from("watchlist_teams")
+        .select("id")
+        .eq("league_id", leagueRow.id)
+        .eq("team_name", teamName)
+        .maybeSingle(),
+    );
     initialFavorited = !!fav;
   }
 

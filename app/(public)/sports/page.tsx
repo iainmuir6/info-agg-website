@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
 import { getFavorites, gameIsFavorite, byDayThenFavorites, teamKey } from "@/lib/favorites";
 import { leadingDaySlate, easternDay, formatDayKey, gameState } from "@/lib/sports-status";
 import { FavoriteStar } from "@/components/favorite-star";
@@ -82,7 +83,7 @@ async function getSportsData(supabase: Awaited<ReturnType<typeof createClient>>)
     .select("id, sport, league, display_name")
     .eq("is_active", true)
     .order("sport");
-  const leagues = (leaguesRes.data ?? []) as League[];
+  const leagues = (rowsOf("leagues", leaguesRes) ?? []) as League[];
 
   // Window around today, read per league and per side of now. One query over
   // every league ordered by game_date desc with a row limit filled up with the
@@ -130,8 +131,8 @@ async function getSportsData(supabase: Awaited<ReturnType<typeof createClient>>)
 
   return {
     leagues,
-    scores: perLeague.flatMap((r) => (r.data ?? []) as Score[]),
-    news: newsPerLeague.flatMap((r) => (r.data ?? []) as NewsItem[]),
+    scores: perLeague.flatMap((r) => (rowsOf("sports_scores", r) ?? []) as Score[]),
+    news: newsPerLeague.flatMap((r) => (rowsOf("sports_news", r) ?? []) as NewsItem[]),
   };
 }
 

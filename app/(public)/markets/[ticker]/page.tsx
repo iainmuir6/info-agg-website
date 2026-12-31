@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { StockChartPanel } from "@/components/stock-chart-panel";
@@ -57,11 +58,14 @@ export default async function StockDetailPage({
   const supabase = await createClient();
 
   // Fetch stock info
-  const { data: stock } = await supabase
-    .from("stocks")
-    .select("id, ticker, name, exchange, industry, asset_type, logo_url")
-    .eq("ticker", ticker)
-    .single();
+  const stock = rowsOf(
+    "stocks",
+    await supabase
+      .from("stocks")
+      .select("id, ticker, name, exchange, industry, asset_type, logo_url")
+      .eq("ticker", ticker)
+      .maybeSingle(),
+  );
 
   if (!stock) notFound();
 
@@ -91,12 +95,12 @@ export default async function StockDetailPage({
       .limit(20),
     signedIn
       ? supabase.from("watchlist_stocks").select("id").eq("stock_id", stock.id).maybeSingle()
-      : Promise.resolve({ data: null }),
+      : Promise.resolve({ data: null, error: null }),
   ]);
 
-  const quotes = latestPerDay(((quotesRes.data ?? []) as QuoteHistory[]).slice().reverse());
-  const news = (newsRes.data ?? []) as CompanyNews[];
-  const favorited = !!favoriteRes?.data;
+  const quotes = latestPerDay(((rowsOf("stock_quotes", quotesRes) ?? []) as QuoteHistory[]).slice().reverse());
+  const news = (rowsOf("company_news", newsRes) ?? []) as CompanyNews[];
+  const favorited = !!rowsOf("watchlist_stocks", favoriteRes);
 
   // Latest quote is the most recent (last in ascending array)
   const latest = quotes[quotes.length - 1] ?? null;

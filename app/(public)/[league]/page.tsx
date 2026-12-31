@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
 import { getFavorites, gameIsFavorite, favoritesFirst, byDayThenFavorites, teamKey } from "@/lib/favorites";
 import { FavoriteStar } from "@/components/favorite-star";
 import { LEAGUES, leagueBySlug, espnGameUrl } from "@/lib/leagues";
@@ -49,11 +50,14 @@ export default async function LeaguePage({
 
   const supabase = await createClient();
 
-  const { data: leagueRow } = await supabase
-    .from("leagues")
-    .select("id, sport, league, display_name")
-    .eq("league", meta.slug)
-    .maybeSingle();
+  const leagueRow = rowsOf(
+    "leagues",
+    await supabase
+      .from("leagues")
+      .select("id, sport, league, display_name")
+      .eq("league", meta.slug)
+      .maybeSingle(),
+  );
 
   if (!leagueRow) notFound();
 
@@ -94,11 +98,11 @@ export default async function LeaguePage({
       .eq("league_id", leagueRow.id),
   ]);
 
-  const played = (playedRes.data ?? []) as Score[];
-  const upcoming = (upcomingRes.data ?? []) as Score[];
-  const news = newsRes.data ?? [];
+  const played = (rowsOf("sports_scores", playedRes) ?? []) as Score[];
+  const upcoming = (rowsOf("sports_scores", upcomingRes) ?? []) as Score[];
+  const news = rowsOf("sports_news", newsRes) ?? [];
   const scores = [...played, ...upcoming];
-  const standingsGroups = groupStandings(latestSeasonOnly((standingsRes.data ?? []) as StandingRow[]));
+  const standingsGroups = groupStandings(latestSeasonOnly((rowsOf("sports_standings", standingsRes) ?? []) as StandingRow[]));
 
   // Scores = games that have actually been played or are in progress.
   // A game whose start time has passed but that ESPN still reports as
