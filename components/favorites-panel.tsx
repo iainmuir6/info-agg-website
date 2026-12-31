@@ -169,6 +169,19 @@ export function FavoritesPanel({
   const [query, setQuery] = useState("");
   const [stockHits, setStockHits] = useState<StockSearchHit[]>([]);
   const [tracked, setTracked] = useState<number | null>(initialTracked);
+  // The page is read again when the app is reopened (RefreshOnReturn): its new lists replace the ones on screen.
+  const [read, setRead] = useState({ initialStocks, initialTeams, initialPodcasts });
+  if (
+    read.initialStocks !== initialStocks ||
+    read.initialTeams !== initialTeams ||
+    read.initialPodcasts !== initialPodcasts
+  ) {
+    setRead({ initialStocks, initialTeams, initialPodcasts });
+    setStocks(initialStocks);
+    setTeams(initialTeams);
+    setPodcasts(initialPodcasts);
+    setTracked(initialTracked);
+  }
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchSeq = useRef(0);
   const [teamHits, setTeamHits] = useState<TeamResult[]>([]);
