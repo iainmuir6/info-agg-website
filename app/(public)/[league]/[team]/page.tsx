@@ -63,14 +63,15 @@ export default async function TeamPage({
 
   const supabase = await createClient();
 
-  const leagueRow = rowsOf(
-    "leagues",
-    await supabase
+  const [leagueRes, { data: claimsData }] = await Promise.all([
+    supabase
       .from("leagues")
       .select("id, sport, league, display_name")
       .eq("league", meta.slug)
       .maybeSingle(),
-  );
+    supabase.auth.getClaims(),
+  ]);
+  const leagueRow = rowsOf("leagues", leagueRes);
   if (!leagueRow) notFound();
 
   // Slugs are team abbreviations (e.g. /wnba/DAL). Legacy full-name links
@@ -213,7 +214,6 @@ export default async function TeamPage({
     .sort((a, b) => new Date(a.game_date ?? 0).getTime() - new Date(b.game_date ?? 0).getTime())
     .slice(0, 8);
 
-  const { data: claimsData } = await supabase.auth.getClaims();
   const signedIn = !!claimsData?.claims;
   let initialFavorited = false;
   if (signedIn) {

@@ -1095,17 +1095,49 @@ function ScoreCell({
   );
 }
 
+/** What the board needs to know about its reader: the saved layout, favorite podcasts and favorites. */
+async function getPersonal(supabase: Awaited<ReturnType<typeof createClient>>): Promise<{
+  signedIn: boolean;
+  userOrder: string[] | null;
+  hiddenSections: string[];
+  favoritePodcastRows: FavoritedPodcastRow[];
+  favorites: Favorites;
+}> {
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims) {
+    return { signedIn: false, userOrder: null, hiddenSections: [], favoritePodcastRows: [], favorites: NO_FAVORITES };
+  }
+  const userId = data.claims.sub as string;
+  const [prefsRes, favoritePodcastsRes, favorites] = await Promise.all([
+    supabase
+      .from("user_home_prefs")
+      .select("section_order, hidden_sections")
+      .eq("user_id", userId)
+      .maybeSingle(),
+    supabase.from("watchlist_podcasts").select("show_id, name, image_url").eq("user_id", userId),
+    getFavorites(supabase, userId),
+  ]);
+  if (prefsRes.error) console.error("[home] layout read failed:", prefsRes.error.message);
+  return {
+    signedIn: true,
+    userOrder: prefsRes.data?.section_order ?? null,
+    hiddenSections: prefsRes.data?.hidden_sections ?? [],
+    favoritePodcastRows: favoritePodcastsRes.data ?? [],
+    favorites,
+  };
+}
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default async function CommandCenter() {
   const supabase = await createClient();
 
-  const assetsRead = await attempt("stocks", getCoreAssetsByType(supabase));
-  const assets: Awaited<ReturnType<typeof getCoreAssetsByType>> = assetsRead ?? {
-    stocks: [], etfs: [], forex: [], commodities: [], crypto: [], coreTickers: [],
-  };
+  // Company news waits for the tickers; everything else starts at once.
+  const assetsPending = attempt("stocks", getCoreAssetsByType(supabase));
 
   const [
+    personal,
+    assetsRead,
     companyNewsRead,
     cryptoHeadlinesRead,
     marketNewsRead,
@@ -1116,7 +1148,9 @@ export default async function CommandCenter() {
     aiSummaries,
     nba, mlb, nfl, nhl, ncaab, ncaaf, wnba,
   ] = await Promise.all([
-    attempt("company news", getCompanyNews(supabase, assets.coreTickers)),
+    getPersonal(supabase),
+    assetsPending,
+    attempt("company news", assetsPending.then((a) => getCompanyNews(supabase, a?.coreTickers ?? []))),
     attempt("crypto news", getCryptoHeadlines(supabase)),
     attempt("market news", getMarketNews(supabase)),
     attempt("news", getAllNyt(supabase)),
@@ -1138,6 +1172,9 @@ export default async function CommandCenter() {
     leagueSnapshot(supabase, "basketball", "wnba"),
   ]);
 
+  const assets: Awaited<ReturnType<typeof getCoreAssetsByType>> = assetsRead ?? {
+    stocks: [], etfs: [], forex: [], commodities: [], crypto: [], coreTickers: [],
+  };
   const companyNews = companyNewsRead ?? [];
   const cryptoHeadlines = cryptoHeadlinesRead ?? [];
   const marketNews = marketNewsRead ?? [];
@@ -1223,29 +1260,7 @@ export default async function CommandCenter() {
   };
 
   // ── Personalization: section order + hidden sections ─────────────────────
-  const { data: pageClaims } = await supabase.auth.getClaims();
-  const signedIn = !!pageClaims?.claims;
-  let userOrder: string[] | null = null;
-  let hiddenSections: string[] = [];
-  let favoritePodcastRows: FavoritedPodcastRow[] = [];
-  let favorites: Favorites = NO_FAVORITES;
-  if (pageClaims?.claims) {
-    const userId = pageClaims.claims.sub as string;
-    const [prefsRes, favoritePodcastsRes, favoritesRes] = await Promise.all([
-      supabase
-        .from("user_home_prefs")
-        .select("section_order, hidden_sections")
-        .eq("user_id", userId)
-        .maybeSingle(),
-      supabase.from("watchlist_podcasts").select("show_id, name, image_url").eq("user_id", userId),
-      getFavorites(supabase, userId),
-    ]);
-    if (prefsRes.error) console.error("[home] layout read failed:", prefsRes.error.message);
-    userOrder = prefsRes.data?.section_order ?? null;
-    hiddenSections = prefsRes.data?.hidden_sections ?? [];
-    favoritePodcastRows = favoritePodcastsRes.data ?? [];
-    favorites = favoritesRes;
-  }
+  const { signedIn, userOrder, hiddenSections, favoritePodcastRows, favorites } = personal;
 
   // The viewer's favorited non-basket stocks (e.g. ANT) join the Stocks panel; TickerGrid pins favorites first.
   const extraStocks = await getFavoriteExtraStocks(
