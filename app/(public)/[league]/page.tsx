@@ -129,7 +129,9 @@ export default async function LeaguePage({
     supabase
       .from("sports_standings")
       .select(STANDING_COLS)
-      .eq("league_id", leagueRow.id),
+      .eq("league_id", leagueRow.id)
+      // Every season is kept and a read stops at 1000 rows: the current one first.
+      .order("season", { ascending: false, nullsFirst: false }),
   ]);
 
   const games = (res: Parameters<typeof rowsOf>[1]) => (rowsOf("sports_scores", res) ?? []) as Score[];
