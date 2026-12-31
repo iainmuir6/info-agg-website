@@ -31,6 +31,8 @@ export function EtlRunBreakdown({
   const otherErrors = Object.entries(run.domains)
     .filter(([key]) => !known.includes(key))
     .flatMap(([key, d]) => [...(d.error ? [d.error] : []), ...d.errors].map((e) => `${key}: ${e}`));
+  // Results are stored when a run ends, so until then a part with none is still running, not left out.
+  const running = run.status === "running";
   const notRun = DOMAIN_ORDER.filter((key) => !run.domains[key]);
 
   return (
@@ -107,7 +109,7 @@ export function EtlRunBreakdown({
       {notRun.length > 0 && (
         <div className="px-3 py-1.5">
           <span className="text-[10px] font-mono text-muted-foreground">
-            Out of scope for this run:{" "}
+            {running ? "Running:" : "Out of scope for this run:"}{" "}
             <span className="uppercase tracking-wider">{notRun.join(" · ")}</span>
           </span>
         </div>
@@ -117,7 +119,9 @@ export function EtlRunBreakdown({
         <span className="text-[10px] font-mono text-muted-foreground tracking-wider uppercase">
           {run.errors.length
             ? `${run.errors.length} error${run.errors.length === 1 ? "" : "s"} recorded`
-            : "No errors recorded"}
+            : running
+              ? null
+              : "No errors recorded"}
         </span>
         {run.cleanupTotal != null && (
           <span className="text-[10px] font-mono text-muted-foreground">
