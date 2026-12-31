@@ -236,6 +236,10 @@ export function TickerHoverChart({
       className={`tap-row ${wrapperClassName ?? "relative inline-flex items-center"}`}
       onMouseEnter={show}
       onMouseLeave={hide}
+      // The popup is a child here in React's eyes, so coming back from it onto the ticker is no `mouseenter`; `mouseover`
+      // still fires, after the popup's leave, and calls off the close that leave began.
+      onMouseOver={cancelClose}
+      data-chart-open={open || undefined}
       onFocus={() => {
         if (
           typeof window !== "undefined" &&

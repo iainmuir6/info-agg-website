@@ -149,7 +149,8 @@
   animation: slide-in-right 0.3s ease-out both;
 }
 
-/* Pause scroll on hover, or while the keyboard is on one of its links */
+/* Pause scroll on hover, while the keyboard is on one of its links, or while one of its charts is open */
+.pause-on-hover:has([data-chart-open]) .animate-ticker,
 .pause-on-hover:focus-within .animate-ticker,
 .pause-on-hover:hover .animate-scroll-left,
 .pause-on-hover:hover .animate-scroll-right,
