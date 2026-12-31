@@ -386,6 +386,8 @@ All tables live in the `info_agg` schema. Apply migrations in order:
    the ETL's own rule (see `news/` above). No schema change; run it after that ETL code is live.
 17. `17_tracked_stocks_per_person.sql` — `track_and_favorite` also holds each person to 3 tracked stocks
    (`TRACKED_STOCKS_PER_PERSON`), so one account can't take all 10 slots.
+18. `18_watchlist_stocks_no_update.sql` — takes UPDATE on `watchlist_stocks` away from `authenticated`: favorites
+   are only added or removed, so a favorite can't be repointed to dodge the per-person limit.
 
 > This Supabase project is shared with other apps, separated by schema. Keep `info_agg` migrations
 > scoped to `info_agg` — do not modify `public` or another app's schema from this repo.
