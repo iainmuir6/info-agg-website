@@ -196,8 +196,10 @@ def _ensure_country_ranks(
     Ranking needs every country, which costs 3 paginated requests against a
     budget measured per MONTH. Population and area rankings do not move on a
     daily timescale, so this is cached and refreshed monthly — about 3
-    requests a month rather than 90.
+    requests a month rather than 90. When the refresh fails, the last stored
+    ranks stay in use and the next run tries again.
     """
+    stored: Optional[Dict[str, Any]] = None
     try:
         res = (
             supabase.table('misc_content')
@@ -214,12 +216,17 @@ def _ensure_country_ranks(
             )
             age = datetime.now(timezone.utc) - fetched.astimezone(timezone.utc)
             payload = rows[0].get('payload') or {}
-            if age.days < RANKS_MAX_AGE_DAYS and payload.get('population'):
-                return payload
+            if payload.get('population'):
+                if age.days < RANKS_MAX_AGE_DAYS:
+                    return payload
+                stored = payload
     except Exception as e:
         print(f"Could not read country ranks: {e}")
 
     everyone = fetch_all_countries()
+    if not everyone and stored:
+        stats['notes'].append('Country ranks not refreshed — last stored ranks kept')
+        return stored
     if not everyone:
         stats['notes'].append('Country ranks unavailable — ranks omitted')
         return None
