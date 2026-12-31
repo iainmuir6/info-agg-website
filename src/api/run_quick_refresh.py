@@ -41,6 +41,7 @@ from etl_lib import (
 from run_etl import (
     market_universe,
     load_stock_ids,
+    sync_core_marks,
     get_supabase_client,
     run_news_etl,
     _sports_outcome,
@@ -162,6 +163,7 @@ def run_quick_markets_etl(supabase, include_fmp_quotes: bool) -> Dict[str, Any]:
     # (same pattern as run_etl — concurrent per-thread lookups through the
     # shared client intermittently failed, e.g. TLT/XRP/EURUSD).
     stock_id_map = load_stock_ids(supabase, tickers, asset_type_map, total_stats['errors'])
+    sync_core_marks(supabase, total_stats['errors'])
 
     def _fetch_ticker(ticker: str) -> tuple:
         at = asset_type_map.get(ticker, 'stock')

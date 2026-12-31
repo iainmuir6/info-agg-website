@@ -208,6 +208,35 @@ def load_stock_ids(
     return ids
 
 
+def sync_core_marks(supabase: Client, errors: List[str]) -> None:
+    """Make stocks.is_core say what baskets.json says, both ways.
+
+    load_stock_ids only marks the rows it creates, so a ticker that already had
+    a row (someone tracked it first) kept is_core = false after joining a
+    basket, and one taken out kept true. Writes only the rows that differ.
+    """
+    basket = set(classify_tickers(load_baskets()))
+    if not basket:
+        return
+    try:
+        rows = db_call(
+            lambda: supabase.table('stocks').select('ticker,is_core')
+            .or_(f"is_core.eq.true,ticker.in.({','.join(sorted(basket))})").execute(),
+            'stocks core marks',
+        ).data or []
+        for mark in (True, False):
+            wrong = [r['ticker'] for r in rows
+                     if (r['ticker'] in basket) is mark and bool(r['is_core']) is not mark]
+            if wrong:
+                db_call(
+                    lambda: supabase.table('stocks').update({'is_core': mark})
+                    .in_('ticker', wrong).execute(),
+                    'stocks core marks',
+                )
+    except Exception as e:
+        errors.append(f"could not match core marks to baskets.json: {redact_secrets(str(e))}")
+
+
 def get_supabase_client() -> Client:
     supabase_url = os.getenv('NEXT_PUBLIC_SUPABASE_URL')
     supabase_key = os.getenv('SUPABASE_SERVICE_ROLE_KEY')
@@ -309,6 +338,7 @@ def run_markets_etl(
         # Pre-load all stock IDs in one query so threads make zero DB calls
         stock_id_map = load_stock_ids(
             supabase, watchlist, asset_type_map, total_stats['errors'])
+        sync_core_marks(supabase, total_stats['errors'])
 
         def _fetch_ticker(ticker: str) -> tuple:
             if run_deadline.expired():

@@ -156,6 +156,27 @@ class LoadStockIdsTest(unittest.TestCase):
         self.assertEqual(len(errors), 1)
 
 
+class SyncCoreMarksTest(unittest.TestCase):
+    def _run(self, rows):
+        sb = mock.MagicMock()
+        table = sb.table.return_value
+        table.select.return_value.or_.return_value.execute.return_value = mock.Mock(data=rows)
+        errors = []
+        with mock.patch.object(run_etl, 'load_baskets', return_value=BASKETS):
+            run_etl.sync_core_marks(sb, errors)
+        self.assertEqual(errors, [])
+        writes = [c.args[0]['is_core'] for c in table.update.call_args_list]
+        return list(zip(writes, [c.args[1] for c in table.update.return_value.in_.call_args_list]))
+
+    def test_matching_marks_write_nothing(self):
+        self.assertEqual(self._run([{'ticker': 'SPY', 'is_core': True}]), [])
+
+    def test_both_directions_change_only_what_differs(self):
+        rows = [{'ticker': 'SPY', 'is_core': True}, {'ticker': 'SPCX', 'is_core': False},
+                {'ticker': 'GONE', 'is_core': True}]
+        self.assertEqual(self._run(rows), [(True, ['SPCX']), (False, ['GONE'])])
+
+
 class CapParityTest(unittest.TestCase):
     def test_cap_matches_sql_and_ts(self):
         root = Path(_API_DIR).parent.parent
