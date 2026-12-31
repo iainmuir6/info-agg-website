@@ -9,6 +9,7 @@ import { FavoriteTeamButton } from "@/components/favorite-team-button";
 import { GameResultsChart, type GameResultBar } from "@/components/game-results-chart";
 import { formatDate } from "@/lib/format-date";
 import { UP_TEXT } from "@/lib/contrast";
+import { counted } from "@/lib/count";
 
 type Score = {
   id: string;
@@ -370,7 +371,7 @@ export default async function TeamPage({
           {results.length > 0 && (
             <section className="min-w-0">
               <p className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mb-2">
-                Recent Results — {results.length} games
+                Recent Results — {counted(results.length, "game")}
               </p>
               {/* Grid keeps a full schedule compact instead of one row per game */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-border border border-border">

@@ -10,6 +10,7 @@ import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameState, s
 import { latestSeasonOnly, groupStandings, type StandingRow } from "@/lib/standings";
 import { formatDate } from "@/lib/format-date";
 import { UP_TEXT } from "@/lib/contrast";
+import { counted } from "@/lib/count";
 
 // Top-level league routes: /nba, /wnba, /mlb … Static routes (/news, /markets,
 // /economy …) take precedence over this dynamic segment; anything not in the
@@ -264,7 +265,7 @@ export default async function LeaguePage({
           </h1>
           <div className="flex items-center gap-3">
             <span className="text-xs font-mono text-muted-foreground">
-              {finished.length + schedule.length} games · {news.length} articles
+              {counted(finished.length + schedule.length, "game")} · {counted(news.length, "article")}
             </span>
             <a
               href={`https://www.espn.com/${meta.espn}/`}

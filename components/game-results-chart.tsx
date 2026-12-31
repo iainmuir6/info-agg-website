@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { APP_TIME_ZONE } from "@/lib/format-date";
 import { GOLD_TEXT, UP_TEXT } from "@/lib/contrast";
+import { counted } from "@/lib/count";
 
 export type GameResultBar = {
   id: string;
@@ -121,7 +122,7 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
           <span className="[@media(hover:none)]:hidden"> · hover for detail · click for box score</span> · grouped by month
         </p>
         <p className="text-[9px] font-mono text-muted-foreground ml-auto tabular-nums">
-          {games.length} games · {record.w}–{record.l}
+          {counted(games.length, "game")} · {record.w}–{record.l}
           {record.t > 0 ? `–${record.t}` : ""}
         </p>
       </div>

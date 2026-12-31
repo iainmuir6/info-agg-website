@@ -13,6 +13,7 @@ import { buildPodcastList } from "@/lib/podcast-list";
 import { FavoritePodcastButton } from "@/components/favorite-podcast-button";
 import { CollapsibleSection } from "@/components/collapsible-section";
 import { formatDuration, formatViews, hoursAgo, VIDEO_FRESH_H } from "@/lib/media-format";
+import { counted } from "@/lib/count";
 
 export const metadata: Metadata = { title: "Media" };
 
@@ -70,7 +71,7 @@ export default async function MediaPage() {
             <span style={{ color: "hsl(340 78% 50%)" }}>◎</span> MEDIA
           </h1>
           <span className="text-xs font-mono text-muted-foreground">
-            {videos.length} videos
+            {counted(videos.length, "video")}
           </span>
         </div>
         <p className="text-xs font-mono text-muted-foreground mt-1 tracking-wider">
@@ -96,7 +97,7 @@ export default async function MediaPage() {
             <CollapsibleSection
               title="▶ YouTube — Trending"
               accent="hsl(0 72% 50%)"
-              meta={`${videos.length} videos`}
+              meta={counted(videos.length, "video")}
             >
               <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {videos.map((v) => {
@@ -155,7 +156,7 @@ export default async function MediaPage() {
           <CollapsibleSection
             title="🎙 Top Podcasts"
             accent="hsl(142 65% 42%)"
-            meta={`${podcasts.length} shows`}
+            meta={counted(podcasts.length, "show")}
           >
             <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {podcasts.map((p) => (

@@ -8,6 +8,7 @@ import Link from "next/link";
 import { formatDate, formatTime } from "@/lib/format-date";
 import { changeColor, formatPercent, formatPrice, isStockOrFund } from "@/lib/price";
 import { UP_TEXT } from "@/lib/contrast";
+import { counted } from "@/lib/count";
 
 export const metadata: Metadata = { title: "Markets" };
 
@@ -139,7 +140,7 @@ export default async function MarketsPage() {
             <span style={{ color: "hsl(142 65% 42%)" }}>◆</span> MARKETS
           </h1>
           <span className="text-xs font-mono text-muted-foreground">
-            {stocks.filter((s) => isStockOrFund(s.asset_type)).length} stocks tracked
+            {counted(stocks.filter((s) => isStockOrFund(s.asset_type)).length, "stock")} tracked
           </span>
         </div>
         <p className="text-xs font-mono text-muted-foreground mt-1 tracking-wider">
@@ -297,7 +298,7 @@ export default async function MarketsPage() {
           {news.length > 0 && (
             <div>
               <p className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mb-3">
-                Market News — {news.length} articles
+                Market News — {counted(news.length, "article")}
               </p>
               <div className="space-y-px bg-border">
                 {news.map((article) => (

@@ -10,6 +10,7 @@ import { teamNickname } from "@/lib/sports-status";
 import { espnGameUrl } from "@/lib/leagues";
 import { APP_TIME_ZONE, formatWeekdayDateTime, formatDate as formatDateShort } from "@/lib/format-date";
 import { accentText } from "@/lib/contrast";
+import { counted } from "@/lib/count";
 
 export const metadata: Metadata = { title: "Sports" };
 
@@ -174,7 +175,7 @@ export default async function SportsPage() {
             <span style={{ color: "hsl(25 95% 50%)" }}>◉</span> SPORTS
           </h1>
           <span className="text-xs font-mono text-muted-foreground">
-            {scores.length} games
+            {counted(scores.length, "game")}
           </span>
         </div>
         <p className="text-xs font-mono text-muted-foreground mt-1 tracking-wider">
@@ -262,7 +263,7 @@ export default async function SportsPage() {
                     {league.display_name}
                   </Link>
                   <span className="text-[10px] font-mono text-muted-foreground">
-                    {leagueScores.length} games
+                    {counted(leagueScores.length, "game")}
                   </span>
                 </div>
 
@@ -273,7 +274,7 @@ export default async function SportsPage() {
                       <p className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mb-3">
                         Scores
                         <span className="normal-case tracking-normal text-muted-foreground/70">
-                          {playedDay ? ` · ${playedDay} · ${played.length} games` : ` · ${played.length} games`}
+                          {playedDay ? ` · ${playedDay} · ${counted(played.length, "game")}` : ` · ${counted(played.length, "game")}`}
                         </span>
                       </p>
                       <div className="space-y-2">
@@ -371,7 +372,7 @@ export default async function SportsPage() {
                       <p className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mb-3">
                         Schedule
                         <span className="normal-case tracking-normal text-muted-foreground/70">
-                          {scheduledDay ? ` · ${scheduledDay} · ${scheduled.length} games` : ` · ${scheduled.length} games`}
+                          {scheduledDay ? ` · ${scheduledDay} · ${counted(scheduled.length, "game")}` : ` · ${counted(scheduled.length, "game")}`}
                         </span>
                       </p>
                       <div className="space-y-2">

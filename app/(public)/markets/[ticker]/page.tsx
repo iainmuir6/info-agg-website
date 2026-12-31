@@ -9,6 +9,7 @@ import { FavoriteStockButton } from "@/components/favorite-stock-button";
 import { formatDateTime, formatQuoteAsOf, formatQuoteDay } from "@/lib/format-date";
 import { latestPerDay } from "@/lib/quotes";
 import { NO_VALUE, changeColor, formatPercent, formatPrice, priceDigits, quoteNumber } from "@/lib/price";
+import { counted } from "@/lib/count";
 
 /** A company_news row, matching the select list in the query above. */
 type CompanyNews = {
@@ -226,7 +227,7 @@ export default async function StockDetailPage({
         {quotes.length > 0 && (
           <div className="min-w-0 flex flex-col min-h-0 h-[360px] sm:h-[420px] lg:h-auto">
             <p className="text-[9px] font-mono tracking-widest text-muted-foreground uppercase mb-1.5 shrink-0">
-              Quote History — {quotes.length} entries
+              Quote History — {counted(quotes.length, "entry", "entries")}
             </p>
             <div className="border border-border flex flex-col flex-1 min-h-0">
               <div className="grid grid-cols-6 gap-px bg-border shrink-0">
@@ -295,7 +296,7 @@ export default async function StockDetailPage({
       {news.length > 0 && (
         <div>
           <p className="text-[9px] font-mono tracking-widest text-muted-foreground uppercase mb-1.5">
-            Related News — {news.length} articles
+            Related News — {counted(news.length, "article")}
           </p>
           <div className="space-y-px bg-border">
             {news.slice(0, 8).map((article) => (
