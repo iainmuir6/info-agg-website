@@ -16,12 +16,7 @@ import { ScrollChrome } from "@/components/shell/scroll-chrome";
 import { HeaderHeight } from "@/components/shell/header-height";
 import { MastheadMark } from "@/components/shell/masthead-mark";
 import "../back-menu.css";
-import {
-  normalizeSportsRows,
-  type SportsTickerItem,
-  SPORTS_TICKER_SELECT,
-  sportsTickerWindow,
-} from "@/lib/sports-ticker";
+import { readSportsTicker, type SportsTickerItem } from "@/lib/sports-ticker";
 import {
   normalizeTickerRows,
   TICKER_MAG7,
@@ -68,21 +63,13 @@ const getTickerItems = unstable_cache(
 const getSportsTickerItems = unstable_cache(
   async (): Promise<SportsTickerItem[]> => {
     try {
-      const supabase = createStaticClient();
-      const { from, to } = sportsTickerWindow();
-      const { data } = await supabase
-        .from("sports_scores")
-        .select(SPORTS_TICKER_SELECT)
-        .gte("game_date", from)
-        .lte("game_date", to)
-        .order("game_date", { ascending: false })
-        .limit(30);
-      return normalizeSportsRows(data ?? []);
-    } catch {
+      return await readSportsTicker(createStaticClient());
+    } catch (e) {
+      console.error("[ticker] sports read failed:", e instanceof Error ? e.message : e);
       return [];
     }
   },
-  ["sports-ticker-items-v2"],
+  ["sports-ticker-items-v3"],
   { tags: ["etl-data"], revalidate: 120 },
 );
 

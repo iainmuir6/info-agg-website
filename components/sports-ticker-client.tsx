@@ -4,13 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { TickerShell } from "@/components/ticker-shell";
-import {
-  normalizeSportsRows,
-  SPORTS_TICKER_SELECT,
-  sportsTickerWindow,
-  type SportsTickerItem,
-  type SportsSide as Side,
-} from "@/lib/sports-ticker";
+import { readSportsTicker, type SportsTickerItem, type SportsSide as Side } from "@/lib/sports-ticker";
 
 export type { SportsTickerItem };
 
@@ -46,16 +40,7 @@ export function SportsTickerClient({ items: initialItems }: { items: SportsTicke
   const refresh = useCallback(async () => {
     if (document.visibilityState !== "visible") return;
     try {
-      const supabase = createClient();
-      const { from, to } = sportsTickerWindow();
-      const { data } = await supabase
-        .from("sports_scores")
-        .select(SPORTS_TICKER_SELECT)
-        .gte("game_date", from)
-        .lte("game_date", to)
-        .order("game_date", { ascending: false })
-        .limit(30);
-      const next = normalizeSportsRows(data ?? []);
+      const next = await readSportsTicker(createClient());
       if (next.length > 0) setItems(next);
     } catch {
       // keep the last good snapshot
