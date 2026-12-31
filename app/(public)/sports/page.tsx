@@ -4,6 +4,7 @@ import { rowsOf } from "@/lib/supabase/read";
 import { getFavorites, gameIsFavorite, byDayThenFavorites, teamKey } from "@/lib/favorites";
 import { leadingDaySlate, easternDay, formatDayKey, gameState } from "@/lib/sports-status";
 import { FavoriteStar } from "@/components/favorite-star";
+import { ThumbImage } from "@/components/thumb-image";
 import Link from "next/link";
 import { teamNickname } from "@/lib/sports-status";
 import { espnGameUrl } from "@/lib/leagues";
@@ -435,16 +436,10 @@ export default async function SportsPage() {
                             rel="noopener noreferrer"
                             className="flex gap-3 group hover:bg-secondary -mx-2 px-2 py-1.5 transition-colors"
                           >
-                            {article.image_url && (
-                              <div className="w-14 h-10 shrink-0 overflow-hidden">
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                  src={article.image_url}
-                                  alt=""
-                                  className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all"
-                                />
-                              </div>
-                            )}
+                            <ThumbImage
+                              src={article.image_url}
+                              className="w-14 h-10 shrink-0 object-cover grayscale group-hover:grayscale-0 transition-all"
+                            />
                             <div className="min-w-0">
                               <p className="text-xs font-medium leading-snug line-clamp-2 group-hover:underline">
                                 {article.title}

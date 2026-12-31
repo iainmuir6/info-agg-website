@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { APP_TIME_ZONE } from "@/lib/format-date";
 import { olderThanNullsLast } from "@/lib/scroll/keyset";
+import { ThumbImage } from "@/components/thumb-image";
 import { TAP_Y } from "@/components/tap-area";
 
 type Article = {
@@ -226,22 +227,17 @@ export default function NewsInfiniteScroll() {
                 className="flex items-stretch gap-0 hover:bg-secondary transition-colors"
               >
                 {/* Article image */}
-                {article.image_url ? (
-                  <div className="w-24 h-20 shrink-0 overflow-hidden border-r border-border">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={article.image_url}
-                      alt=""
-                      className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-300"
-                    />
-                  </div>
-                ) : (
-                  <div className="w-24 h-20 shrink-0 border-r border-border flex items-center justify-center">
-                    <span className="text-[10px] font-mono text-muted-foreground/30 uppercase">
-                      {article.source}
-                    </span>
-                  </div>
-                )}
+                <div className="w-24 h-20 shrink-0 overflow-hidden border-r border-border flex items-center justify-center">
+                  <ThumbImage
+                    src={article.image_url}
+                    className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-300"
+                    fallback={
+                      <span className="text-[10px] font-mono text-muted-foreground/30 uppercase">
+                        {article.source}
+                      </span>
+                    }
+                  />
+                </div>
 
                 {/* Content */}
                 <div className="flex-1 p-4 min-w-0 flex flex-col justify-center">

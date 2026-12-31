@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { rowsOf } from "@/lib/supabase/read";
 import { getFavorites, favoritesFirst } from "@/lib/favorites";
 import { FavoriteStar } from "@/components/favorite-star";
+import { ThumbImage } from "@/components/thumb-image";
 import Link from "next/link";
 import { formatDate, formatTime } from "@/lib/format-date";
 
@@ -309,25 +310,20 @@ export default async function MarketsPage() {
                     key={article.id}
                     className="relative bg-background flex gap-0 hover:bg-secondary transition-colors group"
                   >
-                    {article.image_url ? (
-                      <div className="w-20 h-16 shrink-0 overflow-hidden border-r border-border">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={article.image_url}
-                          alt=""
-                          className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all"
-                        />
-                      </div>
-                    ) : (
-                      <div className="w-20 h-16 shrink-0 border-r border-border flex items-center justify-center">
-                        <span
-                          className="text-xs font-mono"
-                          style={{ color: "hsl(142 65% 42%)" }}
-                        >
-                          ◆
-                        </span>
-                      </div>
-                    )}
+                    <div className="w-20 h-16 shrink-0 overflow-hidden border-r border-border flex items-center justify-center">
+                      <ThumbImage
+                        src={article.image_url}
+                        className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all"
+                        fallback={
+                          <span
+                            className="text-xs font-mono"
+                            style={{ color: "hsl(142 65% 42%)" }}
+                          >
+                            ◆
+                          </span>
+                        }
+                      />
+                    </div>
                     <div className="flex-1 px-4 py-3 min-w-0">
                       <div className="flex items-center gap-2 mb-1">
                         <span

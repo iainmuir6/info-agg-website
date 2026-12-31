@@ -1799,17 +1799,13 @@ export default async function CommandCenter() {
             key={p.showId}
             className="relative flex items-center gap-2 px-2 py-1 max-sm:min-h-11 border-b border-border last:border-0 hover:bg-secondary/50 transition-colors group"
           >
-            {(p.imageUrl ?? podcastImages[p.showId]) ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={p.imageUrl ?? podcastImages[p.showId]}
-                alt=""
-                loading="lazy"
-                className="w-5 h-5 shrink-0 object-cover border border-border"
-              />
-            ) : (
-              <span className="w-5 h-5 shrink-0 flex items-center justify-center text-[10px]" style={{ color: "hsl(340 78% 50%)" }}>🎙</span>
-            )}
+            <ThumbImage
+              src={p.imageUrl ?? podcastImages[p.showId]}
+              className="w-5 h-5 shrink-0 object-cover border border-border"
+              fallback={
+                <span className="w-5 h-5 shrink-0 flex items-center justify-center text-[10px]" style={{ color: "hsl(340 78% 50%)" }}>🎙</span>
+              }
+            />
             <a
               href={`https://open.spotify.com/show/${p.showId}`}
               target="_blank"
