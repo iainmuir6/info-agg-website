@@ -1,3 +1,4 @@
+import { accentText } from "@/lib/contrast";
 import { ThumbImage } from "@/components/thumb-image";
 import { CountryMap } from "@/components/country-map";
 import { easternDayKey, formatMonthDay } from "@/lib/format-date";
@@ -332,11 +333,11 @@ function Rank({ rank, of }: { rank?: number | null; of?: number | null }) {
   return (
     <span
       className="ml-1.5 text-[9px] font-mono font-bold px-1 py-px rounded-sm align-middle whitespace-nowrap"
-      style={{ background: `color-mix(in srgb, ${color} 15%, transparent)`, color }}
+      style={{ background: `color-mix(in srgb, ${color} 15%, transparent)`, color: accentText(color) }}
       title={of ? `Ranked ${rank} of ${of} countries` : undefined}
     >
       #{rank}
-      {of ? <span className="opacity-55">/{of}</span> : null}
+      {of ? <span className="font-normal">/{of}</span> : null}
     </span>
   );
 }

@@ -42,3 +42,15 @@ test("black or white reads on every shade of the average tile", () => {
     }
   }
 });
+
+test("a green rank badge reads on its own tint in both themes", () => {
+  // Page and card, light then dark (a badge never sits on a hover wash), under 15% of each of the scale's greens (components/misc-cards.tsx).
+  for (const [text, surfaces] of [[27, [98, 100]], [42, [4, 7]]] as const) {
+    for (const green of [hslToRgb(142, 70, 38), hslToRgb(142, 55, 45)]) {
+      for (const l of surfaces) {
+        const tint = blend(green, hslToRgb(0, 0, l), 0.15);
+        assert.ok(contrastRatio(hslToRgb(142, 65, text), tint) >= 4.5, `${text} on ${l}`);
+      }
+    }
+  }
+});
