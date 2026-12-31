@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { NewsTickerClient, type TickerItem } from "@/components/news-ticker-client";
+import { NewsTickerClient } from "@/components/news-ticker-client";
+import type { TickerItem } from "@/lib/market-ticker";
 import { SportsTickerClient, type SportsTickerItem } from "@/components/sports-ticker-client";
 
 /**

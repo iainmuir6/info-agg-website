@@ -2,41 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { readMarketTicker, type TickerItem } from "@/lib/market-ticker";
 import { TickerShell } from "@/components/ticker-shell";
 import { TickerHoverChart } from "@/components/ticker-hover-chart";
 import { UP_TEXT } from "@/lib/contrast";
 
-export type TickerItem = {
-  label: string;
-  value: string;
-  change: number;
-};
-
-// Shared with the server-side initial fetch in app/(public)/layout.tsx
-export const TICKER_MAG7 = ["AAPL", "GOOGL", "MSFT", "AMZN", "NVDA", "META", "TSLA"];
-export const TICKER_ETFS = ["SPY", "QQQ", "DIA", "IWM", "VTI"];
-
 const POLL_INTERVAL_MS = 60_000;
-
-/* eslint-disable @typescript-eslint/no-explicit-any */
-export function normalizeTickerRows(rows: any[], order: string[]): TickerItem[] {
-  return (rows ?? [])
-    .map((s: any) => {
-      const quotes = (s.stock_quotes ?? []).sort(
-        (a: any, b: any) => new Date(b.quote_timestamp).getTime() - new Date(a.quote_timestamp).getTime()
-      );
-      const latest = quotes[0];
-      if (!latest) return null;
-      return {
-        label: s.ticker as string,
-        value: `$${parseFloat(latest.current_price ?? 0).toFixed(2)}`,
-        change: parseFloat(latest.percent_change ?? 0),
-      };
-    })
-    .filter((x): x is TickerItem => x !== null)
-    .sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label));
-}
-/* eslint-enable @typescript-eslint/no-explicit-any */
 
 export function NewsTickerClient({ items: initialItems }: { items: TickerItem[] }) {
   const [items, setItems] = useState<TickerItem[]>(initialItems);
@@ -44,27 +15,7 @@ export function NewsTickerClient({ items: initialItems }: { items: TickerItem[] 
   const refresh = useCallback(async () => {
     if (document.visibilityState !== "visible") return;
     try {
-      const supabase = createClient();
-      const [equitiesRes, etfsRes] = await Promise.all([
-        supabase
-          .from("stocks")
-          .select("ticker, stock_quotes(current_price, percent_change, quote_timestamp)")
-          .in("ticker", TICKER_MAG7)
-          .eq("is_active", true)
-          .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
-          .limit(1, { referencedTable: "stock_quotes" }),
-        supabase
-          .from("stocks")
-          .select("ticker, stock_quotes(current_price, percent_change, quote_timestamp)")
-          .in("ticker", TICKER_ETFS)
-          .eq("is_active", true)
-          .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
-          .limit(1, { referencedTable: "stock_quotes" }),
-      ]);
-      const next = [
-        ...normalizeTickerRows(equitiesRes.data ?? [], TICKER_MAG7),
-        ...normalizeTickerRows(etfsRes.data ?? [], TICKER_ETFS),
-      ];
+      const next = await readMarketTicker(createClient());
       if (next.length > 0) setItems(next);
     } catch {
       // keep showing the last good snapshot

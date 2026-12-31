@@ -20,45 +20,21 @@ import { HeaderHeight } from "@/components/shell/header-height";
 import { MastheadMark } from "@/components/shell/masthead-mark";
 import "../back-menu.css";
 import { readSportsTicker, type SportsTickerItem } from "@/lib/sports-ticker";
-import {
-  normalizeTickerRows,
-  TICKER_MAG7,
-  TICKER_ETFS,
-  type TickerItem,
-} from "@/components/news-ticker-client";
+import { readMarketTicker, type TickerItem } from "@/lib/market-ticker";
 import { APP_TIME_ZONE } from "@/lib/format-date";
 
 // Initial ticker snapshot — cached and revalidated by the ETL webhook
 // (POST /api/revalidate); the client component then polls on its own.
 const getTickerItems = unstable_cache(
   async (): Promise<TickerItem[]> => {
-    const supabase = createStaticClient();
     try {
-      const [equitiesRes, etfsRes] = await Promise.all([
-        supabase
-          .from("stocks")
-          .select(`ticker, stock_quotes(current_price, percent_change, quote_timestamp)`)
-          .in("ticker", TICKER_MAG7)
-          .eq("is_active", true)
-          .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
-          .limit(1, { referencedTable: "stock_quotes" }),
-        supabase
-          .from("stocks")
-          .select(`ticker, stock_quotes(current_price, percent_change, quote_timestamp)`)
-          .in("ticker", TICKER_ETFS)
-          .eq("is_active", true)
-          .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
-          .limit(1, { referencedTable: "stock_quotes" }),
-      ]);
-      return [
-        ...normalizeTickerRows(equitiesRes.data ?? [], TICKER_MAG7),
-        ...normalizeTickerRows(etfsRes.data ?? [], TICKER_ETFS),
-      ];
-    } catch {
+      return await readMarketTicker(createStaticClient());
+    } catch (e) {
+      console.error("[ticker] market read failed:", e instanceof Error ? e.message : e);
       return [];
     }
   },
-  ["ticker-items"],
+  ["ticker-items-v2"],
   { tags: ["etl-data"], revalidate: 300 },
 );
 
