@@ -65,7 +65,13 @@ export function SportsTickerClient({ items: initialItems }: { items: SportsTicke
 
   if (items.length === 0) return null;
 
-  const looped = [...items, ...items];
+  // The league's tag once per run of its games, not on every game. Worked out for one copy, whose first game always has
+  // it, so both copies are the same width and the loop point never jumps.
+  const tagged = items.map((g, i) => {
+    const prev = items[i - 1];
+    return { g, tag: !prev || prev.leagueSlug !== g.leagueSlug || prev.state !== g.state };
+  });
+  const looped = [...tagged, ...tagged];
 
   return (
     <TickerShell label="Sports" className="bg-secondary/20">
@@ -73,11 +79,8 @@ export function SportsTickerClient({ items: initialItems }: { items: SportsTicke
         className="animate-ticker flex items-center h-full"
         style={{ animationDuration: `${Math.max(40, items.length * 5)}s` }}
       >
-        {looped.map((g, i) => {
+        {looped.map(({ g, tag }, i) => {
           const hidden = i >= items.length;
-          const prev = looped[i - 1];
-          // The league's tag once per run of its games, not on every game.
-          const tag = !prev || prev.leagueSlug !== g.leagueSlug || prev.state !== g.state;
           const scored = g.state === "live" || g.state === "final";
           const done = g.state === "final" && g.away.score != null && g.home.score != null;
           const awayWon = done && g.away.score! > g.home.score!;
