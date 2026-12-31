@@ -1291,7 +1291,8 @@ export default async function CommandCenter() {
       </CollapsibleCard>
     )});
   if (!assetsRead) {
-    failedCard("stocks", "Stocks", MARKETS, "/markets");
+    // Favorites added beyond the baskets are a read of their own, with a card of their own below.
+    if (panelStocks.length === 0) failedCard("stocks", "Stocks", MARKETS, "/markets");
     failedCard("etfs", "ETFs", MARKETS, "/markets");
     failedCard("forex", "ForEx", MARKETS, "/markets");
     failedCard("commodities", "Commodities", "hsl(45 93% 47%)", "/markets");
