@@ -42,12 +42,12 @@ export default async function MiscPage() {
       <div>
         <div className="rule-double mb-3" />
         <div className="flex items-baseline justify-between">
-          <h2
+          <h1
             className="text-2xl font-black tracking-tight"
             style={{ fontFamily: "Georgia, serif" }}
           >
             <span style={{ color: MISC_ACCENT }}>◎</span> MISC
-          </h2>
+          </h1>
           {misc.fetchedAt && (
             <span className="text-xs font-mono text-muted-foreground">
               {formatDate(misc.fetchedAt)}

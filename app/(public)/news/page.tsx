@@ -42,12 +42,12 @@ export default async function NewsPage() {
       <div>
         <div className="rule-double mb-3" />
         <div className="flex items-baseline justify-between">
-          <h2
+          <h1
             className="text-2xl font-black tracking-tight"
             style={{ fontFamily: "Georgia, serif" }}
           >
             <span style={{ color: "hsl(220 90% 52%)" }}>◈</span> NEWS FEED
-          </h2>
+          </h1>
           <span className="text-xs font-mono text-muted-foreground">
             {stats.total.toLocaleString()} articles
           </span>

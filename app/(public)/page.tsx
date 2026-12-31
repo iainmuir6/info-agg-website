@@ -1894,6 +1894,7 @@ export default async function CommandCenter() {
 
   return (
     <div className="px-3 md:px-4 py-3 md:py-4">
+      <h1 className="sr-only">Info Hub</h1>
       <CommandCenterCards meta={cardMeta} weights={cardWeights} hints={cardHints}>
         {visibleCards.map((c, i) => (
           <Fragment key={`${c.section}-${i}`}>{c.node}</Fragment>

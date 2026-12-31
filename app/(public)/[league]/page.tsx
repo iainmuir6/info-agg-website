@@ -259,9 +259,9 @@ export default async function LeaguePage({
       <div>
         <div className="rule-double mb-3" />
         <div className="flex items-baseline justify-between flex-wrap gap-2">
-          <h2 className="text-2xl font-black tracking-tight" style={{ fontFamily: "Georgia, serif" }}>
+          <h1 className="text-2xl font-black tracking-tight" style={{ fontFamily: "Georgia, serif" }}>
             <span style={{ color: accent }}>◉</span> {leagueRow.display_name}
-          </h2>
+          </h1>
           <div className="flex items-center gap-3">
             <span className="text-xs font-mono text-muted-foreground">
               {finished.length + schedule.length} games · {news.length} articles

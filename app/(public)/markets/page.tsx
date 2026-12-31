@@ -132,12 +132,12 @@ export default async function MarketsPage() {
       <div>
         <div className="rule-double mb-3" />
         <div className="flex items-baseline justify-between">
-          <h2
+          <h1
             className="text-2xl font-black tracking-tight"
             style={{ fontFamily: "Georgia, serif" }}
           >
             <span style={{ color: "hsl(142 65% 42%)" }}>◆</span> MARKETS
-          </h2>
+          </h1>
           <span className="text-xs font-mono text-muted-foreground">
             {stocks.filter((s) => isStockOrFund(s.asset_type)).length} stocks tracked
           </span>

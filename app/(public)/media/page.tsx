@@ -63,12 +63,12 @@ export default async function MediaPage() {
       <div>
         <div className="rule-double mb-3" />
         <div className="flex items-baseline justify-between">
-          <h2
+          <h1
             className="text-2xl font-black tracking-tight"
             style={{ fontFamily: "Georgia, serif" }}
           >
             <span style={{ color: "hsl(340 78% 50%)" }}>◎</span> MEDIA
-          </h2>
+          </h1>
           <span className="text-xs font-mono text-muted-foreground">
             {videos.length} videos
           </span>

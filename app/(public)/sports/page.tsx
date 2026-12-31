@@ -167,12 +167,12 @@ export default async function SportsPage() {
       <div>
         <div className="rule-double mb-3" />
         <div className="flex items-baseline justify-between">
-          <h2
+          <h1
             className="text-2xl font-black tracking-tight"
             style={{ fontFamily: "Georgia, serif" }}
           >
             <span style={{ color: "hsl(25 95% 50%)" }}>◉</span> SPORTS
-          </h2>
+          </h1>
           <span className="text-xs font-mono text-muted-foreground">
             {scores.length} games
           </span>
