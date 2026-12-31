@@ -63,6 +63,8 @@ export default function NewsInfiniteScroll({ lastSync }: { lastSync: string | nu
   const observerRef = useRef<IntersectionObserver | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const requestSeq = useRef(0);
+  /** The latest read, so Try Again repeats the one that failed. */
+  const asked = useRef<{ after: Article | null; keep?: number }>({ after: null });
   /** Where to scroll once the restored stories are drawn. */
   const restoreY = useRef<number | null>(null);
 
@@ -93,6 +95,7 @@ export default function NewsInfiniteScroll({ lastSync }: { lastSync: string | nu
     async (after: Article | null, keep?: number) => {
       // A newer request (a filter change above all) makes this one's answer stale.
       const seq = ++requestSeq.current;
+      asked.current = { after, keep };
       setFailed(false);
       setLoading(!after && !keep);
       setLoadingMore(!!after);
@@ -358,7 +361,7 @@ export default function NewsInfiniteScroll({ lastSync }: { lastSync: string | nu
         <div className="py-6 flex flex-col items-center gap-3">
           <p className="text-xs font-mono text-muted-foreground tracking-wider">Couldn&apos;t Load Articles</p>
           <button
-            onClick={() => fetchArticles(last)}
+            onClick={() => fetchArticles(asked.current.after, asked.current.keep)}
             className={`${TAP_Y} before:inset-x-0 relative text-[10px] font-mono uppercase tracking-wider px-3 py-1.5 border border-border hover:border-foreground transition-colors`}
           >
             Try Again
