@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { LineChart, type ChartPoint } from "@/components/line-chart";
 import { formatQuoteDay } from "@/lib/format-date";
 import { formatPercent, formatPrice, priceDigits, quoteNumber } from "@/lib/price";
+import { hasRealMouse } from "@/lib/real-mouse";
 import { latestPerDay } from "@/lib/quotes";
 import { accentText } from "@/lib/contrast";
 
@@ -126,14 +127,7 @@ export function TickerHoverChart({
   }, [ticker]);
 
   function show() {
-    // Touch taps emulate mouseenter but frequently never emit mouseleave, so
-    // a popup opened here would stay open. Restrict it to real pointers.
-    if (
-      typeof window !== "undefined" &&
-      !window.matchMedia("(hover: hover) and (pointer: fine)").matches
-    ) {
-      return;
-    }
+    if (!hasRealMouse()) return;
     cancelClose();
     // Short delay so sweeping the cursor across a row doesn't fire a fetch.
     timer.current = setTimeout(() => {
@@ -240,12 +234,7 @@ export function TickerHoverChart({
       onMouseOver={cancelClose}
       data-chart-open={open || undefined}
       onFocus={() => {
-        if (
-          typeof window !== "undefined" &&
-          !window.matchMedia("(hover: hover) and (pointer: fine)").matches
-        ) {
-          return;
-        }
+        if (!hasRealMouse()) return;
         place();
         setOpen(true);
         load();

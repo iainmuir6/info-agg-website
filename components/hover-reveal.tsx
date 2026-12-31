@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { hasRealMouse } from "@/lib/real-mouse";
 
 /**
  * Shows the full text of a clamped element on hover.
@@ -29,6 +30,7 @@ export function HoverReveal({
     <div
       className={className}
       onMouseEnter={(e) => {
+        if (!hasRealMouse()) return;
         const r = e.currentTarget.getBoundingClientRect();
         setBox({ left: r.left, top: r.bottom });
       }}
