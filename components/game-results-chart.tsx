@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { APP_TIME_ZONE } from "@/lib/format-date";
 
 export type GameResultBar = {
@@ -50,6 +50,28 @@ function easternParts(iso: string | null) {
  */
 export function GameResultsChart({ games }: { games: GameResultBar[] }) {
   const [hover, setHover] = useState<number | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  /** Which ends of the strip have more to scroll to; that end fades. */
+  const [more, setMore] = useState({ left: false, right: false });
+
+  // A long season is wider than a phone: it scrolls inside the card, opening on the newest game.
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const measure = () => {
+      const left = el.scrollLeft > 1;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setMore((m) => (m.left === left && m.right === right ? m : { left, right }));
+    };
+    el.scrollLeft = el.scrollWidth;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    el.addEventListener("scroll", measure, { passive: true });
+    return () => {
+      ro.disconnect();
+      el.removeEventListener("scroll", measure);
+    };
+  }, [games.length]);
 
   if (games.length === 0) return null;
 
@@ -94,7 +116,8 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
           Game Results
         </p>
         <p className="text-[9px] font-mono text-muted-foreground">
-          Bar height is margin of victory · hover for detail · click for box score · grouped by month
+          Bar height is margin of victory
+          <span className="[@media(hover:none)]:hidden"> · hover for detail · click for box score</span> · grouped by month
         </p>
         <p className="text-[9px] font-mono text-muted-foreground ml-auto tabular-nums">
           {games.length} games · {record.w}–{record.l}
@@ -102,8 +125,19 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
         </p>
       </div>
 
-      <div className="border border-border bg-background px-2 pt-2 pb-1">
-        <div className="relative">
+      <div className="border border-border bg-background">
+        <div
+          ref={scroller}
+          className="overflow-x-auto px-2 pt-2 pb-1 [&::-webkit-scrollbar]:hidden"
+          style={
+            more.left || more.right
+              ? {
+                  maskImage: `linear-gradient(to right, ${more.left ? "transparent" : "#000"}, #000 1.5rem calc(100% - 1.5rem), ${more.right ? "transparent" : "#000"})`,
+                }
+              : undefined
+          }
+        >
+        <div className="relative min-w-max">
           {/* Floating readout for the hovered bar */}
           {active && (
             <div
@@ -138,8 +172,8 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
             onBlur={() => setHover(null)}
           >
             {groups.map((group) => (
-              <div key={group.monthKey} className="flex flex-col min-w-0" style={{ flexGrow: group.items.length, flexBasis: 0 }}>
-                <div className="flex items-stretch gap-px min-w-0">
+              <div key={group.monthKey} className="flex flex-col" style={{ flexGrow: group.items.length, flexBasis: 0 }}>
+                <div className="flex items-stretch gap-px">
                   {group.items.map(({ g, i }) => {
                     const margin = g.own - g.opp;
                     const h = px(margin);
@@ -163,7 +197,7 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
                     );
 
                     const shared = {
-                      className: "flex flex-col min-w-0 flex-1 basis-0",
+                      className: "flex flex-col min-w-2 sm:min-w-1 flex-1 basis-0",
                       onMouseEnter: () => setHover(i),
                       onFocus: () => setHover(i),
                       title: label,
@@ -196,6 +230,7 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
               </div>
             ))}
           </div>
+        </div>
         </div>
       </div>
     </section>
