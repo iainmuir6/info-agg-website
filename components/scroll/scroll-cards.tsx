@@ -25,7 +25,7 @@ import { PriceChart } from "@/components/scroll/sparkline";
 import { ThumbImage } from "@/components/thumb-image";
 import { forexPairName } from "@/lib/currencies";
 import { chartColors, type GameDetail, type GameDetailTeam } from "@/lib/espn-summary";
-import { easternDayKey, formatDateTime, formatQuoteAsOf } from "@/lib/format-date";
+import { easternDayKey, formatDateTime, formatMonthDay, formatQuoteAsOf } from "@/lib/format-date";
 import { leagueBySlug } from "@/lib/leagues";
 import { formatDuration, formatViews } from "@/lib/media-format";
 import { clockLabel, countdownLabel, rangeBar } from "@/lib/scroll/almanac";
@@ -1127,15 +1127,16 @@ function holidaysLook(holidays: Extract<AlmanacItem["almanac"], { type: "holiday
   );
 }
 
-function onThisDayLook(events: Extract<AlmanacItem["almanac"], { type: "onthisday" }>["events"]): Look {
+function onThisDayLook({ events, fetchedAt }: Extract<AlmanacItem["almanac"], { type: "onthisday" }>): Look {
   const tint = TINT.onthisday;
-  const today = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric" });
+  // The day the events are for, not the reader's own date.
+  const day = formatMonthDay(fetchedAt ?? new Date());
   return typeLook(
     "On This Day",
     <Field tint={tint} texture={HATCH} />,
     <>
       <p className="text-[clamp(2.5rem,12vw,4.25rem)] font-black leading-none tracking-tight" style={SERIF}>
-        {today}
+        {day}
       </p>
       <ol className="relative mt-6 flex flex-col gap-3.5 before:absolute before:bottom-2 before:left-[1.75rem] before:top-2 before:w-0.5 before:rounded-full before:bg-[color:var(--otd)] before:opacity-40" style={{ "--otd": tint } as CSSProperties}>
         {events.slice(0, ONTHISDAY_SHOWN).map((e, i) => {
@@ -1286,7 +1287,7 @@ function almanacLook(item: AlmanacItem): Look {
     case "holidays":
       return holidaysLook(a.holidays);
     case "onthisday":
-      return onThisDayLook(a.events);
+      return onThisDayLook(a);
     case "wikipedia":
       return wikipediaLook(a.page);
     case "country":

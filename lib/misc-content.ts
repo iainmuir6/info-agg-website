@@ -112,6 +112,8 @@ export type MiscContent = {
   holidays: Holiday[];
   wikipedia: WikipediaPayload[];
   onThisDay: OnThisDayEvent[];
+  /** When those events were fetched: the day they are for. */
+  onThisDayAt: string | null;
   country: CountryPayload | null;
   word: WordPayload | null;
   facts: FactPayload[];
@@ -226,6 +228,7 @@ export async function getMiscContent(
       .map((r) => asWikipedia(r.payload))
       .filter((p): p is WikipediaPayload => p !== null),
     onThisDay: asOnThisDay(one("onthisday")),
+    onThisDayAt: byKind("onthisday")[0]?.fetched_at ?? null,
     country: asCountry(one("country")),
     word: asWord(one("word")),
     facts: byKind("fact")

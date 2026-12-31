@@ -103,6 +103,7 @@ test("almanac items follow /misc's order, one per city, page and fact", () => {
     holidays: [{ name: "Christmas", date: "2026-12-25" }],
     wikipedia: [{ title: "A" }, { title: "B" }],
     onThisDay: [{ year: 1900, text: "x" }],
+    onThisDayAt: null,
     country: null,
     word: { title: "quixotic" },
     facts: [{ text: "f1" }, { text: "f2" }],

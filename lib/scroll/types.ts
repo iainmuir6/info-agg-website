@@ -36,7 +36,7 @@ export type AlmanacPayload =
   | { type: "holidays"; holidays: Holiday[] }
   | { type: "country"; country: CountryPayload }
   | { type: "word"; word: WordPayload }
-  | { type: "onthisday"; events: OnThisDayEvent[] }
+  | { type: "onthisday"; events: OnThisDayEvent[]; fetchedAt: string | null }
   | { type: "wikipedia"; page: WikipediaPayload }
   | { type: "fact"; fact: FactPayload };
 

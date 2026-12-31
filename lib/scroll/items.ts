@@ -375,7 +375,7 @@ export function almanacItems(misc: MiscContent, now: Date): AlmanacItem[] {
   }
   if (misc.word) out.push(almanac("word", seenKey.word(misc.word.title), { type: "word", word: misc.word }));
   if (misc.onThisDay.length > 0) {
-    out.push(almanac("onthisday", seenKey.onthisday(now), { type: "onthisday", events: misc.onThisDay }));
+    out.push(almanac("onthisday", seenKey.onthisday(now), { type: "onthisday", events: misc.onThisDay, fetchedAt: misc.onThisDayAt }));
   }
   for (const page of misc.wikipedia) out.push(almanac("wikipedia", seenKey.wikipedia(page.title), { type: "wikipedia", page }));
   for (const fact of misc.facts) out.push(almanac("fact", seenKey.fact(fact.text), { type: "fact", fact }));
