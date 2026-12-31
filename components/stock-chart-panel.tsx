@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { LineChart, type ChartPoint } from "@/components/line-chart";
 import { formatDate } from "@/lib/format-date";
+import { priceDigits } from "@/lib/price";
 import { TAP_Y } from "@/components/tap-area";
 
 type QuotePoint = {
@@ -20,7 +21,15 @@ const RANGE_ORDER: Range[] = ["1W", "1M", "2M"];
 /** Compact price chart with 1W/1M/2M range tabs — each tab both windows the
  *  chart and computes its own %-change (first → last close in that window),
  *  distinct from the quote table's day-over-day percent_change. */
-export function StockChartPanel({ quotes, fill = false }: { quotes: QuotePoint[]; fill?: boolean }) {
+export function StockChartPanel({
+  quotes,
+  assetType,
+  fill = false,
+}: {
+  quotes: QuotePoint[];
+  assetType: string | null;
+  fill?: boolean;
+}) {
   const [range, setRange] = useState<Range>("1M");
 
   const { chartPoints, rangePct, windowLabel } = useMemo(() => {
@@ -75,7 +84,7 @@ export function StockChartPanel({ quotes, fill = false }: { quotes: QuotePoint[]
       <div className={`px-2 py-2${fill ? " flex-1 min-h-0" : ""}`}>
         <LineChart
           points={chartPoints}
-          precision={2}
+          precision={priceDigits(chartPoints.at(-1)?.value ?? 0, assetType)}
           height={300}
           color={color}
           ariaLabel="Price history"

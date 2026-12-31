@@ -6,6 +6,7 @@ import { FavoriteStar } from "@/components/favorite-star";
 import { ThumbImage } from "@/components/thumb-image";
 import Link from "next/link";
 import { formatDate, formatTime } from "@/lib/format-date";
+import { changeColor, formatPercent, formatPrice, isStockOrFund } from "@/lib/price";
 
 export const metadata: Metadata = { title: "Markets" };
 
@@ -29,6 +30,7 @@ type StockWithQuote = {
   name: string | null;
   exchange: string | null;
   industry: string | null;
+  asset_type: string | null;
   logo_url: string | null;
   stock_quotes: StockQuote[] | null;
 };
@@ -66,7 +68,7 @@ async function getMarketsData(supabase: Awaited<ReturnType<typeof createClient>>
     supabase
       .from("stocks")
       .select(`
-        id, ticker, name, exchange, industry, logo_url,
+        id, ticker, name, exchange, industry, asset_type, logo_url,
         stock_quotes!inner (
           current_price, change_amount, percent_change,
           high_price, low_price, open_price, previous_close, fetched_at, quote_timestamp
@@ -99,11 +101,6 @@ async function getMarketsData(supabase: Awaited<ReturnType<typeof createClient>>
     stocks,
     news: (rowsOf("market_news", newsRes) ?? []) as MarketNews[],
   };
-}
-
-function formatNum(n: number | null | undefined, digits = 2) {
-  if (n == null) return "—";
-  return n.toFixed(digits);
 }
 
 export default async function MarketsPage() {
@@ -141,7 +138,7 @@ export default async function MarketsPage() {
             <span style={{ color: "hsl(142 65% 42%)" }}>◆</span> MARKETS
           </h2>
           <span className="text-xs font-mono text-muted-foreground">
-            {stocks.length} stocks tracked
+            {stocks.filter((s) => isStockOrFund(s.asset_type)).length} stocks tracked
           </span>
         </div>
         <p className="text-xs font-mono text-muted-foreground mt-1 tracking-wider">
@@ -203,9 +200,6 @@ export default async function MarketsPage() {
             <div className="space-y-px bg-border">
               {stocksWithQuotes.map((stock, i) => {
                 const q = stock.quote;
-                const pct = Number(q.percent_change ?? 0);
-                const isPos = pct >= 0;
-                const changeColor = isPos ? "hsl(142 65% 42%)" : "hsl(0 72% 50%)";
                 const fav = favorites.tickers.has(String(stock.ticker).toUpperCase());
 
                 return (
@@ -230,35 +224,35 @@ export default async function MarketsPage() {
                       </div>
                       <div className="px-4 py-3 text-right flex items-center justify-end">
                         <span className="text-sm font-mono font-bold tabular-nums">
-                          ${formatNum(q.current_price)}
+                          {formatPrice(q.current_price, stock.asset_type)}
                         </span>
                       </div>
                       <div className="px-4 py-3 text-right flex items-center justify-end">
                         <span
                           className="text-xs font-mono font-bold tabular-nums"
-                          style={{ color: changeColor }}
+                          style={{ color: changeColor(q.percent_change) }}
                         >
-                          {isPos ? "+" : ""}{formatNum(pct)}%
+                          {formatPercent(q.percent_change)}
                         </span>
                       </div>
                       <div className="px-4 py-3 text-right flex items-center justify-end">
                         <span className="text-xs font-mono text-muted-foreground tabular-nums">
-                          ${formatNum(q.open_price)}
+                          {formatPrice(q.open_price, stock.asset_type)}
                         </span>
                       </div>
                       <div className="px-4 py-3 text-right flex items-center justify-end">
                         <span className="text-xs font-mono text-muted-foreground tabular-nums">
-                          ${formatNum(q.high_price)}
+                          {formatPrice(q.high_price, stock.asset_type)}
                         </span>
                       </div>
                       <div className="px-4 py-3 text-right flex items-center justify-end">
                         <span className="text-xs font-mono text-muted-foreground tabular-nums">
-                          ${formatNum(q.low_price)}
+                          {formatPrice(q.low_price, stock.asset_type)}
                         </span>
                       </div>
                       <div className="px-4 py-3 text-right flex items-center justify-end">
                         <span className="text-xs font-mono text-muted-foreground tabular-nums">
-                          ${formatNum(q.previous_close)}
+                          {formatPrice(q.previous_close, stock.asset_type)}
                         </span>
                       </div>
                     </div>
@@ -274,13 +268,13 @@ export default async function MarketsPage() {
                       </div>
                       <div className="text-right">
                         <span className="text-sm font-mono font-bold tabular-nums block">
-                          ${formatNum(q.current_price)}
+                          {formatPrice(q.current_price, stock.asset_type)}
                         </span>
                         <span
                           className="text-xs font-mono tabular-nums"
-                          style={{ color: changeColor }}
+                          style={{ color: changeColor(q.percent_change) }}
                         >
-                          {isPos ? "+" : ""}{formatNum(pct)}%
+                          {formatPercent(q.percent_change)}
                         </span>
                       </div>
                     </div>

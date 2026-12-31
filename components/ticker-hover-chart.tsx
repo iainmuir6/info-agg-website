@@ -6,12 +6,14 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { LineChart, type ChartPoint } from "@/components/line-chart";
 import { formatDate } from "@/lib/format-date";
+import { formatPrice, priceDigits } from "@/lib/price";
 
 type Cached = {
   points: ChartPoint[];
   price: number | null;
   pct: number | null;
   name: string | null;
+  assetType: string | null;
 };
 
 const cache = new Map<string, Cached>();
@@ -40,7 +42,6 @@ export function TickerHoverChart({
   href,
   wrapperClassName,
   displayName,
-  currency = true,
   tabIndex,
 }: {
   ticker: string;
@@ -51,8 +52,6 @@ export function TickerHoverChart({
   /** Heading text when the raw ticker is not the useful name — forex passes
    *  "USD to Euro" for USDEUR. Defaults to the ticker. */
   displayName?: string;
-  /** false for exchange rates, which are a ratio and not a dollar amount. */
-  currency?: boolean;
   /** -1 for a repeated copy that the keyboard should skip. */
   tabIndex?: number;
 }) {
@@ -90,7 +89,7 @@ export function TickerHoverChart({
       const supabase = createClient();
       const { data: row, error } = await supabase
         .from("stocks")
-        .select("name, stock_quotes(current_price, percent_change, quote_timestamp)")
+        .select("name, asset_type, stock_quotes(current_price, percent_change, quote_timestamp)")
         .eq("ticker", ticker)
         .order("quote_timestamp", { ascending: false, referencedTable: "stock_quotes" })
         .limit(CHART_POINTS, { referencedTable: "stock_quotes" })
@@ -113,6 +112,7 @@ export function TickerHoverChart({
         price: last ? parseFloat(String(last.current_price)) : null,
         pct: last ? parseFloat(String(last.percent_change)) : null,
         name: ((row as any)?.name as string | null) ?? null,
+        assetType: ((row as any)?.asset_type as string | null) ?? null,
       };
       /* eslint-enable @typescript-eslint/no-explicit-any */
       cache.set(ticker, payload);
@@ -191,7 +191,7 @@ export function TickerHoverChart({
           <span className="text-[11px] font-mono font-black">{displayName ?? ticker}</span>
           {data?.price != null && (
             <span className="text-[11px] font-mono tabular-nums">
-              {currency ? `$${data.price.toFixed(2)}` : data.price.toFixed(data.price >= 10 ? 2 : 4)}
+              {formatPrice(data.price, data.assetType)}
               {pct != null && (
                 <span className="ml-1 font-bold" style={{ color }}>
                   {up ? "+" : ""}
@@ -211,7 +211,7 @@ export function TickerHoverChart({
             <LineChart
               points={data.points}
               height={130}
-              precision={2}
+              precision={priceDigits(data.price ?? 0, data.assetType)}
               color={color}
               ariaLabel={`${displayName ?? ticker} recent price history`}
             />

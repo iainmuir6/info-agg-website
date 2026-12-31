@@ -48,6 +48,7 @@ import { CommandCenterCards, type CardMeta } from "@/components/command-center-c
 import type { PackHint } from "@/components/masonry-columns";
 import { forexPairName } from "@/lib/currencies";
 import { readableOnDark } from "@/lib/contrast";
+import { formatPrice } from "@/lib/price";
 import { readIndicators, type EconRow } from "@/lib/economy";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -930,24 +931,19 @@ function TickerGrid({
       {leadCell}
       {ordered.map((s) => {
         const pct = parseFloat(String(s.quote?.percent_change ?? 0));
-        const price = parseFloat(String(s.quote?.current_price ?? 0));
         const favorite = !!favoriteTickers?.has(s.ticker.toUpperCase());
         // Forex is stored USD-base, so "USDJPY" is 1 USD in yen. The USD leg
-        // is the same on every row, so the label drops it and the value takes
-        // no dollar sign — it is not a dollar amount. Rates below 10 need more
-        // than 2 decimals to move at all (USDEUR ~0.8628).
+        // is the same on every row, so the label drops it; formatPrice leaves
+        // the dollar sign off.
         const isFx = s.asset_type === "forex";
         const label = isFx && s.ticker.startsWith("USD") ? s.ticker.slice(3) : s.ticker;
         const hoverName = isFx ? forexPairName(s.ticker) : undefined;
-        const value = isFx
-          ? price.toFixed(price >= 10 ? 2 : 4)
-          : `$${price.toFixed(2)}`;
+        const value = formatPrice(s.quote?.current_price, s.asset_type);
         return (
           <TickerHoverChart
             key={s.ticker}
             ticker={s.ticker}
             displayName={hoverName}
-            currency={!isFx}
             href={href.startsWith("/sports") ? href : `/markets/${s.ticker}`}
             wrapperClassName="block min-w-0"
             className={`flex items-center justify-between gap-1 border-b border-r border-border hover:bg-secondary/50 transition-colors group ${large ? "px-2.5 py-1.5" : "px-2 py-1"}${favorite ? " favorite-cell" : ""}`}

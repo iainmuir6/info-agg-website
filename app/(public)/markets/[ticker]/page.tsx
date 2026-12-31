@@ -8,6 +8,7 @@ import { ViewportFillRow } from "@/components/viewport-fill-row";
 import { FavoriteStockButton } from "@/components/favorite-stock-button";
 import { formatDate, formatDateTime } from "@/lib/format-date";
 import { latestPerDay } from "@/lib/quotes";
+import { NO_VALUE, changeColor, formatPercent, formatPrice, priceDigits, quoteNumber } from "@/lib/price";
 
 /** A company_news row, matching the select list in the query above. */
 type CompanyNews = {
@@ -23,18 +24,13 @@ type CompanyNews = {
 type QuoteHistory = {
   current_price: number;
   change_amount: number | null;
-  percent_change: number;
+  percent_change: number | null;
   high_price: number | null;
   low_price: number | null;
   open_price: number | null;
   previous_close: number | null;
   quote_timestamp: string;
 };
-
-function fmt(n: number | null | undefined, digits = 2) {
-  if (n == null) return "—";
-  return n.toFixed(digits);
-}
 
 function fmtDate(s: string | null) {
   return formatDateTime(s, true);
@@ -105,16 +101,15 @@ export default async function StockDetailPage({
   // Latest quote is the most recent (last in ascending array)
   const latest = quotes[quotes.length - 1] ?? null;
 
-  const pct = latest ? parseFloat(String(latest.percent_change)) : 0;
-  const isPos = pct >= 0;
-  const changeColor = isPos ? "hsl(142 65% 42%)" : "hsl(0 72% 50%)";
+  const price = (v: number | null) => formatPrice(v, stock.asset_type);
+  const change = latest ? quoteNumber(latest.change_amount) : null;
 
   const ohlcStats = latest
     ? [
-        { label: "Open", value: `$${fmt(latest.open_price)}` },
-        { label: "High", value: `$${fmt(latest.high_price)}` },
-        { label: "Low", value: `$${fmt(latest.low_price)}` },
-        { label: "Prev Close", value: `$${fmt(latest.previous_close)}` },
+        { label: "Open", value: price(latest.open_price) },
+        { label: "High", value: price(latest.high_price) },
+        { label: "Low", value: price(latest.low_price) },
+        { label: "Prev Close", value: price(latest.previous_close) },
       ]
     : [];
 
@@ -183,12 +178,13 @@ export default async function StockDetailPage({
           {latest && (
             <div className="text-right shrink-0 order-2 sm:order-none sm:justify-self-end">
               <p className="text-xl font-mono font-black tabular-nums leading-none">
-                ${fmt(latest.current_price)}
+                {price(latest.current_price)}
               </p>
-              <p className="text-xs font-mono font-bold tabular-nums mt-0.5" style={{ color: changeColor }}>
-                {isPos ? "+" : ""}
-                {fmt(latest.change_amount)} ({isPos ? "+" : ""}
-                {pct.toFixed(2)}%)
+              <p className="text-xs font-mono font-bold tabular-nums mt-0.5" style={{ color: changeColor(latest.percent_change) }}>
+                {change == null
+                  ? NO_VALUE
+                  : `${change >= 0 ? "+" : ""}${change.toFixed(priceDigits(latest.current_price, stock.asset_type))}`}{" "}
+                ({formatPercent(latest.percent_change)})
               </p>
               <p className="text-[9px] font-mono text-muted-foreground mt-0.5">
                 As of {fmtDate(latest.quote_timestamp)}
@@ -219,7 +215,7 @@ export default async function StockDetailPage({
           </p>
           {quotes.length >= 2 ? (
             <div className="flex-1 min-h-0">
-              <StockChartPanel quotes={quotes} fill />
+              <StockChartPanel quotes={quotes} assetType={stock.asset_type} fill />
             </div>
           ) : (
             <div className="border border-border px-4 py-4 flex-1 min-h-0 flex items-center justify-center text-center">
@@ -251,8 +247,6 @@ export default async function StockDetailPage({
               <div className="flex-1 min-h-0 overflow-y-auto">
                 <div className="space-y-px bg-border">
                   {[...quotes].reverse().map((q, i) => {
-                    const p = parseFloat(String(q.percent_change));
-                    const isP = p >= 0;
                     return (
                       <div
                         key={i}
@@ -265,30 +259,30 @@ export default async function StockDetailPage({
                         </div>
                         <div className="px-1 py-1 text-center">
                           <span className="text-[9px] font-mono font-bold tabular-nums">
-                            ${fmt(q.current_price)}
+                            {price(q.current_price)}
                           </span>
                         </div>
                         <div className="px-1 py-1 text-center">
                           <span
                             className="text-[9px] font-mono tabular-nums"
-                            style={{ color: isP ? "hsl(142 65% 42%)" : "hsl(0 72% 50%)" }}
+                            style={{ color: changeColor(q.percent_change) }}
                           >
-                            {isP ? "+" : ""}{p.toFixed(2)}%
+                            {formatPercent(q.percent_change)}
                           </span>
                         </div>
                         <div className="px-1 py-1 text-center">
                           <span className="text-[9px] font-mono text-muted-foreground tabular-nums">
-                            ${fmt(q.high_price)}
+                            {price(q.high_price)}
                           </span>
                         </div>
                         <div className="px-1 py-1 text-center">
                           <span className="text-[9px] font-mono text-muted-foreground tabular-nums">
-                            ${fmt(q.low_price)}
+                            {price(q.low_price)}
                           </span>
                         </div>
                         <div className="px-1 py-1 text-center">
                           <span className="text-[9px] font-mono text-muted-foreground tabular-nums">
-                            ${fmt(q.open_price)}
+                            {price(q.open_price)}
                           </span>
                         </div>
                       </div>
