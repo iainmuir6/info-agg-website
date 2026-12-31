@@ -264,7 +264,7 @@ export default async function LeaguePage({
                 <table className="w-full text-[11px] font-mono">
                   <thead>
                     <tr className="text-muted-foreground text-[9px] uppercase">
-                      <th className="text-left font-normal px-3 py-1">Team</th>
+                      <th className="w-full text-left font-normal px-3 py-1">Team</th>
                       <th className="text-right font-normal px-1.5 py-1">W</th>
                       <th className="text-right font-normal px-1.5 py-1">L</th>
                       {group.teams.some((t) => t.ties != null) && (
@@ -278,7 +278,8 @@ export default async function LeaguePage({
                   <tbody>
                     {group.teams.map((t) => (
                       <tr key={t.team_abbrev} className="border-t border-border hover:bg-secondary/50">
-                        <td className="px-3 py-1.5 truncate">
+                        {/* max-w-0: the name takes what the numbers leave and truncates, instead of widening the table. */}
+                        <td className="w-full max-w-0 px-3 py-1.5">
                           <Link href={`/${meta!.slug}/${t.team_abbrev}`} className="flex items-center gap-1.5 hover:underline">
                             {t.logo && (
                               // eslint-disable-next-line @next/next/no-img-element
