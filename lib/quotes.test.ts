@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { latestPerDay } from "@/lib/quotes";
+import { dropStaleQuotes, latestPerDay } from "@/lib/quotes";
 
 test("latestPerDay keeps the latest quote per Eastern day, oldest day first", () => {
   const rows = [
@@ -18,4 +18,16 @@ test("latestPerDay keeps the latest quote per Eastern day, oldest day first", ()
 
 test("latestPerDay on nothing is nothing", () => {
   assert.deepEqual(latestPerDay([]), []);
+});
+
+test("a stock whose last quote is over a week behind the rest is dropped; a long weekend and no quote are not", () => {
+  const row = (id: string, ts: string | null) => ({ id, quote: ts ? { quote_timestamp: ts } : null });
+  const rows = [
+    row("BTC", "2026-12-28T15:00:00Z"),
+    row("AAPL", "2026-12-24T18:00:00Z"),
+    row("GONE", "2026-12-20T21:00:00Z"),
+    row("NEW", null),
+  ];
+  assert.deepEqual(dropStaleQuotes(rows).map((r) => r.id), ["BTC", "AAPL", "NEW"]);
+  assert.deepEqual(dropStaleQuotes([]), []);
 });

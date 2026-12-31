@@ -8,6 +8,7 @@ import Link from "next/link";
 import { formatDate, formatTime } from "@/lib/format-date";
 import { changeColor, formatPercent, formatPrice, isStockOrFund } from "@/lib/price";
 import { UP_TEXT } from "@/lib/contrast";
+import { dropStaleQuotes } from "@/lib/quotes";
 import { counted } from "@/lib/count";
 
 export const metadata: Metadata = { title: "Markets" };
@@ -100,7 +101,7 @@ async function getMarketsData(supabase: Awaited<ReturnType<typeof createClient>>
   }));
 
   return {
-    stocks,
+    stocks: dropStaleQuotes(stocks),
     news: (rowsOf("market_news", newsRes) ?? []) as MarketNews[],
   };
 }
