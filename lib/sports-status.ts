@@ -158,6 +158,23 @@ export function resultsSlate<T extends { status: string | null; game_date: strin
   return [...slate, ...items.filter((g) => calledOff(g) && days.has(easternDay(g.game_date)))];
 }
 
+/** The schedule side of a league's card: the coming day, and last night's games no sync has marked live or final yet,
+ *  which stand beside it and never in place of it, each soonest first whatever order they were read in. Shared by Home's
+ *  cards and /sports. */
+export function scheduleSlate<T extends { status: string | null; game_date: string | null }>(
+  items: T[],
+  now: string | Date,
+  isFavorite?: (item: T) => boolean,
+): { lastNight: T[]; slate: T[] } {
+  const today = easternDayKey(now);
+  const start = (g: T) => Date.parse(g.game_date ?? "") || 0;
+  const coming = items.filter((g) => stillToPlay(g, now)).sort((a, b) => start(a) - start(b));
+  return {
+    lastNight: coming.filter((g) => easternDay(g.game_date) < today),
+    slate: leadingDaySlate(coming.filter((g) => easternDay(g.game_date) >= today), (g) => g.game_date, "asc", isFavorite),
+  };
+}
+
 /** The first whole days of a date-ordered read, enough to hold `atLeast` games: a day is never cut partway. A read that
  *  filled its `limit` may have stopped inside its last day, so that day is dropped unless it is the only one. */
 export function wholeDays<T extends { game_date: string | null }>(rows: T[], limit: number, atLeast: number): T[] {

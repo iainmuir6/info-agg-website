@@ -10,8 +10,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Next 16 signature: the profile controls how stale entries are served
-  // while refreshing; "max" = expire immediately, refetch on next request.
-  revalidateTag("etl-data", "max");
+  // expire: 0, so the next request reads the new rows. "max" would serve it the
+  // old copy once more and only then refresh.
+  revalidateTag("etl-data", { expire: 0 });
   return NextResponse.json({ revalidated: true, tag: "etl-data" });
 }

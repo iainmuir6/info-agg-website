@@ -90,7 +90,10 @@ const loadIfTail = (s: DeckState): StepResult => {
 
 /** Past the end of a category: the next category's first unseen item, or All Caught Up once there is nothing left. */
 function wrap(s: DeckState, seen: SeenMap): StepResult {
-  if (isCaughtUp(s, seen)) return { state: { ...s, caughtUp: true } };
+  if (isCaughtUp(s, seen)) {
+    // Off an emptied tail and onto the last card, so up from All Caught Up shows that card once.
+    return { state: withIndex(s, s.cat, clamp(s.lists[s.cat], s.index[s.cat]), true) };
+  }
   const next = adjacent(s.lists, s.cat, 1, true);
   if (!next) return { state: s };
   const l = s.lists[next];

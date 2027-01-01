@@ -167,7 +167,13 @@ test("an empty last page moves a waiting reader on, never back to the card they 
   assert.equal(key(leaveEmptyTail(appendPage(waiting, "news", [], false), seen)), "g1");
   // Everything else seen too: All Caught Up.
   const all: SeenMap = { n1: 1, g1: 1, g2: 1, m1: 1, v1: 1, a1: 1, a2: 1 };
-  assert.equal(leaveEmptyTail(appendPage(waiting, "news", [], false), all).caughtUp, true);
+  const two = at(lists({ news: list("news", ["n1", "n2"], { hasMore: true, status: "loading" }) }), "news", 2);
+  const caught = leaveEmptyTail(appendPage(two, "news", [], false), { ...all, n2: 1 });
+  assert.equal(caught.caughtUp, true);
+  // Up from there shows the last card once, then the one before it.
+  const last = step(caught, "up", { ...all, n2: 1 }).state;
+  assert.equal(key(last), "n2");
+  assert.equal(key(step(last, "up", { ...all, n2: 1 }).state), "n1");
   // A new card lands where the reader waits, more to come keeps them waiting, and another category is untouched.
   assert.equal(key(leaveEmptyTail(appendPage(waiting, "news", [item("news", "n2")], false), seen)), "n2");
   assert.equal(key(leaveEmptyTail(appendPage(waiting, "news", [], true), seen)), "loading");

@@ -115,6 +115,8 @@ export type MiscContent = {
   /** When those events were fetched: the day they are for. */
   onThisDayAt: string | null;
   country: CountryPayload | null;
+  /** When it was fetched: the day it is the country of. */
+  countryAt: string | null;
   word: WordPayload | null;
   facts: FactPayload[];
   fetchedAt: string | null;
@@ -230,6 +232,7 @@ export async function getMiscContent(
     onThisDay: asOnThisDay(one("onthisday")),
     onThisDayAt: byKind("onthisday")[0]?.fetched_at ?? null,
     country: asCountry(one("country")),
+    countryAt: byKind("country")[0]?.fetched_at ?? null,
     word: asWord(one("word")),
     facts: byKind("fact")
       .map((r) => asFact(r.payload))

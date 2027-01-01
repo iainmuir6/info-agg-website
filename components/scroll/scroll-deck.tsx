@@ -57,8 +57,13 @@ const SEEN_WRITE_MS = 500;
 /** How long a deck read again may look for the reader's card before it opens without it. */
 const RESTORE_MS = 5000;
 
-/** Sparkline points by stock id, for the life of the tab. */
-const sparkCache = new Map<string, SparkPoint[]>();
+/** Sparkline points by stock id, kept with the deck they were read for: Back to it finds them, a deck read again draws
+ *  them anew beside its new prices. */
+let sparks = { anchor: "", points: new Map<string, SparkPoint[]>() };
+function sparksFor(anchor: string) {
+  if (sparks.anchor !== anchor) sparks = { anchor, points: new Map() };
+  return sparks.points;
+}
 
 const storage = {
   get(area: "local" | "session", key: string): string | null {
@@ -83,8 +88,12 @@ const isTyping = (el: EventTarget | null) => {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable || !!el.closest("[data-back-menu]");
 };
 
-export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: string | null }) {
+export function ScrollDeck({ initial: given, userId }: { initial: InitialDeck; userId: string | null }) {
   const router = useRouter();
+  /** The deck this was mounted with. The page is keyed by the deck's anchor, so a refresh that hands the same cached deck
+   *  over again is no news: placing it would put the lists back to page one under pagers that have moved on. */
+  const [initial] = useState(given);
+  const [sparkCache] = useState(() => sparksFor(initial.anchor));
   const [deck, setDeck] = useState<DeckState | null>(null);
   const [seen, setSeen] = useState<SeenMap>({});
   const [, setSparkVersion] = useState(0);
@@ -94,7 +103,8 @@ export function ScrollDeck({ initial, userId }: { initial: InitialDeck; userId: 
   const deckRef = useRef<DeckState | null>(null);
   const seenRef = useRef<SeenMap>({});
   const session = useRef<ScrollSession | null>(null);
-  const pagers = useRef<Pagers>(initial.pagers);
+  /** A copy: the router hands the same deck object back on Back, which must still start at page one. */
+  const pagers = useRef<Pagers>({ ...initial.pagers });
   const stalls = useRef<Record<Category, number>>({ news: 0, games: 0, markets: 0, media: 0, almanac: 0 });
   /** Categories whose first page failed on the server: Retry re-runs the page load, not a later page. */
   const firstPageFailed = useRef(new Set(CATEGORY_ORDER.filter((c) => initial.lists[c].status === "error")));

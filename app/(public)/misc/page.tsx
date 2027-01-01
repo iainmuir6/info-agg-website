@@ -29,7 +29,7 @@ export default async function MiscPage() {
     misc.country && <CountryCard key="country" id={almanacAnchor("country")} country={misc.country} />,
     misc.word && <WordCard key="word" id={almanacAnchor("word")} word={misc.word} />,
     misc.onThisDay.length > 0 && (
-      <OnThisDayCard key="onthisday" id={almanacAnchor("onthisday")} events={misc.onThisDay} />
+      <OnThisDayCard key="onthisday" id={almanacAnchor("onthisday")} events={misc.onThisDay} at={misc.onThisDayAt} />
     ),
     misc.wikipedia.length > 0 && (
       <WikipediaCard key="wikipedia" id={almanacAnchor("wikipedia")} pages={misc.wikipedia} />

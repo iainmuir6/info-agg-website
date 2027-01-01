@@ -358,8 +358,9 @@ const almanac = (kind: AlmanacKind, key: string, payload: AlmanacItem["almanac"]
 });
 
 /** One card per weather city, then holidays, country, word, on this day, one per Wikipedia page and one per fact: the
- *  /misc order. getMiscContent already leaves out the AI briefings ('summary') and the country rank cache. `now` dates
- *  the cards that change daily but carry no date of their own (country, on this day). */
+ *  /misc order. getMiscContent already leaves out the AI briefings ('summary') and the country rank cache. Country and
+ *  On This Day are keyed by the day they were fetched for (`now` when that is unknown): between midnight and the next sync
+ *  they are still yesterday's, and seeing them must not count as having seen today's. */
 export function almanacItems(misc: MiscContent, now: Date): AlmanacItem[] {
   const out: AlmanacItem[] = [];
   for (const w of misc.weather) {
@@ -371,11 +372,11 @@ export function almanacItems(misc: MiscContent, now: Date): AlmanacItem[] {
     out.push(almanac("holidays", seenKey.holidays(misc.holidays[0].date), { type: "holidays", holidays: misc.holidays }));
   }
   if (misc.country) {
-    out.push(almanac("country", seenKey.country(misc.country.cca2 ?? misc.country.name_common ?? "", now), { type: "country", country: misc.country }));
+    out.push(almanac("country", seenKey.country(misc.country.cca2 ?? misc.country.name_common ?? "", misc.countryAt ?? now), { type: "country", country: misc.country }));
   }
   if (misc.word) out.push(almanac("word", seenKey.word(misc.word.title), { type: "word", word: misc.word }));
   if (misc.onThisDay.length > 0) {
-    out.push(almanac("onthisday", seenKey.onthisday(now), { type: "onthisday", events: misc.onThisDay, fetchedAt: misc.onThisDayAt }));
+    out.push(almanac("onthisday", seenKey.onthisday(misc.onThisDayAt ?? now), { type: "onthisday", events: misc.onThisDay, fetchedAt: misc.onThisDayAt }));
   }
   for (const page of misc.wikipedia) out.push(almanac("wikipedia", seenKey.wikipedia(page.title), { type: "wikipedia", page }));
   for (const fact of misc.facts) out.push(almanac("fact", seenKey.fact(fact.text), { type: "fact", fact }));

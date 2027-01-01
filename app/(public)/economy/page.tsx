@@ -9,18 +9,18 @@ export const metadata: Metadata = { title: "Economy" };
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
-const TREASURY_TERMS: { key: string; label: string; years: number }[] = [
-  { key: "treasury_1m", label: "1M", years: 1 / 12 },
-  { key: "treasury_3m", label: "3M", years: 0.25 },
-  { key: "treasury_6m", label: "6M", years: 0.5 },
-  { key: "treasury_1y", label: "1Y", years: 1 },
-  { key: "treasury_2y", label: "2Y", years: 2 },
-  { key: "treasury_3y", label: "3Y", years: 3 },
-  { key: "treasury_5y", label: "5Y", years: 5 },
-  { key: "treasury_7y", label: "7Y", years: 7 },
-  { key: "treasury_10y", label: "10Y", years: 10 },
-  { key: "treasury_20y", label: "20Y", years: 20 },
-  { key: "treasury_30y", label: "30Y", years: 30 },
+const TREASURY_TERMS: { key: string; label: string }[] = [
+  { key: "treasury_1m", label: "1M" },
+  { key: "treasury_3m", label: "3M" },
+  { key: "treasury_6m", label: "6M" },
+  { key: "treasury_1y", label: "1Y" },
+  { key: "treasury_2y", label: "2Y" },
+  { key: "treasury_3y", label: "3Y" },
+  { key: "treasury_5y", label: "5Y" },
+  { key: "treasury_7y", label: "7Y" },
+  { key: "treasury_10y", label: "10Y" },
+  { key: "treasury_20y", label: "20Y" },
+  { key: "treasury_30y", label: "30Y" },
 ];
 
 const MACRO_CONFIG: Record<string, {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { calledOffLabel, gameLinkLabel, gameState, resultsSlate, stillToPlay, wholeDays } from "@/lib/sports-status";
+import { calledOffLabel, gameLinkLabel, gameState, resultsSlate, scheduleSlate, stillToPlay, wholeDays } from "@/lib/sports-status";
 import { normalizeSportsRows } from "@/lib/sports-ticker";
 
 // The description ESPN sends is what the ETL stores in sports_scores.status.
@@ -87,4 +87,37 @@ test("a game link names both teams with the score or the start", () => {
   assert.equal(gameLinkLabel({ ...g, status: "In Progress" }), "Celtics 101, Lakers 99, Q4 1:21");
   assert.equal(gameLinkLabel({ ...g, status: "Scheduled" }), "Celtics at Lakers, Dec 30 7:30PM");
   assert.equal(gameLinkLabel({ ...g, status: "Postponed" }), "Celtics at Lakers, Postponed");
+});
+
+test("the schedule is the coming day, with last night's unmarked games beside it", () => {
+  const g = (id: string, status: string, game_date: string) => ({ id, status, game_date });
+  const games = [
+    g("done", "Final", "2026-12-31T01:00:00Z"),
+    g("late", "Scheduled", "2026-12-31T03:30:00Z"), // 10:30 PM on the 30th
+    g("today", "Scheduled", "2027-01-01T00:00:00Z"), // 7 PM on the 31st
+    g("off", "Postponed", "2027-01-01T00:00:00Z"),
+    g("next", "Scheduled", "2027-01-02T00:00:00Z"),
+  ];
+  const ids = (now: string) => {
+    const { lastNight, slate } = scheduleSlate(games, now);
+    return [lastNight.map((x) => x.id), slate.map((x) => x.id)];
+  };
+  assert.deepEqual(ids("2026-12-31T06:00:00Z"), [["late"], ["today"]]); // 1 AM on the 31st
+  assert.deepEqual(ids("2026-12-31T15:00:00Z"), [[], ["today"]]); // By mid-morning it is not coming any more.
+  // Started but not marked yet: still on the schedule, not dropped.
+  assert.deepEqual(ids("2027-01-01T00:10:00Z"), [[], ["today"]]);
+});
+
+test("games that started but are not marked yet keep the schedule in start order", () => {
+  const g = (id: string, game_date: string) => ({ id, status: "Scheduled", game_date });
+  // As the pages hand them over: started ones newest first, then the ones to come.
+  const games = [
+    g("7:30", "2027-01-01T00:30:00Z"),
+    g("7:00", "2027-01-01T00:00:00Z"),
+    g("1:00", "2026-12-31T18:00:00Z"),
+    g("8:00", "2027-01-01T01:00:00Z"),
+  ];
+  assert.deepEqual(scheduleSlate(games, "2027-01-01T00:40:00Z").slate.map((x) => x.id), ["1:00", "7:00", "7:30", "8:00"]);
+  const late = [g("10:30", "2026-12-31T03:30:00Z"), g("10:00", "2026-12-31T03:00:00Z")];
+  assert.deepEqual(scheduleSlate(late, "2026-12-31T06:00:00Z").lastNight.map((x) => x.id), ["10:00", "10:30"]);
 });

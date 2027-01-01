@@ -17,6 +17,12 @@ export function UpdateDisplayNameForm({
   ...props
 }: { initialName: string } & React.ComponentPropsWithoutRef<"form">) {
   const [name, setName] = useState(initialName);
+  // A name saved elsewhere, when the page is read again; one being typed here stays.
+  const [read, setRead] = useState(initialName);
+  if (read !== initialName) {
+    setRead(initialName);
+    if (name === read) setName(initialName);
+  }
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [isLoading, setIsLoading] = useState(false);

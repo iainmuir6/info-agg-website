@@ -22,7 +22,7 @@ import {
 import Link from "next/link";
 import { homeSectionOrder, SECTION_DOMAIN, type HomeSectionKey } from "@/lib/home-sections";
 import { TickerHoverChart } from "@/components/ticker-hover-chart";
-import { calledOffLabel, compactStatus, formatGameTime, gameLinkLabel, isGameToday, formatGameDateShort, gameState, leadingDaySlate, resultsSlate } from "@/lib/sports-status";
+import { calledOffLabel, compactStatus, formatGameTime, gameLinkLabel, isGameToday, formatGameDateShort, gameState, resultsSlate, scheduleSlate } from "@/lib/sports-status";
 import { latestSeasonOnly, groupStandings, topNPerGroupWithFavorites, type StandingRow, type StandingsGroup } from "@/lib/standings";
 import { StandingsExpander } from "@/components/standings-expander";
 import {
@@ -1461,10 +1461,14 @@ export default async function CommandCenter() {
     // landed past it.
     const MAX_GAMES_PER_SIDE = 20;
     const isFav = (g: ScoreRowType) => gameIsFavorite(favorites, snap.league!.league, g);
+    // A game whose start has passed but that no sync has marked live yet is not a result: it stays with the schedule,
+    // the same split as /sports, and never takes the last real results' place.
+    const allGames = [...snap.recentGames, ...snap.upcomingGames];
+    const { lastNight, slate } = scheduleSlate(allGames, new Date(nowMs), isFav);
     const games = [
       ...capKeepingFavorites(
         byDayThenFavorites(
-          resultsSlate(snap.recentGames, isFav),
+          resultsSlate(allGames.filter((g) => gameState(g.status) !== "scheduled"), isFav),
           (g) => g.game_date,
           isFav,
           "desc",
@@ -1474,12 +1478,7 @@ export default async function CommandCenter() {
       ),
       ...capKeepingFavorites(
         byDayThenFavorites(
-          leadingDaySlate(
-            snap.upcomingGames.filter((g) => !calledOffLabel(gameState(g.status))),
-            (g) => g.game_date,
-            "asc",
-            isFav,
-          ),
+          [...lastNight, ...slate],
           (g) => g.game_date,
           isFav,
           "asc",

@@ -265,10 +265,10 @@ export function WikipediaCard({ pages, id }: { pages: WikipediaPayload[] } & Car
   );
 }
 
-export function OnThisDayCard({ events, id }: { events: OnThisDayEvent[] } & CardId) {
-  const today = formatMonthDay(new Date());
+/** `at`: when the events were fetched, the day they are for. Between midnight and the next sync that is yesterday. */
+export function OnThisDayCard({ events, at, id }: { events: OnThisDayEvent[]; at: string | null } & CardId) {
   return (
-    <CardShell id={id} title="On This Day" meta={today}>
+    <CardShell id={id} title="On This Day" meta={formatMonthDay(at ?? new Date())}>
       <ul className="space-y-1">
         {events.map((e, i) => {
           const body = (

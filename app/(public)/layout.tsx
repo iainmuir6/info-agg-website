@@ -9,6 +9,7 @@ import { SectionFilterProvider } from "@/components/section-filter";
 import { ProfileMenu } from "@/components/profile-menu";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import { createClient, createStaticClient } from "@/lib/supabase/server";
+import { rowsOf } from "@/lib/supabase/read";
 import { FooterTickers } from "@/components/footer-tickers";
 import { FooterGate } from "@/components/footer-gate";
 import { EtlStatus } from "@/components/etl-status";
@@ -23,6 +24,7 @@ import { bubbleInitials } from "@/lib/initials";
 import { readSportsTicker, type SportsTickerItem } from "@/lib/sports-ticker";
 import { readMarketTicker, type TickerItem } from "@/lib/market-ticker";
 import { APP_TIME_ZONE } from "@/lib/format-date";
+import { windowedCache } from "@/lib/windowed-cache";
 
 // Initial ticker snapshot — cached and revalidated by the ETL webhook
 // (POST /api/revalidate); the client component then polls on its own.
@@ -54,31 +56,25 @@ const getSportsTickerItems = unstable_cache(
 );
 
 // Header sync dot: the latest good etl_runs row, however many failures came after it. Only the finish time is cached;
-// its age and color are worked out where they are shown (components/etl-status.tsx).
-const getEtlSync = unstable_cache(
+// its age and color are worked out where they are shown (components/etl-status.tsx). Windowed: nothing reads it again in
+// the browser, so a stale copy would stay on screen.
+const getEtlSync = windowedCache(
   async (): Promise<EtlSync> => {
-    const none: EtlSync = { finishedAt: null, onlyFailures: false };
-    try {
-      const supabase = createStaticClient();
-      const { data, error } = await supabase
+    const supabase = createStaticClient();
+    // A failed read throws, so it is never the copy that is kept.
+    const good = rowsOf(
+      "etl_runs",
+      await supabase
         .from("etl_runs")
         .select("finished_at")
         .in("status", ["success", "partial"])
         .not("finished_at", "is", null)
         .order("finished_at", { ascending: false })
-        .limit(1);
-      if (error) return none;
-      const lastFinished = data?.[0];
-      if (lastFinished) return { finishedAt: lastFinished.finished_at as string, onlyFailures: false };
-      const { data: failed } = await supabase
-        .from("etl_runs")
-        .select("status")
-        .eq("status", "failed")
-        .limit(1);
-      return { finishedAt: null, onlyFailures: !!failed?.length };
-    } catch {
-      return none;
-    }
+        .limit(1),
+    );
+    if (good?.[0]) return { finishedAt: good[0].finished_at as string, onlyFailures: false };
+    const failed = rowsOf("etl_runs", await supabase.from("etl_runs").select("status").eq("status", "failed").limit(1));
+    return { finishedAt: null, onlyFailures: !!failed?.length };
   },
   ["etl-sync"],
   { tags: ["etl-data"], revalidate: 60 },
@@ -229,7 +225,7 @@ export default async function PublicLayout({ children }: { children: React.React
 }
 
 async function SyncStatus({ phoneAge }: { phoneAge: boolean }) {
-  const sync = await getEtlSync();
+  const sync = await getEtlSync().catch((): EtlSync => ({ finishedAt: null, onlyFailures: false }));
   return <EtlStatus sync={sync} now={new Date().getTime()} phoneAge={phoneAge} />;
 }
 

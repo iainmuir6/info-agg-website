@@ -1,4 +1,3 @@
-import { unstable_cache } from "next/cache";
 import { NextResponse } from "next/server";
 import { espnGameUrl, leagueShort } from "@/lib/leagues";
 import { isStockOrFund } from "@/lib/price";
@@ -6,6 +5,7 @@ import { getSiteUrl } from "@/lib/site-url";
 import { compactStatus, gameState, teamNickname } from "@/lib/sports-status";
 import { createStaticClient } from "@/lib/supabase/server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { windowedCache } from "@/lib/windowed-cache";
 
 // GET /api/widget feeds the "Info Agg Scores" Home Screen widget (a Claude widget on iOS). A widget cannot sign in or
 // send a key, so this route is public and read-only by design: it answers with one fixed account's favorite teams'
@@ -183,13 +183,14 @@ async function loadWidgetData(userId: string) {
         const stock = (Array.isArray(row.stocks) ? row.stocks[0] : row.stocks) as
           | { ticker: string; name: string | null; asset_type: string | null }
           | null;
-        const { data } = await anon
+        const { data, error } = await anon
           .from("stock_quotes")
           .select("current_price, percent_change")
           .eq("stock_id", row.stock_id)
           // What the quote is for, not when it was fetched: a backfill stamps old closes with a fresh fetched_at.
           .order("quote_timestamp", { ascending: false })
           .limit(SPARK_POINTS);
+        if (error) throw new Error(`stock_quotes: ${error.message}`);
         const quote = data?.[0];
         const spark = (data ?? [])
           .map((q) => (q.current_price === null ? NaN : Number(q.current_price)))
@@ -213,6 +214,8 @@ async function loadWidgetData(userId: string) {
     ),
   ]);
 
+  if (newsRes.error) throw new Error(`news_articles: ${newsRes.error.message}`);
+
   const seen = new Set<string>();
   const games = perTeam
     .flat()
@@ -227,8 +230,9 @@ async function loadWidgetData(userId: string) {
   return { at: new Date(now).toISOString(), games: games.slice(0, MAX_GAMES), stocks, headlines };
 }
 
-// One minute, and refreshed with the rest of the site's data when an ETL run lands (tag: etl-data).
-const cachedWidgetData = unstable_cache(loadWidgetData, ["widget-feed-v4"], { revalidate: 60, tags: ["etl-data"] });
+// One minute, and refreshed with the rest of the site's data when an ETL run lands (tag: etl-data). Windowed, or the
+// widget, which asks only now and then, would always be handed the scores of the time before.
+const cachedWidgetData = windowedCache(loadWidgetData, ["widget-feed-v4"], { revalidate: 60, tags: ["etl-data"] });
 
 export async function GET() {
   const userId = process.env.WIDGET_USER_ID;

@@ -215,23 +215,35 @@ def sync_core_marks(supabase: Client, errors: List[str]) -> None:
     load_stock_ids only marks the rows it creates, so a ticker that already had
     a row (someone tracked it first) kept is_core = false after joining a
     basket, and one taken out kept true. Writes only the rows that differ.
+
+    A stock that joins a basket is quoted from there, so the slot it held among
+    the tracked ones is given back: untrack_unfavorited_stock skips core stocks
+    and would never free it.
     """
     basket = set(classify_tickers(load_baskets()))
     if not basket:
         return
     try:
         rows = db_call(
-            lambda: supabase.table('stocks').select('ticker,is_core')
+            lambda: supabase.table('stocks').select('id,ticker,is_core')
             .or_(f"is_core.eq.true,ticker.in.({','.join(sorted(basket))})").execute(),
             'stocks core marks',
         ).data or []
         for mark in (True, False):
-            wrong = [r['ticker'] for r in rows
+            wrong = [r for r in rows
                      if (r['ticker'] in basket) is mark and bool(r['is_core']) is not mark]
+            if wrong and mark:
+                # Before the mark: once it is set the next run finds nothing wrong, and a slot
+                # whose delete had failed would stay taken.
+                db_call(
+                    lambda: supabase.table('tracked_stocks').delete()
+                    .in_('stock_id', [r['id'] for r in wrong]).execute(),
+                    'tracked stocks now core',
+                )
             if wrong:
                 db_call(
                     lambda: supabase.table('stocks').update({'is_core': mark})
-                    .in_('ticker', wrong).execute(),
+                    .in_('ticker', [r['ticker'] for r in wrong]).execute(),
                     'stocks core marks',
                 )
     except Exception as e:

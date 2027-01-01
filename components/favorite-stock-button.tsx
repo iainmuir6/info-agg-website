@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { goToSignIn, signedInUserId } from "@/lib/signed-in-user";
+import { useServerState } from "@/components/use-server-state";
+import { startSave } from "@/lib/saved-change";
 import { TAP_Y } from "@/components/tap-area";
 import { GOLD_TEXT } from "@/lib/contrast";
 
@@ -17,7 +19,7 @@ type Props = {
 /** Star toggle for a stock detail page — mirrors FavoriteTeamButton's
  *  error-checked toggle so a failed write can't optimistically lie. */
 export function FavoriteStockButton({ stockId, ticker, initialFavorited, signedIn }: Props) {
-  const [favorited, setFavorited] = useState(initialFavorited);
+  const [favorited, setFavorited] = useServerState(initialFavorited);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,6 +27,7 @@ export function FavoriteStockButton({ stockId, ticker, initialFavorited, signedI
 
   async function toggle() {
     setBusy(true);
+    const saveEnded = startSave();
     setError(null);
     try {
       const supabase = createClient();
@@ -54,6 +57,7 @@ export function FavoriteStockButton({ stockId, ticker, initialFavorited, signedI
     } catch {
       setError("Couldn't Save");
     } finally {
+      saveEnded();
       setBusy(false);
     }
   }
