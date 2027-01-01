@@ -114,8 +114,8 @@ export function step(s: DeckState, dir: Dir, seen: SeenMap): StepResult {
   }
 
   if (dir === "up") {
-    // From All Caught Up, back to the card it came from.
-    if (s.caughtUp) return { state: { ...s, caughtUp: false } };
+    // From All Caught Up, back to the card it came from, if it came from one.
+    if (s.caughtUp && n > 0) return { state: { ...s, caughtUp: false } };
     if (i > 0) return { state: withIndex(s, s.cat, Math.min(i - 1, maxIndex(l))) };
     const prev = adjacent(s.lists, s.cat, -1, true);
     if (!prev || (prev === s.cat && n <= 1)) return { state: s };
@@ -124,7 +124,7 @@ export function step(s: DeckState, dir: Dir, seen: SeenMap): StepResult {
   }
 
   const to = adjacent(s.lists, s.cat, dir === "right" ? 1 : -1, false);
-  if (!to) return { state: s.caughtUp ? { ...s, caughtUp: false } : s };
+  if (!to) return { state: s.caughtUp && n > 0 ? { ...s, caughtUp: false } : s };
   return loadIfTail(withIndex(s, to, clamp(s.lists[to], s.index[to])));
 }
 

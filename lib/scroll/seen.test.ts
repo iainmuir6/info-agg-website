@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   djb2,
+  keepForSession,
+  openSession,
   parseSeen,
   parseSession,
   pruneSeen,
@@ -28,7 +30,19 @@ test("corrupt, empty or wrong-version input reads as nothing seen", () => {
     startedAt: 5,
     cat: "news",
     key: "news:1",
+    caughtUp: false,
   });
+});
+
+test("a deck opens where the tab left it, but after All Caught Up it opens a new session without the seen cards", () => {
+  const left = { startedAt: 100, cat: "media" as const, key: "video:x", caughtUp: false };
+  assert.deepEqual(openSession(parseSession(JSON.stringify(left)), 900), { session: left, returning: true });
+  const fresh = { session: { startedAt: 900, cat: "news", key: null, caughtUp: false }, returning: false };
+  assert.deepEqual(openSession(null, 900), fresh);
+  const done = openSession(parseSession(JSON.stringify({ ...left, key: null, caughtUp: true })), 900);
+  assert.deepEqual(done, fresh);
+  assert.equal(keepForSession("video:x", { "video:x": 500 }, done.session.startedAt), false);
+  assert.equal(keepForSession("news:new", { "video:x": 500 }, done.session.startedAt), true);
 });
 
 test("pruning drops old entries and keeps the newest up to the cap", () => {

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { LineChart, type ChartPoint } from "@/components/line-chart";
 import { readIndicators } from "@/lib/economy";
-import { formatDateOnly, formatDateOnlyLong, formatMonthOnly } from "@/lib/format-date";
+import { formatDateOnly, formatDateOnlyLong, readingLabel } from "@/lib/format-date";
 import { UP_TEXT } from "@/lib/contrast";
 
 export const metadata: Metadata = { title: "Economy" };
@@ -181,8 +181,9 @@ export default async function EconomyPage() {
                   const cfg = MACRO_CONFIG[key];
                   const series = byIndicator[key];
                   const latest = series[series.length - 1];
+                  const label = readingLabel(series.map((r) => r.date));
                   const history: ChartPoint[] = series.map((r) => ({
-                    label: formatMonthOnly(r.date),
+                    label: label(r.date),
                     value: r.value,
                   }));
                   return (
@@ -192,7 +193,7 @@ export default async function EconomyPage() {
                           {cfg.label}
                         </span>
                         <span className="text-[8px] font-mono text-muted-foreground">
-                          {formatMonthOnly(latest.date)}
+                          {label(latest.date)}
                         </span>
                       </div>
                       <p className="text-xl font-black font-mono tabular-nums mb-2">

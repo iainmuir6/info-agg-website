@@ -14,6 +14,7 @@ import type {
   MarketStoryItem,
   PodcastItem,
   QuoteItem,
+  ScrollItem,
   StoryItem,
   VideoItem,
 } from "@/lib/scroll/types";
@@ -325,6 +326,22 @@ export function podcastItem(
     imageUrl: p.imageUrl,
     episode,
   };
+}
+
+/** Spotify's part of the podcast cards: covers for the curated shows (a favorite has its own) and latest episodes, by show. */
+export type PodcastExtras = { images: Record<string, string>; episodes: Record<string, PodcastEpisode | null> };
+
+/** The same cards with their covers and latest episodes; any other card passes through. */
+export function withPodcastExtras(items: ScrollItem[], extras: PodcastExtras): ScrollItem[] {
+  return items.map((it) =>
+    it.kind === "podcast"
+      ? podcastItem(
+          { showId: it.showId, name: it.name, imageUrl: it.imageUrl ?? extras.images[it.showId] ?? null },
+          it.favorite,
+          extras.episodes[it.showId] ?? null,
+        )
+      : it,
+  );
 }
 
 /** Media's first page: Spotify before YouTube (Iain, 2026-12-09). Favorite podcasts, then the curated shows, then the

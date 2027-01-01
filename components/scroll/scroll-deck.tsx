@@ -39,6 +39,7 @@ import { fromFavoriteLists, localWeatherItem } from "@/lib/scroll/items";
 import type { InitialDeck } from "@/lib/scroll/load";
 import { fetchNextPage, fetchSparkline, type PageContext, type Pagers, type SparkPoint } from "@/lib/scroll/queries";
 import {
+  openSession,
   parseSeen,
   parseSession,
   pruneSeen,
@@ -172,12 +173,7 @@ export function ScrollDeck({ initial: given, userId }: { initial: InitialDeck; u
     // localStorage exists only in the browser, so the deck is placed after hydration, once, from the device's state.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSeen(stored);
-    let s = parseSession(storage.get("session", SESSION_STORAGE_KEY));
-    const returning = s !== null;
-    if (!s) {
-      s = { startedAt: now, cat: "news", key: null };
-      storage.set("session", SESSION_STORAGE_KEY, JSON.stringify(s));
-    }
+    const { session: s, returning } = openSession(parseSession(storage.get("session", SESSION_STORAGE_KEY)), now);
     session.current = s;
     const lists = { ...initial.lists };
     // A fresh My Location reading in this tab leads the Almanac from the start, so Back to it restores it. Signed in only.
@@ -363,7 +359,12 @@ export function ScrollDeck({ initial: given, userId }: { initial: InitialDeck; u
     if (!deck || !current) return;
     if (current.kind === "item") markSeen(current.item.key);
     if (session.current) {
-      session.current = { ...session.current, cat: deck.cat, key: current.kind === "item" ? current.item.key : null };
+      session.current = {
+        ...session.current,
+        cat: deck.cat,
+        key: current.kind === "item" ? current.item.key : null,
+        caughtUp: current.kind === "caughtUp",
+      };
       storage.set("session", SESSION_STORAGE_KEY, JSON.stringify(session.current));
     }
     if (focusWasIn.current) {

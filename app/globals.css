@@ -352,18 +352,17 @@ html { overscroll-behavior: none; }
 }
 /* NYT on a phone (Iain, 2026-12-02): scrolling down slides the whole header up by the masthead row's height, so the
    logo row leaves and the five sections stay pinned at the top under the strip; any scroll up brings the row back. A
-   transition on the header's own clock, flipped by direction, never moved in step with the scroll. Bars pinned under
-   the header read --site-header-visible. */
-:root { --site-header-visible: var(--site-header-h, 0px); }
+   transition on the header's own clock, flipped by direction, never moved in step with the scroll. A bar fixed right
+   under the header (data-under-header: the home page's category bar) slides with it as one piece. */
 @media (max-width: 639.98px) {
-  [data-site-header] { transition: transform 280ms cubic-bezier(0.2, 0, 0, 1); }
-  :root[data-scroll-dir="down"] [data-site-header] { transform: translateY(calc(-1 * var(--site-masthead-h, 0px))); }
+  [data-site-header],
+  [data-under-header] { transition: transform 280ms cubic-bezier(0.2, 0, 0, 1); }
+  :root[data-scroll-dir="down"] :is([data-site-header], [data-under-header]) {
+    transform: translateY(calc(-1 * var(--site-masthead-h, 0px)));
+  }
   /* The ticker footer leaves the same way, down off the bottom, and comes back with the masthead. */
   [data-site-footer] { transition: transform 280ms cubic-bezier(0.2, 0, 0, 1); }
   :root[data-scroll-dir="down"] [data-site-footer] { transform: translateY(100%); }
-  :root[data-scroll-dir="down"] {
-    --site-header-visible: calc(var(--site-header-h, 0px) - var(--site-masthead-h, 0px));
-  }
   [data-site-header] [data-scroll-hide] { transition: opacity 180ms ease-out; }
   :root[data-scroll-dir="down"] [data-site-header] [data-scroll-hide] {
     opacity: 0;
@@ -381,6 +380,7 @@ html { overscroll-behavior: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-site-header],
+  [data-under-header],
   [data-site-footer],
   [data-site-header] [data-scroll-hide] { transition: none; }
 }
@@ -399,20 +399,62 @@ html { overscroll-behavior: none; }
   }
 }
 
-/* Short stage: a phone on its side. A story card takes the width (clear of the notch) and trims its padding, and its
+/* Short stage: a phone on its side. Every card takes the width (clear of the notch) and trims its padding. A story's
    text has fixed sizes with a floor instead of shrinking with the height (lib/scroll/fit.ts storySizesShort). */
 .scroll-story-text { font-size: var(--story-fs); }
 @media (min-width: 640px) and (max-height: 500px) and (orientation: landscape) {
   .scroll-story-text { font-size: var(--story-fs-short); }
-  .scroll-story[data-depth] { max-width: min(56rem, calc(100vw - 2 * env(safe-area-inset-left, 0px))); }
-  .scroll-story .scroll-story-body { padding-top: 1rem; padding-bottom: 1rem; }
-  /* A video at full width would push its title out of the window: the picture goes left, the title right. */
-  .scroll-video[data-depth] { max-width: min(56rem, calc(100vw - 2 * env(safe-area-inset-left, 0px))); }
-  .scroll-video .scroll-video-body { padding-top: 1rem; padding-bottom: 1rem; }
-  .scroll-video .scroll-video-row { display: flex; flex: 1 1 0%; min-height: 0; align-items: center; gap: 1.25rem; }
-  .scroll-video .scroll-video-row > :first-child { flex: none; width: 42%; padding: 0; }
-  .scroll-video .scroll-video-row > :last-child { flex: 1 1 0%; min-width: 0; }
-  .scroll-video .scroll-video-row h2 { font-size: 1.35rem; }
+  .scroll-window[data-depth] { max-width: min(56rem, calc(100vw - 2 * env(safe-area-inset-left, 0px))); }
+  .scroll-window .scroll-body { padding-top: 1rem; padding-bottom: 1rem; }
+  /* A video at full width would push its title out of the window: the picture goes left, the title right. A podcast's
+     cover and a quote's figures go left the same way, and the four indices stand two by two. */
+  .scroll-window :is(.scroll-video-row, .scroll-podcast-row, .scroll-quote-row) {
+    display: flex;
+    flex: 1 1 0%;
+    flex-direction: row;
+    min-height: 0;
+    align-items: center;
+    gap: 1.25rem;
+  }
+  .scroll-window :is(.scroll-video-row, .scroll-podcast-row) > :last-child { flex: 1 1 0%; min-width: 0; }
+  .scroll-window :is(.scroll-video-row, .scroll-podcast-row) h2 { font-size: 1.35rem; }
+  .scroll-video-row > :first-child { flex: none; width: 42%; padding: 0; }
+  .scroll-window .scroll-podcast-row { margin: 0; padding: 0.5rem 0 0; text-align: left; }
+  .scroll-window .scroll-podcast-row > :first-child { width: 9.5rem; }
+  .scroll-window .scroll-podcast-row > div:last-child { display: flex; flex-direction: column; gap: 0.625rem; }
+  .scroll-podcast-row > div > div { padding: 0.75rem 1rem; }
+  .scroll-window :is(.scroll-podcast-title, .scroll-podcast-row h2) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .scroll-window .scroll-podcast-title { font-size: 1rem; -webkit-line-clamp: 3; }
+  .scroll-window .scroll-podcast-about { -webkit-line-clamp: 1; }
+  .scroll-window .scroll-quote-row { align-items: stretch; }
+  .scroll-window .scroll-quote-row > :first-child { display: flex; flex: none; flex-direction: column; justify-content: center; width: 42%; }
+  .scroll-window .scroll-quote-row > :last-child { margin: 0; }
+  .scroll-window .scroll-quote-ticker { font-size: 2.5rem; }
+  .scroll-window .scroll-quote-price { font-size: 2.25rem; }
+  .scroll-window .scroll-indices { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  .scroll-indices > a { padding: 0.625rem 0.875rem; }
+  /* The Almanac: smaller type, tighter gaps, and the tall ones laid side by side. */
+  .scroll-window .scroll-almanac { padding: 0.5rem 0 0; }
+  .scroll-window .scroll-gap { margin-top: 0.625rem; }
+  .scroll-window .scroll-panel { padding: 0.75rem 1rem; }
+  .scroll-window .scroll-short-title { font-size: 1.75rem; }
+  .scroll-window .scroll-caught-ring { width: 7rem; height: 7rem; }
+  .scroll-window .scroll-word-title { font-size: 2.75rem; }
+  .scroll-window .scroll-word-text { font-size: 1.1rem; line-height: 1.35; -webkit-line-clamp: 4; }
+  .scroll-window .scroll-fact-mark { display: none; }
+  .scroll-window .scroll-fact { font-size: var(--fact-fs-short); line-height: 1.15; }
+  .scroll-window .scroll-event { -webkit-line-clamp: 2; }
+  .scroll-window .scroll-holidays { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .scroll-window .scroll-country { flex-direction: row; align-items: center; gap: 1.5rem; }
+  .scroll-country > * { flex: 1 1 0%; min-width: 0; }
+  .scroll-window .scroll-country > :first-child { display: block; }
+  .scroll-window .scroll-country > :last-child { margin: 0; flex-grow: 1.4; }
+  .scroll-window .scroll-weather { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); grid-template-rows: auto 1fr auto; column-gap: 1.5rem; }
+  .scroll-weather > :nth-child(3) { grid-area: 1 / 2 / span 2; margin: auto 0; padding: 0; }
+  .scroll-weather > :nth-child(4) { grid-column: 1 / -1; }
+  .scroll-window .scroll-temp { font-size: 4.5rem; }
+  .scroll-window :is(.scroll-city, .scroll-range) { font-size: 1.5rem; }
+  .scroll-window .scroll-sky { font-size: 2.5rem; }
 }
 
 /* Scroll depth: the resting look of each card by its slot, matching what use-swipe.ts writes for a card one stage

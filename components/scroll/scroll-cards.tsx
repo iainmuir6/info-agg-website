@@ -120,7 +120,7 @@ function CardFrame({
 
 /** The card window's classes: whatever element it is (a link, a role=link div, a plain div). */
 const WINDOW =
-  "relative isolate block h-full w-full overflow-hidden select-none [-webkit-touch-callout:none] origin-center sm:max-w-[560px] sm:rounded-[28px] sm:shadow-[0_40px_100px_-30px_rgba(0,0,0,0.75)] sm:ring-1 sm:ring-white/10 outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-[3px] focus-visible:outline-[color:var(--card-accent)]";
+  "scroll-window relative isolate block h-full w-full overflow-hidden select-none [-webkit-touch-callout:none] origin-center sm:max-w-[560px] sm:rounded-[28px] sm:shadow-[0_40px_100px_-30px_rgba(0,0,0,0.75)] sm:ring-1 sm:ring-white/10 outline-none focus-visible:outline focus-visible:outline-[3px] focus-visible:-outline-offset-[3px] focus-visible:outline-[color:var(--card-accent)]";
 
 /** The layers inside a window: the moving background, a scrim, the content column, and the dim the deck raises as the
  *  card leaves. */
@@ -143,7 +143,7 @@ function Layers({
       {scrim}
       <div
         className={cn(
-          "relative z-10 flex h-full min-h-0 flex-col pt-[calc(var(--chrome)+12px)] pb-[calc(env(safe-area-inset-bottom)+20px)] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] sm:px-7 sm:pt-7 sm:pb-7",
+          "scroll-body relative z-10 flex h-full min-h-0 flex-col pt-[calc(var(--chrome)+12px)] pb-[calc(env(safe-area-inset-bottom)+20px)] pl-[max(1.25rem,env(safe-area-inset-left))] pr-[max(1.25rem,env(safe-area-inset-right))] sm:px-7 sm:pt-7 sm:pb-7",
           className,
         )}
       >
@@ -294,7 +294,6 @@ function storyLook(item: StoryItem): Look {
     bg: <Photo src={item.imageUrl} fallback={<Glow accent={accent} />} />,
     ambient: <Photo src={item.imageUrl} blur fallback={<Glow accent={accent} />} />,
     scrim: <PhotoScrim />,
-    contentClass: "scroll-story-body",
     content: (
       <div className="mt-auto flex min-h-0 flex-col gap-4">
         <div className="flex min-w-0 items-center gap-3">
@@ -329,7 +328,6 @@ function marketStoryLook(item: MarketStoryItem): Look {
     bg: <Photo src={item.imageUrl} fallback={<Glow accent={accent} />} />,
     ambient: <Photo src={item.imageUrl} blur fallback={<Glow accent={accent} />} />,
     scrim: <PhotoScrim />,
-    contentClass: "scroll-story-body",
     content: (
       <div className="mt-auto flex min-h-0 flex-col gap-4">
         <div className="flex min-w-0 items-center gap-3">
@@ -409,10 +407,13 @@ function gameLook(item: GameItem, favoriteSides: { home: boolean; away: boolean 
   const league = leagueBySlug(g.leagueSlug);
   const accent = league?.accent ?? CATEGORY_ACCENT.games;
   // ESPN's state wins over the database's once loaded: it is seconds old, the row can be an hour old.
-  // A postponed or canceled game stays one: ESPN files it under "post", which is not a result.
-  const calledOff = calledOffLabel(g.state) !== null;
+  // A postponed or canceled game stays one, whichever of the two says so first.
+  const stored = calledOffLabel(g.state) !== null;
   const state =
-    detail && !calledOff ? (detail.state === "in" ? "live" : detail.state === "post" ? "final" : "scheduled") : g.state;
+    detail && !stored
+      ? (detail.calledOff ?? (detail.state === "in" ? "live" : detail.state === "post" ? "final" : "scheduled"))
+      : g.state;
+  const calledOff = calledOffLabel(state);
   const awayScore = detail?.away.score ?? g.away.score;
   const homeScore = detail?.home.score ?? g.home.score;
   const done = state === "final" && awayScore != null && homeScore != null;
@@ -462,7 +463,7 @@ function gameLook(item: GameItem, favoriteSides: { home: boolean; away: boolean 
     <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4">
       <GameSide side={g.away} team={detail?.away ?? null} favorite={favoriteSides.away} dim={homeWon} rich={rich} />
       {state === "scheduled" || calledOff ? (
-        <Roll className="text-center font-mono text-2xl font-bold leading-none tabular-nums sm:text-3xl">{g.status}</Roll>
+        <Roll className="text-center font-mono text-2xl font-bold leading-none tabular-nums sm:text-3xl">{calledOff ?? g.status}</Roll>
       ) : (
         <div className={cn("flex items-center gap-1.5 font-mono font-bold leading-none tracking-tighter tabular-nums sm:gap-3", scoreSize)}>
           <Roll className={cn(homeWon && "opacity-50")}>{awayScore ?? "–"}</Roll>
@@ -496,12 +497,12 @@ function gameLook(item: GameItem, favoriteSides: { home: boolean; away: boolean 
           {status}
         </div>
         {rich ? (
-          <div className="mt-5 flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+          <div className="scroll-gap mt-5 flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
             <div className="shrink-0">{hero}</div>
             {(hasLine || hasWin) && (
               <div className={cn(PANEL, "shrink-0 px-3.5 py-3")}>
                 {hasLine && <LineScore detail={detail!} />}
-                {hasWin && <WinProbabilityChart detail={detail!} className={cn(hasLine && "mt-3")} />}
+                {hasWin && <WinProbabilityChart detail={detail!} className={cn(hasLine && "mt-3 [@media(max-height:500px)]:hidden")} />}
               </div>
             )}
             {(hasLeaders || hasStats) && (
@@ -542,37 +543,42 @@ function quoteLook(item: QuoteItem, spark: SparkPoint[] | null): Look {
     bg: <Wash accent={toneAccent} />,
     content: (
       <>
-        {/* No asset-type pill on Markets cards (Iain, 2026-12-09: "we don't need to have the pill"). */}
-        {item.favorite && (
-          <div className="flex shrink-0 items-center">
-            <FavoriteStar show />
-          </div>
-        )}
-        <div className={cn("shrink-0", item.favorite && "mt-6 [@media(max-height:640px)]:mt-3")}>
-          <p className={cn("font-mono font-bold leading-[0.9] tracking-tighter break-all", tickerSize(item.ticker))}>{item.ticker}</p>
-          {name && name !== item.ticker && (
-            <p className="mt-2 truncate text-xl leading-tight text-muted-foreground" style={SERIF}>
-              {name}
-            </p>
-          )}
-        </div>
-        <div className="mt-6 flex shrink-0 flex-wrap items-end justify-between gap-x-4 gap-y-3 [@media(max-height:640px)]:mt-3">
-          <Roll className="font-mono text-[clamp(2.25rem,10vw,3.5rem)] font-semibold leading-none tracking-tight tabular-nums">
-            {formatQuotePrice(item.price, item.assetType)}
-          </Roll>
-          {up != null && (
-            <span
-              className={cn(
-                "inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 font-mono text-sm font-bold tabular-nums",
-                up ? "bg-[hsl(var(--markets-accent)/0.14)] text-positive" : "bg-[hsl(0_72%_50%/0.12)] text-negative",
+        {/* No boxes of their own, except on a phone on its side, where the figures and the chart sit side by side. */}
+        <div className="scroll-quote-row contents">
+          <div className="contents">
+            {/* No asset-type pill on Markets cards (Iain, 2026-12-09: "we don't need to have the pill"). */}
+            {item.favorite && (
+              <div className="flex shrink-0 items-center">
+                <FavoriteStar show />
+              </div>
+            )}
+            <div className={cn("shrink-0", item.favorite && "mt-6 [@media(max-height:640px)]:mt-3")}>
+              <p className={cn("scroll-quote-ticker font-mono font-bold leading-[0.9] tracking-tighter break-all", tickerSize(item.ticker))}>{item.ticker}</p>
+              {name && name !== item.ticker && (
+                <p className="mt-2 truncate text-xl leading-tight text-muted-foreground" style={SERIF}>
+                  {name}
+                </p>
               )}
-            >
-              <span aria-hidden>{up ? "▲" : "▼"}</span>
-              {formatQuoteChange(item.change, item.pct, item.assetType)}
-            </span>
-          )}
+            </div>
+            <div className="mt-6 flex shrink-0 flex-wrap items-end justify-between gap-x-4 gap-y-3 [@media(max-height:640px)]:mt-3">
+              <Roll className="scroll-quote-price font-mono text-[clamp(2.25rem,10vw,3.5rem)] font-semibold leading-none tracking-tight tabular-nums">
+                {formatQuotePrice(item.price, item.assetType)}
+              </Roll>
+              {up != null && (
+                <span
+                  className={cn(
+                    "inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 font-mono text-sm font-bold tabular-nums",
+                    up ? "bg-[hsl(var(--markets-accent)/0.14)] text-positive" : "bg-[hsl(0_72%_50%/0.12)] text-negative",
+                  )}
+                >
+                  <span aria-hidden>{up ? "▲" : "▼"}</span>
+                  {formatQuoteChange(item.change, item.pct, item.assetType)}
+                </span>
+              )}
+            </div>
+          </div>
+          <PriceChart points={spark} format={format} assetType={item.assetType} className="mt-6 min-h-[110px] flex-1" />
         </div>
-        <PriceChart points={spark} format={format} assetType={item.assetType} className="mt-6 min-h-[110px] flex-1" />
         <p className="mt-4 shrink-0 text-xs text-muted-foreground tabular-nums">As Of {formatQuoteAsOf(item.quoteTimestamp, item.assetType)}</p>
       </>
     ),
@@ -629,7 +635,7 @@ function indicesContent(item: IndicesItem, sparkFor: (stockId: string) => SparkP
   return (
     <>
       {/* Four stacked rows, no "Indices" pill (Iain, 2026-12-09: "better if they were all stacked"). */}
-      <div className="grid min-h-0 flex-1 grid-rows-4 gap-2.5 sm:gap-3">
+      <div className="scroll-indices grid min-h-0 flex-1 grid-rows-4 gap-2.5 sm:gap-3">
         {item.boxes.map((b) => (
           <IndexTile key={b.ticker} box={b} spark={sparkFor(b.stockId)} tab={tab} />
         ))}
@@ -656,7 +662,6 @@ function videoLook(item: VideoItem): Look {
       </>
     ),
     ambient: blurred,
-    contentClass: "scroll-video-body",
     content: (
       <>
         <div className="flex min-w-0 shrink-0 items-center gap-3">
@@ -722,35 +727,39 @@ function podcastLook(item: PodcastItem): Look {
           <FavoriteStar show={item.favorite} />
         </div>
         {ep ? (
-          <div className="my-auto flex min-h-0 flex-col items-center gap-5 py-4 text-center [@media(max-height:700px)]:gap-3">
+          <div className="scroll-podcast-row my-auto flex min-h-0 flex-col items-center gap-5 py-4 text-center [@media(max-height:700px)]:gap-3">
             <div className="relative aspect-square w-[min(50vw,13.5rem)] shrink-0 overflow-hidden rounded-[22px] bg-neutral-900 shadow-[0_30px_70px_-20px_rgba(0,0,0,0.85)] ring-1 ring-white/15 [@media(max-height:700px)]:w-[min(34vw,8.5rem)]">
               <Photo src={item.imageUrl} fallback={initial} />
             </div>
-            <h2 className="text-[clamp(1.4rem,6vw,2.1rem)] font-black leading-[1.08] tracking-[-0.015em] [text-wrap:balance]" style={SERIF}>
-              {item.name}
-            </h2>
-            <div className={cn(GLASS, "w-full p-4 text-left sm:p-5")}>
-              {(age || length) && (
-                <p className="flex flex-wrap items-center gap-2 text-xs font-semibold tabular-nums">
-                  {age && (
-                    <span
-                      className={cn("inline-flex h-6 items-center rounded-full px-2.5", age === "New" ? "text-white" : "bg-white/15")}
-                      style={age === "New" ? { backgroundColor: accent } : undefined}
-                    >
-                      {age}
-                    </span>
-                  )}
-                  {length && <span className="text-foreground/75">{length}</span>}
+            <div className="contents">
+              <h2 className="text-[clamp(1.4rem,6vw,2.1rem)] font-black leading-[1.08] tracking-[-0.015em] [text-wrap:balance]" style={SERIF}>
+                {item.name}
+              </h2>
+              <div className={cn(GLASS, "w-full p-4 text-left sm:p-5")}>
+                {(age || length) && (
+                  <p className="flex flex-wrap items-center gap-2 text-xs font-semibold tabular-nums">
+                    {age && (
+                      <span
+                        className={cn("inline-flex h-6 items-center rounded-full px-2.5", age === "New" ? "text-white" : "bg-white/15")}
+                        style={age === "New" ? { backgroundColor: accent } : undefined}
+                      >
+                        {age}
+                      </span>
+                    )}
+                    {length && <span className="text-foreground/75">{length}</span>}
+                  </p>
+                )}
+                <p className="scroll-podcast-title mt-2 text-[clamp(1.1rem,4.6vw,1.4rem)] font-bold leading-snug [text-wrap:pretty]" style={SERIF}>
+                  {ep.title}
                 </p>
-              )}
-              <p className="mt-2 text-[clamp(1.1rem,4.6vw,1.4rem)] font-bold leading-snug [text-wrap:pretty]" style={SERIF}>
-                {ep.title}
-              </p>
-              {ep.description && <p className="mt-1.5 text-sm leading-snug text-foreground/75 line-clamp-2">{ep.description}</p>}
+                {ep.description && (
+                  <p className="scroll-podcast-about mt-1.5 text-sm leading-snug text-foreground/75 line-clamp-2">{ep.description}</p>
+                )}
+              </div>
             </div>
           </div>
         ) : (
-          <div className="my-auto flex flex-col items-center gap-7 py-4 text-center">
+          <div className="scroll-podcast-row my-auto flex flex-col items-center gap-7 py-4 text-center">
             <div className="relative aspect-square w-[min(68vw,18rem)] overflow-hidden rounded-[22px] bg-neutral-900 shadow-[0_30px_70px_-20px_rgba(0,0,0,0.85)] ring-1 ring-white/15 [@media(max-height:640px)]:w-[min(44vw,11rem)]">
               <Photo src={item.imageUrl} fallback={initial} />
             </div>
@@ -858,35 +867,36 @@ function weatherLook(a: Extract<AlmanacItem["almanac"], { type: "weather" }>): L
     bg: field,
     ambient: <div className="absolute inset-0" style={{ background: sky(c.icon) }} />,
     scrim: <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/50" />,
+    contentClass: "scroll-weather",
     content: (
       <>
         {/* The reader's own weather says so, beside a fixed city of the same name (Iain, 2026-12-09). */}
         <AlmanacHead label={a.local ? "My Location" : "Weather"} />
         <div className="mt-5 flex shrink-0 items-start justify-between gap-4 [@media(max-height:640px)]:mt-3">
           <div className="min-w-0">
-            <h2 className="truncate text-[clamp(1.75rem,8vw,2.75rem)] font-black leading-tight tracking-tight" style={SERIF}>
+            <h2 className="scroll-city truncate text-[clamp(1.75rem,8vw,2.75rem)] font-black leading-tight tracking-tight" style={SERIF}>
               {cityLabel(a.city, 1)}
             </h2>
             {c.conditions && <p className="mt-0.5 truncate text-base text-foreground/80">{c.conditions}</p>}
           </div>
-          <span aria-hidden className="shrink-0 text-[clamp(3rem,14vw,4.5rem)] leading-none drop-shadow-[0_6px_18px_rgba(0,0,0,0.35)]">
+          <span aria-hidden className="scroll-sky shrink-0 text-[clamp(3rem,14vw,4.5rem)] leading-none drop-shadow-[0_6px_18px_rgba(0,0,0,0.35)]">
             {glyph(c.icon)}
           </span>
         </div>
         <div className="my-auto flex shrink-0 flex-wrap items-end justify-between gap-x-4 gap-y-2 py-4">
-          <Roll className={cn("font-semibold leading-[0.85] tracking-[-0.06em] tabular-nums", tempSize)}>{round(c.temp)}°</Roll>
+          <Roll className={cn("scroll-temp font-semibold leading-[0.85] tracking-[-0.06em] tabular-nums", tempSize)}>{round(c.temp)}°</Roll>
           {today && (
             // High and Low sit on the big number's baseline at any size (Iain, 2026-12-09: "still bottom aligned when its
             // 100+"): the wrapper takes the number's font size, so its bottom padding is in the number's em (measured 0.34em).
-            <div className={cn("pb-[0.34em]", tempSize)}>
+            <div className={cn("scroll-temp pb-[0.34em]", tempSize)}>
             <div className="flex gap-4 font-mono text-base tabular-nums">
               <div>
                 <p className="text-xs font-sans text-foreground/70">High</p>
-                <p className="text-[clamp(1.5rem,7vw,2.25rem)] font-bold leading-none">{round(today.high)}°</p>
+                <p className="scroll-range text-[clamp(1.5rem,7vw,2.25rem)] font-bold leading-none">{round(today.high)}°</p>
               </div>
               <div>
                 <p className="text-xs font-sans text-foreground/70">Low</p>
-                <p className="text-[clamp(1.5rem,7vw,2.25rem)] font-bold leading-none text-foreground/75">{round(today.low)}°</p>
+                <p className="scroll-range text-[clamp(1.5rem,7vw,2.25rem)] font-bold leading-none text-foreground/75">{round(today.low)}°</p>
               </div>
             </div>
             </div>
@@ -964,7 +974,7 @@ function typeLook(chip: string, bg: React.ReactNode, content: React.ReactNode, a
     content: (
       <>
         <AlmanacHead label={chip} accent={accent} />
-        <div className="my-auto w-full min-h-0 py-5">{content}</div>
+        <div className="scroll-almanac my-auto w-full min-h-0 py-5">{content}</div>
       </>
     ),
   };
@@ -978,6 +988,9 @@ function factSize(text: string) {
   if (text.length < 220) return "text-[clamp(1.55rem,6.4vw,2.4rem)]";
   return "text-[clamp(1.25rem,5vw,1.75rem)]";
 }
+
+/** The same on a phone on its side (app/globals.css "Short stage"). */
+const factSizeShort = (text: string) => (text.length < 110 ? "1.75rem" : text.length < 220 ? "1.4rem" : "1.1rem");
 
 function wordSize(word: string) {
   if (word.length <= 8) return "text-[clamp(3.5rem,17vw,6.5rem)]";
@@ -1000,7 +1013,7 @@ function Tag({ children, className, style }: { children: React.ReactNode; classN
 function wordLook(w: Extract<AlmanacItem["almanac"], { type: "word" }>["word"]): Look {
   const tint = TINT.word;
   const title = (
-    <p className={cn("break-words font-black leading-[0.92] tracking-tight [hyphens:auto]", wordSize(w.title))} style={SERIF}>
+    <p className={cn("scroll-word-title break-words font-black leading-[0.92] tracking-tight [hyphens:auto]", wordSize(w.title))} style={SERIF}>
       {w.title}
     </p>
   );
@@ -1016,7 +1029,7 @@ function wordLook(w: Extract<AlmanacItem["almanac"], { type: "word" }>["word"]):
         title
       )}
       {(w.pronunciation || w.part_of_speech) && (
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="scroll-gap mt-4 flex flex-wrap gap-2">
           {w.pronunciation && <Tag className="font-mono">\{w.pronunciation}\</Tag>}
           {w.part_of_speech && (
             <Tag className="italic" style={{ ...SERIF, color: tint }}>
@@ -1026,7 +1039,7 @@ function wordLook(w: Extract<AlmanacItem["almanac"], { type: "word" }>["word"]):
         </div>
       )}
       {w.definition && (
-        <p className="mt-6 text-[clamp(1.2rem,5vw,1.6rem)] leading-snug line-clamp-5 [text-wrap:pretty]" style={SERIF}>
+        <p className="scroll-word-text scroll-gap mt-6 text-[clamp(1.2rem,5vw,1.6rem)] leading-snug line-clamp-5 [text-wrap:pretty]" style={SERIF}>
           {w.definition}
         </p>
       )}
@@ -1038,7 +1051,7 @@ function wordLook(w: Extract<AlmanacItem["almanac"], { type: "word" }>["word"]):
           {w.example}
         </p>
       )}
-      {!w.definition && w.description && <p className="mt-6 text-base leading-relaxed text-muted-foreground line-clamp-6">{w.description}</p>}
+      {!w.definition && w.description && <p className="scroll-word-text scroll-gap mt-6 text-base leading-relaxed text-muted-foreground line-clamp-6">{w.description}</p>}
     </>,
     tint,
   );
@@ -1064,15 +1077,15 @@ function factLook(fact: Extract<AlmanacItem["almanac"], { type: "fact" }>["fact"
     content: (
       <>
         <AlmanacHead label="Fact" accent="hsl(320 90% 75%)" />
-        <div className="my-auto w-full min-h-0 py-5">
-          <span aria-hidden className="-mb-10 block text-[9rem] font-black leading-none text-white/30 sm:-mb-12 sm:text-[11rem]" style={SERIF}>
+        <div className="scroll-almanac my-auto w-full min-h-0 py-5">
+          <span aria-hidden className="scroll-fact-mark -mb-10 block text-[9rem] font-black leading-none text-white/30 sm:-mb-12 sm:text-[11rem]" style={SERIF}>
             &ldquo;
           </span>
-          <p className={cn("font-black leading-[1.12] tracking-[-0.015em] [text-wrap:pretty]", factSize(fact.text))} style={SERIF}>
+          <p className={cn("scroll-fact font-black leading-[1.12] tracking-[-0.015em] [text-wrap:pretty]", factSize(fact.text))} style={{ ...SERIF, "--fact-fs-short": factSizeShort(fact.text) } as CSSProperties}>
             {fact.text}
           </p>
           {fact.source && (
-            <p className="mt-6">
+            <p className="scroll-gap mt-6">
               {source ? (
                 <a
                   href={source}
@@ -1100,7 +1113,7 @@ function holidaysLook(holidays: Extract<AlmanacItem["almanac"], { type: "holiday
   return typeLook(
     "Upcoming Holidays",
     <Field tint={tint} texture={DOTS} />,
-    <ul className="grid grid-cols-2 gap-2.5 sm:gap-3">
+    <ul className="scroll-holidays grid grid-cols-2 gap-2.5 sm:gap-3">
       {holidays.slice(0, 6).map((h, i) => {
         const d = new Date(`${h.date}T12:00:00`);
         const left = countdownLabel(h.date, todayKey);
@@ -1143,10 +1156,10 @@ function onThisDayLook({ events, fetchedAt }: Extract<AlmanacItem["almanac"], { 
     "On This Day",
     <Field tint={tint} texture={HATCH} />,
     <>
-      <p className="text-[clamp(2.5rem,12vw,4.25rem)] font-black leading-none tracking-tight" style={SERIF}>
+      <p className="scroll-short-title text-[clamp(2.5rem,12vw,4.25rem)] font-black leading-none tracking-tight" style={SERIF}>
         {day}
       </p>
-      <ol className="relative mt-6 flex flex-col gap-3.5 before:absolute before:bottom-2 before:left-[1.75rem] before:top-2 before:w-0.5 before:rounded-full before:bg-[color:var(--otd)] before:opacity-40" style={{ "--otd": tint } as CSSProperties}>
+      <ol className="scroll-gap relative mt-6 flex flex-col gap-3.5 before:absolute before:bottom-2 before:left-[1.75rem] before:top-2 before:w-0.5 before:rounded-full before:bg-[color:var(--otd)] before:opacity-40" style={{ "--otd": tint } as CSSProperties}>
         {events.slice(0, ONTHISDAY_SHOWN).map((e, i) => {
           const body = (
             <>
@@ -1156,7 +1169,7 @@ function onThisDayLook({ events, fetchedAt }: Extract<AlmanacItem["almanac"], { 
               >
                 {e.year ?? "–"}
               </span>
-              <span className="min-w-0 pt-0.5 text-[15px] leading-snug line-clamp-3">{e.text}</span>
+              <span className="scroll-event min-w-0 pt-0.5 text-[15px] leading-snug line-clamp-3">{e.text}</span>
             </>
           );
           return (
@@ -1180,11 +1193,11 @@ function onThisDayLook({ events, fetchedAt }: Extract<AlmanacItem["almanac"], { 
 function wikipediaLook(p: Extract<AlmanacItem["almanac"], { type: "wikipedia" }>["page"]): Look {
   const text = (
     <>
-      <p className="text-[clamp(2.1rem,9.5vw,3.5rem)] font-black leading-[1.02] tracking-tight [text-wrap:balance] group-hover:underline" style={SERIF}>
+      <p className="scroll-short-title text-[clamp(2.1rem,9.5vw,3.5rem)] font-black leading-[1.02] tracking-tight [text-wrap:balance] group-hover:underline" style={SERIF}>
         {p.title}
       </p>
       {p.description && <p className="mt-2 text-base text-foreground/75">{p.description}</p>}
-      {p.extract && <p className="mt-4 text-base leading-relaxed line-clamp-5 [@media(max-height:700px)]:line-clamp-3">{p.extract}</p>}
+      {p.extract && <p className="scroll-gap mt-4 text-base leading-relaxed line-clamp-5 [@media(max-height:700px)]:line-clamp-3">{p.extract}</p>}
     </>
   );
   if (!p.thumbnail) {
@@ -1219,7 +1232,7 @@ function wikipediaLook(p: Extract<AlmanacItem["almanac"], { type: "wikipedia" }>
             draggable={false}
             className="max-h-[34vh] w-auto max-w-full self-start rounded-2xl object-contain shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)] ring-1 ring-white/20 [@media(max-height:680px)]:hidden"
           />
-          <div className={cn(GLASS, "p-5")}>{text}</div>
+          <div className={cn(GLASS, "scroll-panel p-5")}>{text}</div>
         </a>
       </>
     ),
@@ -1246,30 +1259,32 @@ function countryLook(k: Extract<AlmanacItem["almanac"], { type: "country" }>["co
     content: (
       <>
         <AlmanacHead label="Country Of The Day" />
-        <div className="my-auto flex min-h-0 w-full flex-col py-4">
-          <div className="flex items-end gap-4">
-            <ThumbImage
-              src={k.flag_png}
-              loading="eager"
-              draggable={false}
-              className="h-[clamp(3.5rem,16vw,5rem)] w-auto rounded-lg shadow-[0_16px_40px_-14px_rgba(0,0,0,0.85)] ring-1 ring-white/25"
-              fallback={
-                <span aria-hidden className="text-[4.5rem] leading-none">
-                  {k.flag_emoji}
-                </span>
-              }
-            />
+        <div className="scroll-almanac scroll-country my-auto flex min-h-0 w-full flex-col py-4">
+          <div className="contents">
+            <div className="flex items-end gap-4">
+              <ThumbImage
+                src={k.flag_png}
+                loading="eager"
+                draggable={false}
+                className="h-[clamp(3.5rem,16vw,5rem)] w-auto rounded-lg shadow-[0_16px_40px_-14px_rgba(0,0,0,0.85)] ring-1 ring-white/25"
+                fallback={
+                  <span aria-hidden className="text-[4.5rem] leading-none">
+                    {k.flag_emoji}
+                  </span>
+                }
+              />
+            </div>
+            <p className="scroll-short-title mt-4 text-[clamp(2.25rem,10vw,3.5rem)] font-black leading-[1.02] tracking-tight [text-wrap:balance]" style={SERIF}>
+              {k.name_common}
+            </p>
+            {k.name_official && k.name_official !== k.name_common && <p className="mt-1 text-sm text-foreground/75">{k.name_official}</p>}
           </div>
-          <p className="mt-4 text-[clamp(2.25rem,10vw,3.5rem)] font-black leading-[1.02] tracking-tight [text-wrap:balance]" style={SERIF}>
-            {k.name_common}
-          </p>
-          {k.name_official && k.name_official !== k.name_common && <p className="mt-1 text-sm text-foreground/75">{k.name_official}</p>}
           {k.lat != null && k.lng != null && (
             <div className={cn(GLASS, "mt-5 overflow-hidden rounded-2xl p-1.5 [@media(max-height:760px)]:hidden")}>
               <CountryMap lat={k.lat} lng={k.lng} name={k.name_common} ccn3={k.ccn3} areaKm2={k.area_km2} className="h-[140px] overflow-hidden rounded-xl" />
             </div>
           )}
-          <dl className={cn(GLASS, "mt-3 grid grid-cols-2 gap-x-4 gap-y-3 rounded-2xl p-4")}>
+          <dl className={cn(GLASS, "scroll-panel mt-3 grid grid-cols-2 gap-x-4 gap-y-3 rounded-2xl p-4")}>
             {facts.map(([label, v]) => (
               <div key={label} className="min-w-0">
                 <dt className="text-xs text-foreground/70">{label}</dt>
@@ -1370,7 +1385,7 @@ function CaughtUpCard({ count, current }: { count: number; current: boolean }) {
   return (
     <PlainCard accent={CATEGORY_ACCENT.news}>
       <div className="my-auto flex flex-col items-center text-center">
-        <svg aria-hidden viewBox="0 0 200 200" className="size-[min(62vw,15rem)] -rotate-90 [@media(max-height:640px)]:size-40">
+        <svg aria-hidden viewBox="0 0 200 200" className="scroll-caught-ring size-[min(62vw,15rem)] -rotate-90 [@media(max-height:640px)]:size-40">
           {CATEGORY_ORDER.map((c, i) => {
             const r = 92 - i * 15;
             return (
@@ -1393,7 +1408,7 @@ function CaughtUpCard({ count, current }: { count: number; current: boolean }) {
             );
           })}
         </svg>
-        <p className="mt-8 text-[clamp(2.25rem,10vw,3.5rem)] font-black leading-none tracking-tight" style={SERIF}>
+        <p className="scroll-gap scroll-short-title mt-8 text-[clamp(2.25rem,10vw,3.5rem)] font-black leading-none tracking-tight" style={SERIF}>
           All Caught Up
         </p>
         <Roll className="mt-4 font-mono text-4xl font-bold text-muted-foreground tabular-nums">{count}</Roll>
@@ -1485,12 +1500,7 @@ export function ScrollCard({ card, current, linkRef, sparkFor, favoriteSides, ga
 
   const look = lookFor(item, sparkFor, favoriteSides, gameDetail);
   const label = cardLabel(item);
-  const windowClass = cn(
-    WINDOW,
-    look.tone === "theme" ? "bg-background" : "bg-neutral-950",
-    (item.kind === "story" || item.kind === "marketStory") && "scroll-story",
-    item.kind === "video" && "scroll-video",
-  );
+  const windowClass = cn(WINDOW, look.tone === "theme" ? "bg-background" : "bg-neutral-950");
   const layers = (
     <Layers bg={look.bg} scrim={look.scrim} className={look.contentClass}>
       {look.content}

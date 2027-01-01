@@ -574,19 +574,20 @@ def sync_economic_indicators(supabase: Client) -> Dict[str, Any]:
         return stats
 
     all_rows: List[Dict[str, Any]] = []
+    macro = MACRO_INDICATORS
 
     try:
         treasury_rows = fetch_treasury_rates(api_key, errors=stats['errors'])
         all_rows.extend(treasury_rows)
         stats['indicators_processed'] += 1
     except RuntimeError as e:
+        # FMP's rate limit: no more FMP calls, but FRED below is another source.
         stats['errors'].append(str(e))
-        stats['rows_upserted'] += upsert_economic_indicators(supabase, all_rows, errors=stats['errors'])
-        return stats
+        macro = []
     except Exception as e:
         stats['errors'].append(f"Error fetching treasury rates: {e}")
 
-    for name in MACRO_INDICATORS:
+    for name in macro:
         try:
             indicator_rows = fetch_economic_indicator(name, api_key, errors=stats['errors'])
             all_rows.extend(indicator_rows)
@@ -598,7 +599,7 @@ def sync_economic_indicators(supabase: Client) -> Dict[str, Any]:
             stats['errors'].append(f"Error fetching {name}: {e}")
 
     # FMP stopped serving realGDP (empty list since mid-2026); FRED's GDPC1 is
-    # the same series. Outside the FMP loop so an FMP 429 can't skip it.
+    # the same series. Outside the FMP calls so an FMP 429 can't skip it.
     for name in FRED_SERIES:
         all_rows.extend(fetch_fred_series(name, errors=stats['errors']))
         stats['indicators_processed'] += 1

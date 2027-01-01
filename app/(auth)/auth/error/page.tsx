@@ -1,16 +1,8 @@
 import type { Metadata } from "next";
 import { AuthPanel, AuthLink } from "@/components/auth/auth-ui";
+import { authErrorLine } from "@/lib/auth-error";
 
 export const metadata: Metadata = { title: "Sign in error" };
-
-/** What the callback and confirm routes send when they have no code to work with; anything else gets one general line. */
-const DETAIL: Record<string, string> = {
-  missing_code: "The link is incomplete.",
-  missing_token_hash_or_type: "The link is incomplete.",
-  exchange_failed: "The link could not be used.",
-  verify_failed: "The link could not be used.",
-  "Email link is invalid or has expired": "The link has expired or was already used.",
-};
 
 export default async function Page({
   searchParams,
@@ -38,7 +30,7 @@ export default async function Page({
           </span>
         </div>
         <p className="px-2.5 py-2 text-[11px] font-mono break-words text-muted-foreground">
-          {DETAIL[params.error ?? ""] ?? "Sign-in could not be completed."}
+          {authErrorLine(params.error)}
         </p>
       </div>
     </AuthPanel>

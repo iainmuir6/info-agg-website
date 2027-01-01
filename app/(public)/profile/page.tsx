@@ -28,7 +28,7 @@ import {
 import { HomeSectionPrefs } from "@/components/home-section-prefs";
 import { EtlTriggerButton } from "@/components/etl-trigger";
 import { formatDateLong } from "@/lib/format-date";
-import { leagueLabel } from "@/lib/leagues";
+import { leagueShort } from "@/lib/leagues";
 import { parseSaves, SAVES_COOKIE } from "@/lib/save-count";
 import { OwnerMark } from "@/components/owner-mark";
 import { GOLD_TEXT, accentText } from "@/lib/contrast";
@@ -116,8 +116,7 @@ export default async function ProfilePage() {
   // NOTE: `watchlist_leagues` is deliberately not read here. Its only reader
   // was the "Tracked Leagues" toggle on this page — the Command Center gates
   // sports cards on an in-season date check, not on user league prefs — so the
-  // control did nothing. Table and component are left in place; only the dead
-  // UI is gone.
+  // control did nothing. Migration 14 has since dropped the table.
   const [watchlistStocksRes, favoriteTeamsRes, watchlistPodcastsRes, homePrefsRes, trackedRes] =
     await Promise.all([
       supabase
@@ -166,7 +165,7 @@ export default async function ProfilePage() {
     id: row.id,
     team_name: row.team_name,
     league: row.leagues?.league ?? "",
-    league_label: leagueLabel(row.leagues?.league ?? ""),
+    league_label: leagueShort(row.leagues?.league ?? ""),
   }));
   /* eslint-enable @typescript-eslint/no-explicit-any */
 

@@ -17,7 +17,7 @@ import {
   step,
   type DeckState,
 } from "@/lib/scroll/deck";
-import type { SeenMap } from "@/lib/scroll/seen";
+import { openSession, type SeenMap } from "@/lib/scroll/seen";
 import type { Category, CategoryList, Lists, ScrollItem } from "@/lib/scroll/types";
 
 const item = (category: Category, key: string): ScrollItem => ({
@@ -196,6 +196,27 @@ test("initDeck opens on the first unseen item, restores a saved card, and opens 
     almanac: list("almanac", []),
   });
   assert.equal(initDeck(empty, {}).caughtUp, true);
+});
+
+test("All Caught Up over an empty deck goes nowhere, until a card arrives above it", () => {
+  const empty = lists({ news: list("news", []), games: list("games", []), markets: list("markets", []), media: list("media", []), almanac: list("almanac", []) });
+  const s = initDeck(empty, {});
+  assert.deepEqual(neighbours(s, {}), { up: null, down: null, left: null, right: null });
+  const arrived = prependItem(s, "almanac", item("almanac", "local"), {});
+  assert.equal(key(step(arrived, "up", {}).state), "local");
+});
+
+test("after All Caught Up, a new session leads with what is new, not with the finished category's next page", () => {
+  const seen: SeenMap = { n2: 500, v1: 510 };
+  const paged = (cat: Category, keys: string[]) => ({ ...list(cat, keys, { hasMore: true }) });
+  const { session, returning } = openSession({ startedAt: 400, cat: "media", key: null, caughtUp: true }, 900);
+  const open = (l: Lists) => {
+    const own = Object.fromEntries(
+      Object.entries(l).map(([c, v]) => [c, { ...v, items: sessionFilter(v.items, seen, session.startedAt) }]),
+    ) as Lists;
+    return initDeck(own, seen, returning ? session : null);
+  };
+  assert.equal(key(open(lists({ news: paged("news", ["n1", "n2"]), media: paged("media", ["v1"]) }))), "n1");
 });
 
 test("pages of rows seen on an earlier visit keep paging until unseen rows arrive, never a false caught up", () => {

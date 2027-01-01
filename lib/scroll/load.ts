@@ -4,13 +4,14 @@ import "server-only";
 //    (favorites lead).
 //  - Signed out (Iain, 2026-12-28): one shared deck with no favorites, cached for a minute, so any number of visitors or
 //    bots cost one set of reads a minute. Never older than five minutes or so, so a return after a while away always gets
-//    a later deck (lib/windowed-cache.ts). A deck with a failed category is never cached.
+//    a later deck (lib/windowed-cache.ts). A deck with a failed category is never cached. Spotify's covers and episodes
+//    join it outside that cache: each has its own, and a cache read inside another is skipped, so the deck would ask
+//    Spotify again every minute.
 import { getFavorites } from "@/lib/favorites";
 import { getMiscContent } from "@/lib/misc-content";
-import { buildPodcastList } from "@/lib/podcast-list";
+import { buildPodcastList, type FavoritedPodcastRow } from "@/lib/podcast-list";
 import { getPodcastEpisodes } from "@/lib/podcast-episodes";
 import { getPodcastImages } from "@/lib/podcast-images";
-import type { PodcastEpisode } from "@/lib/scroll/episodes";
 import { createStaticClient, type createClient } from "@/lib/supabase/server";
 import {
   almanacItems,
@@ -23,7 +24,9 @@ import {
   quoteItem,
   splitIndices,
   toFavoriteLists,
+  withPodcastExtras,
   type FavoriteLists,
+  type PodcastExtras,
 } from "@/lib/scroll/items";
 import {
   curatedPodcasts,
@@ -68,7 +71,23 @@ async function guard<T>(cat: Category, run: () => Promise<T>): Promise<T | null>
   }
 }
 
-export async function loadInitialDeck(supabase: ServerClient, userId: string | null): Promise<InitialDeck> {
+/** The podcast cards' covers and latest episodes (the favorites, then the curated shows); a failure leaves every card on
+ *  its plain show. */
+async function podcastExtras(favorites: FavoritedPodcastRow[]): Promise<PodcastExtras> {
+  const curated = buildPodcastList(favorites).filter((p) => !p.favorited).map((p) => p.showId);
+  const [images, episodes] = await Promise.all([
+    getPodcastImages(curated, PODCAST_COVER_MIN).catch(() => ({})),
+    getPodcastEpisodes([...favorites.map((r) => r.show_id), ...curated]).catch(() => ({})),
+  ]);
+  return { images, episodes };
+}
+const NO_EXTRAS: PodcastExtras = { images: {}, episodes: {} };
+
+export async function loadInitialDeck(
+  supabase: ServerClient,
+  userId: string | null,
+  extrasFor: typeof podcastExtras = podcastExtras,
+): Promise<InitialDeck> {
   const anchor = new Date().toISOString();
   const anchorMs = Date.parse(anchor);
 
@@ -137,22 +156,17 @@ export async function loadInitialDeck(supabase: ServerClient, userId: string | n
 
   const mediaP = guard("media", async () => {
     const curatedList = buildPodcastList(favoritePodcastRows).filter((p) => !p.favorited);
-    const showIds = [...favoritePodcastRows.map((r) => r.show_id), ...curatedList.map((p) => p.showId)];
-    const [videos, images, episodes] = await Promise.all([
+    const [videos, extras] = await Promise.all([
       fetchVideosPage(supabase, anchor, null, new Set()),
-      getPodcastImages(curatedList.map((p) => p.showId), PODCAST_COVER_MIN).catch(() => ({}) as Record<string, string>),
-      // Each show's latest episode; a failure leaves every card on its show (failure-soft, like the covers).
-      getPodcastEpisodes(showIds).catch(() => ({}) as Record<string, PodcastEpisode | null>),
+      extrasFor(favoritePodcastRows),
     ]);
-    const curated = curatedPodcasts(curatedList.map((p) => ({ ...p, imageUrl: images[p.showId] ?? null })), episodes);
-    const favs = favoritePodcastRows.map((r) =>
-      podcastItem({ showId: r.show_id, name: r.name, imageUrl: r.image_url }, true, episodes[r.show_id] ?? null),
-    );
+    const favs = favoritePodcastRows.map((r) => podcastItem({ showId: r.show_id, name: r.name, imageUrl: r.image_url }, true));
     const shownVideos = videos.items.map((v) => (v.kind === "video" ? v.videoId : ""));
     // Spotify before YouTube (Iain, 2026-12-09): every podcast (favorites, then the curated shows) leads, and the
     // videos page in after them.
     const pager: Pagers["media"] = { cursor: videos.cursor, done: videos.done, shownVideos };
-    return { items: orderMedia(favs, curated, videos.items), hasMore: !videos.done, pager };
+    const items = withPodcastExtras(orderMedia(favs, curatedPodcasts(curatedList), videos.items), extras);
+    return { items, hasMore: !videos.done, pager };
   });
 
   const almanacP = guard("almanac", async () => almanacItems(await getMiscContent(supabase), new Date(anchor)));
@@ -189,20 +203,23 @@ class PartialDeck extends Error {
 
 const cachedPublicDeck = windowedCache(
   async (): Promise<InitialDeck> => {
-    const deck = await loadInitialDeck(createStaticClient() as unknown as ServerClient, null);
+    const deck = await loadInitialDeck(createStaticClient() as unknown as ServerClient, null, async () => NO_EXTRAS);
     if (Object.values(deck.lists).some((l) => l.status === "error")) throw new PartialDeck(deck);
     return deck;
   },
-  ["scroll-public-deck-v1"],
+  ["scroll-public-deck-v2"],
   { revalidate: 60, tags: ["etl-data"] },
 );
 
 /** The signed-out deck. */
 export async function loadPublicDeck(): Promise<InitialDeck> {
-  try {
-    return await cachedPublicDeck();
-  } catch (e) {
-    if (e instanceof PartialDeck) return e.deck;
-    throw e;
-  }
+  const [deck, extras] = await Promise.all([
+    cachedPublicDeck().catch((e) => {
+      if (e instanceof PartialDeck) return e.deck;
+      throw e;
+    }),
+    podcastExtras([]),
+  ]);
+  const { media } = deck.lists;
+  return { ...deck, lists: { ...deck.lists, media: { ...media, items: withPodcastExtras(media.items, extras) } } };
 }

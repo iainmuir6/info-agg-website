@@ -48,7 +48,7 @@ const knownGame = unstable_cache(
   { revalidate: 3600 },
 );
 
-const cachedSummary = unstable_cache(fetchSummary, ["espn-game-summary-v1"], { revalidate: 10 });
+const cachedSummary = unstable_cache(fetchSummary, ["espn-game-summary-v2"], { revalidate: 10 });
 
 export async function GET(request: NextRequest, ctx: { params: Promise<{ league: string; event: string }> }) {
   const fetchSite = request.headers.get("sec-fetch-site");

@@ -45,16 +45,9 @@ export function leagueBySlug(slug: string): LeagueMeta | undefined {
   return LEAGUES.find((l) => l.slug === slug.toLowerCase());
 }
 
-/** Short display label for a league slug ("college-football" -> "NCAAF").
- *
- *  Callers used to uppercase the raw slug, which spilled "COLLEGE-FOOTBALL"
- *  across two lines in the fixed-width favorites gutter. Falls back to the
+/** The shortest tag for a league ("eng.1" -> "EPL", "college-football" -> "NCAAF"), for the ticker, the widget and the
+ *  Favorites panel's fixed-width league column, which a raw slug or a full label runs out of. Falls back to the
  *  uppercased slug for any league not in LEAGUES. */
-export function leagueLabel(slug: string): string {
-  return leagueBySlug(slug)?.label ?? slug.toUpperCase();
-}
-
-/** The shortest tag for a league ("eng.1" -> "EPL"), for the ticker. */
 export function leagueShort(slug: string): string {
   const meta = leagueBySlug(slug);
   return meta?.short ?? meta?.label ?? slug.toUpperCase();

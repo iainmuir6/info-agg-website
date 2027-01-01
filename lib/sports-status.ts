@@ -1,4 +1,5 @@
 import { APP_TIME_ZONE, easternDayKey, formatDate, isTodayEastern } from "@/lib/format-date";
+import { leagueBySlug } from "@/lib/leagues";
 
 export type GameState = "final" | "live" | "scheduled" | "postponed" | "canceled";
 
@@ -258,18 +259,19 @@ function shortPeriod(p: string): string {
 /** Multi-word nicknames that must not be reduced to their last word. */
 const TWO_WORD_NICKNAMES = new Set([
   "red sox", "white sox", "blue jays", "maple leafs", "trail blazers",
-  "golden knights", "red wings", "blue jackets", "sun devils", "golden bears",
-  "crimson tide", "tar heels", "fighting irish", "nittany lions", "buffalo bills",
+  "golden knights", "red wings", "blue jackets", "buffalo bills",
+  // College
+  "big green", "big red", "black bears", "black knights", "blue demons", "blue devils", "blue hens", "blue hose",
+  "blue raiders", "crimson tide", "delta devils", "demon deacons", "fighting camels", "fighting hawks",
+  "fighting illini", "fighting irish", "golden bears", "golden eagles", "golden flashes", "golden gophers",
+  "golden griffins", "golden grizzlies", "golden hurricane", "golden lions", "great danes", "green wave",
+  "horned frogs", "mean green", "mountain hawks", "nittany lions", "purple aces", "purple eagles", "ragin' cajuns",
+  "rainbow warriors", "red flash", "red foxes", "red raiders", "red storm", "red wolves", "river hawks", "runnin' bulldogs",
+  "scarlet knights", "screaming eagles", "sun devils", "tar heels", "thundering herd", "wolf pack", "yellow jackets",
 ]);
 
-/**
- * Strip the city from a full team name: "Dallas Wings" → "Wings",
- * "Boston Red Sox" → "Red Sox". Used where horizontal space is tight
- * (mobile score rows) and the city adds no information.
- */
-export function teamNickname(fullName: string): string {
-  const name = (fullName ?? "").trim();
-  if (!name) return "";
+/** "Dallas Wings" → "Wings", "Boston Red Sox" → "Red Sox". */
+function teamNickname(name: string): string {
   const words = name.split(/\s+/);
   if (words.length <= 1) return name;
 
@@ -278,4 +280,17 @@ export function teamNickname(fullName: string): string {
     return words.slice(-2).join(" ");
   }
   return words[words.length - 1];
+}
+
+/**
+ * The part of a team's full name that tells it apart where space is tight (phone score rows, the widget): the nickname
+ * for a pro team ("Wings"), the school for a college one ("Duke": dozens share Tigers), and a soccer club's whole name,
+ * since United and City are nobody's own. Manchester is cut to Man, or a narrow row would truncate both clubs to it.
+ */
+export function shortTeamName(fullName: string | null | undefined, leagueSlug: string): string {
+  const name = (fullName ?? "").trim();
+  if (leagueBySlug(leagueSlug)?.sport === "soccer") return name.replace(/^Manchester /, "Man ");
+  const nickname = teamNickname(name);
+  const school = leagueSlug.includes("college") ? name.slice(0, name.length - nickname.length).trim() : "";
+  return school || nickname;
 }

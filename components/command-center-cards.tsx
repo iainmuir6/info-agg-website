@@ -67,27 +67,34 @@ export function CommandCenterCards({
   return (
     <>
       {domain && (
-        <div className="sticky top-[var(--site-header-visible,0px)] transition-[top] duration-300 z-20 -mx-3 mb-2 flex items-center gap-2 border-b border-border bg-background/95 px-3 py-1 backdrop-blur">
-          <button
-            onClick={() => setActive(null)}
-            className={`${TAP_Y} before:inset-x-0 relative text-[10px] font-mono uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground`}
+        // Fixed right under the header at every scroll position, never `sticky` (it shakes on a phone). Its place in the
+        // page is that same line, the wrapper taking back the page's top padding, so nothing has to carry it there.
+        <div className="-mt-3 mb-2 h-[30px]">
+          <div
+            data-under-header=""
+            className="fixed inset-x-0 top-[var(--site-header-h,105px)] z-20 flex h-[30px] items-center gap-2 border-b border-border bg-background/95 px-3 backdrop-blur before:pointer-events-none before:absolute before:inset-x-0 before:-top-0.5 before:h-0.5 before:bg-inherit"
           >
-            ← All cards
-          </button>
-          {/* One tap target: the words say where it goes, the box is the
-              pop-out affordance. A card count added nothing the cards below
-              did not already show. */}
-          <Link
-            href={domain.href}
-            aria-label={`Open the ${domain.label} page`}
-            className={`${TAP_Y} before:inset-x-0 relative ml-auto flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider transition-colors hover:opacity-80`}
-            style={{ color: accentText(domain.accent) }}
-          >
-            All {domain.label}
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-border text-[10px]">
-              ↗
-            </span>
-          </Link>
+            <button
+              onClick={() => setActive(null)}
+              className={`${TAP_Y} before:inset-x-0 relative text-[10px] font-mono uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground`}
+            >
+              ← All cards
+            </button>
+            {/* One tap target: the words say where it goes, the box is the
+                pop-out affordance. A card count added nothing the cards below
+                did not already show. */}
+            <Link
+              href={domain.href}
+              aria-label={`Open the ${domain.label} page`}
+              className={`${TAP_Y} before:inset-x-0 relative ml-auto flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider transition-colors hover:opacity-80`}
+              style={{ color: accentText(domain.accent) }}
+            >
+              All {domain.label}
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-border text-[10px]">
+                ↗
+              </span>
+            </Link>
+          </div>
         </div>
       )}
       {/* A category with no cards right now (every league out of season, say) says so rather than silently showing the

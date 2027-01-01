@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { espnGameUrl, leagueShort } from "@/lib/leagues";
 import { isStockOrFund } from "@/lib/price";
 import { getSiteUrl } from "@/lib/site-url";
-import { compactStatus, gameState, teamNickname } from "@/lib/sports-status";
+import { compactStatus, gameState, shortTeamName } from "@/lib/sports-status";
 import { createStaticClient } from "@/lib/supabase/server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { windowedCache } from "@/lib/windowed-cache";
@@ -77,12 +77,9 @@ function widgetState(status: string | null): WidgetGame["state"] | null {
   return status?.toLowerCase() === "scheduled" ? "pre" : null;
 }
 
-/** A name the widget's column holds: the nickname for pro teams, the school for college ones, else the code. */
-function shortName(full: string | null, abbrev: string | null, college: boolean): string {
-  const name = (full ?? "").trim();
-  const nickname = teamNickname(name);
-  const school = name.slice(0, name.length - nickname.length).trim();
-  const pick = college && school ? school : nickname;
+/** A name the widget's column holds: the team's short name, else its code. */
+function shortName(full: string | null, abbrev: string | null, league: string): string {
+  const pick = shortTeamName(full, league);
   return pick && pick.length <= NAME_MAX ? pick : (abbrev ?? pick).slice(0, NAME_MAX);
 }
 
@@ -90,13 +87,12 @@ function toWidgetGame(row: GameRow, site: string): WidgetGame | null {
   const state = widgetState(row.status);
   const league = (Array.isArray(row.leagues) ? row.leagues[0] : row.leagues)?.league;
   if (!state || !league) return null;
-  const college = league.includes("college");
   const live = compactStatus(row.status_detail);
   return {
     id: `${league}-${row.event_id}`,
     league: leagueShort(league),
-    away: shortName(row.away_team, row.away_abbrev, college),
-    home: shortName(row.home_team, row.home_abbrev, college),
+    away: shortName(row.away_team, row.away_abbrev, league),
+    home: shortName(row.home_team, row.home_abbrev, league),
     awayCode: (row.away_abbrev ?? "").slice(0, 4),
     homeCode: (row.home_abbrev ?? "").slice(0, 4),
     awayLogo: allowedImage(row.away_logo),
