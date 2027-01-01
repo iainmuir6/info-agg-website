@@ -113,9 +113,9 @@ function CardShell({
       className={`bg-background p-3 flex flex-col${id ? " scroll-mt-3" : ""}${className ? ` ${className}` : ""}`}
     >
       <div className="flex items-baseline justify-between gap-2 mb-2">
-        <h3 className="text-xs font-mono font-bold tracking-wider uppercase">
+        <h2 className="text-xs font-mono font-bold tracking-wider uppercase">
           <span style={{ color: MISC_ACCENT }}>▪</span> {title}
-        </h3>
+        </h2>
         {meta && (
           <span className="text-[10px] font-mono text-muted-foreground shrink-0">
             {meta}

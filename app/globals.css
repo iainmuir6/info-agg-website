@@ -151,7 +151,7 @@
 
 /* Pause scroll on hover, while the keyboard is on one of its links, or while one of its charts is open */
 .pause-on-hover:has([data-chart-open]) .animate-ticker,
-.pause-on-hover:focus-within .animate-ticker,
+.pause-on-hover:has(:focus-visible) .animate-ticker,
 .pause-on-hover:hover .animate-scroll-left,
 .pause-on-hover:hover .animate-scroll-right,
 .pause-on-hover:hover .animate-ticker {
@@ -423,7 +423,8 @@ html { overscroll-behavior: none; }
   .scroll-window .scroll-podcast-row > :first-child { width: 9.5rem; }
   .scroll-window .scroll-podcast-row > div:last-child { display: flex; flex-direction: column; gap: 0.625rem; }
   .scroll-podcast-row > div > div { padding: 0.75rem 1rem; }
-  .scroll-window :is(.scroll-podcast-title, .scroll-podcast-row h2) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .scroll-window :is(.scroll-podcast-title, .scroll-podcast-row h2) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; }
+  .scroll-window .scroll-podcast-row h2 { -webkit-line-clamp: 2; }
   .scroll-window .scroll-podcast-title { font-size: 1rem; -webkit-line-clamp: 3; }
   .scroll-window .scroll-podcast-about { -webkit-line-clamp: 1; }
   .scroll-window .scroll-quote-row { align-items: stretch; }
