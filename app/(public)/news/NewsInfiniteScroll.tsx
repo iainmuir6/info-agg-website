@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { APP_TIME_ZONE } from "@/lib/format-date";
 import { olderThanNullsLast } from "@/lib/scroll/keyset";
 import { ThumbImage } from "@/components/thumb-image";
+import NewsRowsSkeleton from "./NewsRowsSkeleton";
 import { TAP_Y } from "@/components/tap-area";
 
 type Article = {
@@ -45,12 +46,9 @@ function setFilter(name: "section" | "source", value: string) {
   window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
 }
 
-/** `lastSync`: the newest stored story's time, so a page read again (components/refresh-on-return.tsx) reads the list again. */
-export default function NewsInfiniteScroll({ lastSync }: { lastSync: string | null }) {
-  // Filter options are discovered from the data — a section or source with no
-  // stories (or one the ETL no longer fetches) never appears as a chip.
-  const [sections, setSections] = useState<string[]>(["All"]);
-  const [sources, setSources] = useState<string[]>(["All"]);
+/** `lastSync`: the newest stored story's time, so a page read again (components/refresh-on-return.tsx) reads the list again.
+ *  `sections`, `sources`: the filters, "All" first; they come with the page, so the list doesn't move down when they arrive. */
+export default function NewsInfiniteScroll({ lastSync, sections, sources }: { lastSync: string | null; sections: string[]; sources: string[] }) {
   const [articles, setArticles] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -67,28 +65,6 @@ export default function NewsInfiniteScroll({ lastSync }: { lastSync: string | nu
   const asked = useRef<{ after: Article | null; keep?: number }>({ after: null });
   /** Where to scroll once the restored stories are drawn. */
   const restoreY = useRef<number | null>(null);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const supabase = createClient();
-        const { data } = await supabase
-          .from("news_articles")
-          .select("section, source")
-          .limit(1000);
-        const secs = new Set<string>();
-        const srcs = new Set<string>();
-        for (const row of data ?? []) {
-          if (row.section) secs.add(String(row.section).toLowerCase());
-          if (row.source) srcs.add(String(row.source).toLowerCase());
-        }
-        setSections(["All", ...[...secs].sort()]);
-        setSources(["All", ...[...srcs].sort()]);
-      } catch {
-        // leave the defaults ("All" only) in place
-      }
-    })();
-  }, []);
 
   const fetchArticles = useCallback(
     // `keep`: read the list again from the top, that many stories, with the old ones on screen until the new arrive.
@@ -262,15 +238,7 @@ export default function NewsInfiniteScroll({ lastSync }: { lastSync: string | nu
 
       {/* Article list */}
       {loading ? (
-        <div className="space-y-px bg-border">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="bg-background p-4 animate-pulse">
-              <div className="h-3 bg-secondary rounded w-1/4 mb-2" />
-              <div className="h-4 bg-secondary rounded w-3/4 mb-1" />
-              <div className="h-3 bg-secondary rounded w-full" />
-            </div>
-          ))}
-        </div>
+        <NewsRowsSkeleton />
       ) : articles.length === 0 && !failed ? (
         <div className="border border-border p-12 text-center">
           <p className="text-xs font-mono text-muted-foreground tracking-wider">

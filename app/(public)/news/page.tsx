@@ -7,7 +7,7 @@ import { formatDateTime } from "@/lib/format-date";
 export const metadata: Metadata = { title: "News" };
 
 async function getNewsStats(supabase: Awaited<ReturnType<typeof createClient>>) {
-  const [totalRes, nytRes, latestRes] = await Promise.all([
+  const [totalRes, nytRes, latestRes, filterRes] = await Promise.all([
     supabase.from("news_articles").select("*", { count: "exact", head: true }),
     supabase
       .from("news_articles")
@@ -19,11 +19,17 @@ async function getNewsStats(supabase: Awaited<ReturnType<typeof createClient>>) 
       .order("fetched_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    supabase.from("news_articles").select("section, source").limit(1000),
   ]);
   rowsOf("news_articles", totalRes);
   rowsOf("news_articles", nytRes);
 
+  // Filters are found in the data, so a section or source with no stories (or one the ETL no longer fetches) never
+  // shows as a chip. A failed read leaves "All" alone; the stories still load.
+  const options = (values: (string | null)[]) => ["All", ...new Set(values.filter((v) => v !== null && v !== "").map((v) => String(v).toLowerCase()).sort())];
   return {
+    sections: options((filterRes.data ?? []).map((row) => row.section)),
+    sources: options((filterRes.data ?? []).map((row) => row.source)),
     total: totalRes.count ?? 0,
     nyt: nytRes.count ?? 0,
     lastSync: rowsOf("news_articles", latestRes)?.fetched_at ?? null,
@@ -73,7 +79,7 @@ export default async function NewsPage() {
       </div>
 
       {/* Infinite scroll news list (client component) */}
-      <NewsInfiniteScroll lastSync={stats.lastSync} />
+      <NewsInfiniteScroll lastSync={stats.lastSync} sections={stats.sections} sources={stats.sources} />
     </div>
   );
 }
