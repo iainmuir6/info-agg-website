@@ -25,11 +25,12 @@ async function getNewsStats(supabase: Awaited<ReturnType<typeof createClient>>) 
   rowsOf("news_articles", nytRes);
 
   // Filters are found in the data, so a section or source with no stories (or one the ETL no longer fetches) never
-  // shows as a chip. A failed read leaves "All" alone; the stories still load.
+  // shows as a chip. A failed read is null: the list keeps the chips it had, and the stories still load.
   const options = (values: (string | null)[]) => ["All", ...new Set(values.filter((v) => v !== null && v !== "").map((v) => String(v).toLowerCase()).sort())];
+  if (filterRes.error) console.error("news filters read failed:", filterRes.error.message);
+  const rows = filterRes.error ? null : filterRes.data;
   return {
-    sections: options((filterRes.data ?? []).map((row) => row.section)),
-    sources: options((filterRes.data ?? []).map((row) => row.source)),
+    chips: rows && { sections: options(rows.map((row) => row.section)), sources: options(rows.map((row) => row.source)) },
     total: totalRes.count ?? 0,
     nyt: nytRes.count ?? 0,
     lastSync: rowsOf("news_articles", latestRes)?.fetched_at ?? null,
@@ -79,7 +80,7 @@ export default async function NewsPage() {
       </div>
 
       {/* Infinite scroll news list (client component) */}
-      <NewsInfiniteScroll lastSync={stats.lastSync} sections={stats.sections} sources={stats.sources} />
+      <NewsInfiniteScroll lastSync={stats.lastSync} chips={stats.chips} />
     </div>
   );
 }
