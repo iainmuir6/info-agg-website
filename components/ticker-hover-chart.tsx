@@ -93,6 +93,8 @@ export function TickerHoverChart({
   const load = useCallback(async () => {
     const held = cache.get(ticker);
     if (held && Date.now() - held.at < FRESH_MS) return;
+    // Asked again: the last try's failure makes way for the loading block.
+    setRead(null);
     try {
       const supabase = createClient();
       const { data: row, error } = await supabase
