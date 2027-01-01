@@ -200,6 +200,7 @@ export function FavoritesPanel({
   /** The results list can be put away (Escape, a press outside) without losing the search. */
   const [open, setOpen] = useState(true);
   const searchBox = useRef<HTMLDivElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -541,7 +542,10 @@ export function FavoritesPanel({
         ref={searchBox}
         className="px-3 py-2 border-t border-border relative"
         onKeyDown={(e) => {
-          if (e.key === "Escape") setOpen(false);
+          if (e.key !== "Escape") return;
+          // A result that had the focus goes with the list; the box opens it on focus, so it is closed after.
+          searchInput.current?.focus();
+          setOpen(false);
         }}
       >
         <div className="flex items-center gap-2">
@@ -563,7 +567,9 @@ export function FavoritesPanel({
             type="text"
             value={query}
             onChange={(e) => handleSearch(e.target.value)}
+            ref={searchInput}
             onFocus={() => setOpen(true)}
+            onClick={() => setOpen(true)}
             placeholder={
               mode === "stock" ? "Ticker" : mode === "team" ? "Team" : "Podcast"
             }

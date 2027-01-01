@@ -1,5 +1,5 @@
 // A podcast card's latest episode (Iain, 2026-12-09): shaping Spotify's /v1/shows/{id}/episodes reply, and the labels
-// the card prints. Pure and client-safe; the fetch is server-side in lib/spotify-search.ts (getLatestEpisodes).
+// the card prints. Pure and client-safe; the fetch is server-side in lib/spotify-search.ts (getLatestEpisode).
 
 export type PodcastEpisode = {
   id: string;

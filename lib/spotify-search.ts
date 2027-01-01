@@ -14,12 +14,18 @@ export const SPOTIFY_RETRY_MS = 2 * 60_000;
 
 type CachedToken = { token: string; expiresAt: number };
 let cachedToken: CachedToken | null = null;
+let asking: Promise<string | null> | null = null;
 
-async function getAccessToken(): Promise<string | null> {
-  if (cachedToken && cachedToken.expiresAt > Date.now()) {
-    return cachedToken.token;
-  }
+/** Calls made together share one request for a token. */
+function getAccessToken(): Promise<string | null> {
+  if (cachedToken && cachedToken.expiresAt > Date.now()) return Promise.resolve(cachedToken.token);
+  asking ??= askForToken().finally(() => {
+    asking = null;
+  });
+  return asking;
+}
 
+async function askForToken(): Promise<string | null> {
   const clientId = process.env.SPOTIFY_CLIENT_ID;
   const clientSecret = process.env.SPOTIFY_CLIENT_SECRET;
   if (!clientId || !clientSecret) return null;
@@ -128,35 +134,20 @@ export async function getShowImages(
   return { value: out, complete };
 }
 
-/** Each show's latest episode, keyed by show ID (Iain, 2026-12-09: /scroll's podcast cards show it). Spotify has no
- *  batch endpoint for this, so it is one /v1/shows/{id}/episodes?limit=1 call per show, all in parallel. Failure-soft:
- *  a show whose call fails (or that has no episode) maps to null, and a failed call makes the answer incomplete. The
- *  caller caches it (lib/podcast-episodes.ts). */
-export async function getLatestEpisodes(showIds: string[]): Promise<Answer<Record<string, PodcastEpisode | null>>> {
-  const ids = [...new Set(showIds)].filter((id) => /^[A-Za-z0-9]+$/.test(id));
-  if (ids.length === 0) return { value: {}, complete: true };
-  const token = await getAccessToken().catch(() => null);
-  if (!token) return { value: {}, complete: false };
-
-  let complete = true;
-  const entries = await Promise.all(
-    ids.map(async (id): Promise<[string, PodcastEpisode | null]> => {
-      try {
-        const res = await fetch(`https://api.spotify.com/v1/shows/${id}/episodes?limit=1&market=US`, {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: AbortSignal.timeout(REQUEST_MS),
-        });
-        if (!res.ok) {
-          // A show Spotify does not have is an answer, not a failure.
-          if (res.status !== 404) complete = false;
-          return [id, null];
-        }
-        return [id, shapeEpisode(await res.json())];
-      } catch {
-        complete = false;
-        return [id, null];
-      }
-    }),
-  );
-  return { value: Object.fromEntries(entries), complete };
+/** A show's latest episode (Iain, 2026-12-09: /scroll's podcast cards show it). Spotify has no batch endpoint for this, so
+ *  it is one call per show. Failure-soft: a show that has no episode, or that Spotify does not have, is null; a call that
+ *  fails is null and incomplete. The caller caches it (lib/podcast-episodes.ts). */
+export async function getLatestEpisode(showId: string): Promise<Answer<PodcastEpisode | null>> {
+  try {
+    const token = await getAccessToken();
+    if (!token) return { value: null, complete: false };
+    const res = await fetch(`https://api.spotify.com/v1/shows/${showId}/episodes?limit=1&market=US`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(REQUEST_MS),
+    });
+    if (!res.ok) return { value: null, complete: res.status === 404 };
+    return { value: shapeEpisode(await res.json()), complete: true };
+  } catch {
+    return { value: null, complete: false };
+  }
 }

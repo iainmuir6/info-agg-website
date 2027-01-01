@@ -57,12 +57,12 @@ export default async function SummaryPage() {
           {day && (
             <section className="border border-border bg-card">
               <div className="flex items-baseline justify-between gap-2 px-3 py-2 border-b border-border">
-                <h3
+                <h2
                   className="text-[10px] font-mono font-bold uppercase tracking-wider"
                   style={{ color: AI_ACCENT }}
                 >
                   Summary of the Day
-                </h3>
+                </h2>
                 {formatWeekdayLong(day.generatedAt) && (
                   <span className="text-[10px] font-mono text-muted-foreground">
                     {formatWeekdayLong(day.generatedAt)}
@@ -79,12 +79,12 @@ export default async function SummaryPage() {
           {week && (
             <section className="border border-border bg-card">
               <div className="flex items-baseline justify-between gap-2 px-3 py-2 border-b border-border">
-                <h3
+                <h2
                   className="text-[10px] font-mono font-bold uppercase tracking-wider"
                   style={{ color: AI_ACCENT }}
                 >
                   Summary of the Week
-                </h3>
+                </h2>
                 {formatWeekdayLong(week.generatedAt) && (
                   <span className="text-[10px] font-mono text-muted-foreground">
                     week to {formatWeekdayLong(week.generatedAt)}

@@ -325,9 +325,9 @@ export default function NewsInfiniteScroll({ lastSync }: { lastSync: string | nu
                       {formatDate(article.published_at)}
                     </span>
                   </div>
-                  <h3 className="text-sm font-bold leading-snug line-clamp-2 group-hover:underline">
+                  <h2 className="text-sm font-bold leading-snug line-clamp-2 group-hover:underline">
                     {article.title}
-                  </h3>
+                  </h2>
                   {article.abstract && (
                     <p className="text-xs text-muted-foreground mt-1 line-clamp-2 leading-relaxed">
                       {article.abstract}
