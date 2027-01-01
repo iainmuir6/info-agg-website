@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
+import { callbackFailure } from "@/lib/auth-error";
 import { isSafeAuthNextPath } from "@/lib/site-url";
 
 export async function GET(request: NextRequest) {
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest) {
   };
 
   if (!code) {
-    return errorRedirect("missing_code");
+    return errorRedirect(callbackFailure(url.searchParams));
   }
 
   let response = NextResponse.redirect(new URL(next, url.origin));

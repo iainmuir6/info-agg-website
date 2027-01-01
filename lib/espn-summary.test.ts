@@ -27,6 +27,21 @@ test("detail is behind only when the stored game is further along", () => {
   assert.equal(detailBehind("pre", "postponed"), false);
 });
 
+test("a postponed or canceled game is called off, not a result, and shows none of the game's detail", () => {
+  for (const [name, description, calledOff] of [
+    ["STATUS_POSTPONED", "Postponed", "postponed"],
+    ["STATUS_CANCELED", "Canceled", "canceled"],
+  ]) {
+    const d = fixture("nba-final");
+    Object.assign(d.header.competitions[0].status.type, { name, description, state: "post" });
+    const g = parseGameSummary(d, "basketball")!;
+    assert.equal(g.calledOff, calledOff);
+    assert.deepEqual([g.periodLabels, g.winProbability, g.stats, g.leaders.away], [[], [], [], []]);
+  }
+  assert.equal(parseGameSummary(fixture("nba-final"), "basketball")!.calledOff, null);
+  assert.equal(parseGameSummary(fixture("nfl-pre"), "football")!.calledOff, null);
+});
+
 test("nba final: teams, linescore, win probability with play context, leaders, key stats", () => {
   const d = parseGameSummary(fixture("nba-final"), "basketball")!;
   assert.equal(d.state, "post");

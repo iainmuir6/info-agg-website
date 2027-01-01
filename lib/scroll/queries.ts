@@ -25,7 +25,6 @@ import {
   type QuoteRow,
   type VideoRow,
 } from "@/lib/scroll/items";
-import type { PodcastEpisode } from "@/lib/scroll/episodes";
 import { cursorOf, newerThan, olderThan } from "@/lib/scroll/keyset";
 import { mergeHasMore, mergeReady, sourcesToFetch, type MergeSource } from "@/lib/scroll/merge";
 import type { Category, Cursor, PodcastItem, ScrollItem } from "@/lib/scroll/types";
@@ -294,11 +293,8 @@ export async function fetchVideosPage(sb: Sb, anchor: string, cursor: Cursor, sh
 }
 
 /** The curated shows: placed on the first page after the favorite podcasts and before every video (lib/scroll/load.ts). */
-export function curatedPodcasts(
-  curated: { showId: string; name: string; imageUrl: string | null }[],
-  episodes: Record<string, PodcastEpisode | null> = {},
-): PodcastItem[] {
-  return curated.map((p) => podcastItem(p, false, episodes[p.showId] ?? null));
+export function curatedPodcasts(curated: { showId: string; name: string; imageUrl: string | null }[]): PodcastItem[] {
+  return curated.map((p) => podcastItem(p, false));
 }
 
 /* ── The next page of any category (the browser's later pages) ───────────── */

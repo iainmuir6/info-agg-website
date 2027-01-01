@@ -44,18 +44,32 @@ export function serializeSeen(map: SeenMap): string {
   return JSON.stringify({ v: SEEN_VERSION, seen: map });
 }
 
-/** The tab's session: when it began (the session filter's line) and where the reader was (restored on Back). */
-export type ScrollSession = { startedAt: number; cat: Category; key: string | null };
+/** The tab's session: when it began (the session filter's line), where the reader was (restored on Back), and whether
+ *  that was All Caught Up. */
+export type ScrollSession = { startedAt: number; cat: Category; key: string | null; caughtUp: boolean };
 
 export function parseSession(raw: string | null | undefined): ScrollSession | null {
   if (!raw) return null;
   try {
     const v = JSON.parse(raw) as Partial<ScrollSession>;
     if (typeof v?.startedAt !== "number" || typeof v.cat !== "string") return null;
-    return { startedAt: v.startedAt, cat: v.cat as Category, key: typeof v.key === "string" ? v.key : null };
+    return {
+      startedAt: v.startedAt,
+      cat: v.cat as Category,
+      key: typeof v.key === "string" ? v.key : null,
+      caughtUp: v.caughtUp === true,
+    };
   } catch {
     return null;
   }
+}
+
+/** The session a deck opens with: the tab's own, or a new one on a first visit and after All Caught Up. That one is over:
+ *  kept, it would hold on to every card already seen and open among them instead of on what is new. */
+export function openSession(saved: ScrollSession | null, now: number): { session: ScrollSession; returning: boolean } {
+  return saved && !saved.caughtUp
+    ? { session: saved, returning: true }
+    : { session: { startedAt: now, cat: "news", key: null, caughtUp: false }, returning: false };
 }
 
 /** Items seen this session stay (going back still works); items seen on an earlier visit drop. */

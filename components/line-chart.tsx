@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { AXIS_GAP, axisWidth } from "@/lib/chart-axis";
 
 export type ChartPoint = {
   /** X-axis label (date string, maturity, etc.) */
@@ -57,15 +58,6 @@ export function LineChart({
     return () => ro.disconnect();
   }, [points.length]);
 
-  const PAD = { top: 14, right: 16, bottom: 30, left: 46 };
-  // Floors so a container that is briefly zero/tiny (measured mid-layout, or
-  // squeezed on a short viewport) can't produce a negative plot area, which
-  // renders as an inverted / invisible chart.
-  const W = Math.max(measured.width, PAD.left + PAD.right + 40);
-  const H = fill ? Math.max(measured.height, PAD.top + PAD.bottom + 40) : height;
-  const w = W - PAD.left - PAD.right;
-  const h = H - PAD.top - PAD.bottom;
-
   const { min, max, ticks } = useMemo(() => {
     const values = points.map((p) => p.value);
     const rawMin = zeroBaseline ? Math.min(0, ...values) : Math.min(...values);
@@ -83,6 +75,16 @@ export function LineChart({
     for (let v = start; v <= hi + 1e-9; v += niceStep) t.push(Number(v.toFixed(10)));
     return { min: lo, max: hi, ticks: t };
   }, [points, zeroBaseline]);
+
+  const fmt = (v: number) => `${v.toFixed(precision)}${unit}`;
+  const PAD = { top: 14, right: 16, bottom: 30, left: axisWidth(ticks.map(fmt)) };
+  // Floors so a container that is briefly zero/tiny (measured mid-layout, or
+  // squeezed on a short viewport) can't produce a negative plot area, which
+  // renders as an inverted / invisible chart.
+  const W = Math.max(measured.width, PAD.left + PAD.right + 40);
+  const H = fill ? Math.max(measured.height, PAD.top + PAD.bottom + 40) : height;
+  const w = W - PAD.left - PAD.right;
+  const h = H - PAD.top - PAD.bottom;
 
   if (points.length < 2) {
     return (
@@ -106,7 +108,6 @@ export function LineChart({
     Math.round((k / (maxXLabels - 1)) * (points.length - 1))
   );
 
-  const fmt = (v: number) => `${v.toFixed(precision)}${unit}`;
   const active = hover != null ? points[hover] : null;
 
   function handleMove(e: React.PointerEvent<SVGSVGElement>) {
@@ -140,7 +141,7 @@ export function LineChart({
               strokeOpacity="0.1"
             />
             <text
-              x={PAD.left - 8}
+              x={PAD.left - AXIS_GAP}
               y={y(t) + 3}
               textAnchor="end"
               fontSize="10"

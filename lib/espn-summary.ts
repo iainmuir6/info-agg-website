@@ -6,6 +6,8 @@
 // ESPN's API is free, keyless and unofficial, so every field is optional here: a missing piece leaves its section empty
 // and the card hides it.
 
+import { gameState } from "@/lib/sports-status";
+
 export type GameDetailState = "pre" | "in" | "post";
 
 const DETAIL_STAGE: Record<GameDetailState, number> = { pre: 0, in: 1, post: 2 };
@@ -57,6 +59,8 @@ export type GameDetail = {
   eventId: string;
   sport: string;
   state: GameDetailState;
+  /** ESPN files a postponed or canceled game under "post", which is not a result: this says which, null for any other. */
+  calledOff: "postponed" | "canceled" | null;
   /** ESPN's short status: "Final", "4:45 - 3rd", "12/10 - 8:15 PM EST". */
   status: string;
   clock: string | null;
@@ -296,6 +300,8 @@ export function parseGameSummary(d: Json, sport: string): GameDetail | null {
   const st = comp.status ?? {};
   const rawState = str(st.type?.state);
   const state: GameDetailState = rawState === "in" || rawState === "post" ? rawState : "pre";
+  const named = gameState(`${str(st.type?.name) ?? ""} ${str(st.type?.description) ?? ""}`);
+  const calledOff = named === "postponed" || named === "canceled" ? named : null;
   const regulation = int(d?.format?.regulation?.periods) ?? 0;
 
   const away = team(awayC, awayBox);
@@ -310,12 +316,13 @@ export function parseGameSummary(d: Json, sport: string): GameDetail | null {
   }
   if (state !== "in") away.possession = home.possession = false;
 
-  const live = state !== "pre";
+  const live = state !== "pre" && !calledOff;
   const columns = Math.max(away.linescores.length, home.linescores.length);
   return {
     eventId: str(d?.header?.id) ?? str(comp.id) ?? "",
     sport,
     state,
+    calledOff,
     status: str(st.type?.shortDetail) ?? str(st.type?.detail) ?? str(st.type?.description) ?? "",
     clock: state === "in" ? str(st.displayClock) : null,
     period: int(st.period),
@@ -324,7 +331,7 @@ export function parseGameSummary(d: Json, sport: string): GameDetail | null {
     home: live ? home : { ...home, linescores: [] },
     situation: state === "in" ? situationText(sport, sit) : null,
     winProbability: live ? winProbability(d, sport, regulation) : [],
-    // Before a game ESPN's leaders are season leaders, and its box score is empty: neither is this game's.
+    // Before a game, or with none played, ESPN's leaders are season leaders, and its box score is empty: neither is this game's.
     leaders: live ? { away: leadersFor(d, away.id, away.abbr), home: leadersFor(d, home.id, home.abbr) } : { away: [], home: [] },
     stats: live ? teamStats(sport, awayBox, homeBox) : [],
   };

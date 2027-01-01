@@ -41,15 +41,17 @@ export async function generateMetadata({
   const meta = leagueBySlug(league);
   if (!meta) return {};
   const raw = decodeURIComponent(team);
+  const slug = raw.toUpperCase();
   const { data } = await createStaticClient()
     .from("sports_scores")
-    .select("home_team, leagues!inner(league)")
+    .select("home_team, away_team, home_abbrev, leagues!inner(league)")
     .eq("leagues.league", meta.slug)
-    .eq("home_abbrev", raw.toUpperCase())
+    .or(`home_abbrev.eq.${orValue(slug)},away_abbrev.eq.${orValue(slug)}`)
     .order("game_date", { ascending: false })
     .limit(1)
     .maybeSingle();
-  return { title: data?.home_team ?? raw };
+  if (!data) return { title: raw };
+  return { title: data.home_abbrev?.toUpperCase() === slug ? data.home_team : data.away_team };
 }
 
 export default async function TeamPage({

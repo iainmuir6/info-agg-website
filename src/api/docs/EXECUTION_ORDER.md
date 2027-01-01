@@ -140,7 +140,7 @@ Phase A — Ticker quotes + company news, 2 concurrent workers
 Phase B — market news + economic indicators, run in a SECOND
   ThreadPoolExecutor, concurrently — each hits a different API
   (Finnhub / FMP + FRED), so there's no contention:
-    ├─ Market news (Finnhub), 4 categories
+    ├─ Market news (Finnhub), 3 categories
     └─ Economic indicators (FMP treasury rates + 6 macro indicators, then real GDP from FRED)
 
 Wall time = Phase A + max(Phase B steps), not the sum of every step.

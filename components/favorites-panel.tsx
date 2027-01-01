@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { goToSignIn, signedInUserId } from "@/lib/signed-in-user";
-import { leagueLabel } from "@/lib/leagues";
+import { leagueShort } from "@/lib/leagues";
 import { TAP_Y } from "@/components/tap-area";
 import {
   TRACKED_STOCKS_CAP,
@@ -231,6 +231,11 @@ export function FavoritesPanel({
     clearHits();
   }
 
+  /** After a save: clears the search it was picked from. One typed while it was saving stays. */
+  function endSearch(seq: number) {
+    if (seq === searchSeq.current) resetSearch();
+  }
+
   function handleSearch(value: string) {
     setQuery(value);
     setOpen(true);
@@ -283,6 +288,7 @@ export function FavoritesPanel({
    *  tracks-then-favorites an addable one (lib/tracked-stocks.ts). */
   async function addStock(hit: StockSearchHit) {
     setBusy(true);
+    const seq = searchSeq.current;
     const saveEnded = startSave();
     setError(null);
     try {
@@ -304,7 +310,7 @@ export function FavoritesPanel({
       setStocks((prev) =>
         prev.some((s) => s.stock_id === data.stock.stock_id) ? prev : [...prev, data.stock],
       );
-      resetSearch();
+      endSearch(seq);
     } catch {
       setError("Couldn't Save");
     } finally {
@@ -315,6 +321,7 @@ export function FavoritesPanel({
 
   async function addTeam(hit: TeamResult) {
     setBusy(true);
+    const seq = searchSeq.current;
     const saveEnded = startSave();
     setError(null);
     try {
@@ -340,10 +347,10 @@ export function FavoritesPanel({
           id: inserted.id as string,
           team_name: hit.teamName,
           league: hit.league,
-          league_label: leagueLabel(hit.league),
+          league_label: leagueShort(hit.league),
         };
         setTeams((prev) => (prev.some((t) => t.id === row.id) ? prev : [...prev, row]));
-        resetSearch();
+        endSearch(seq);
       }
     } catch {
       setError("Couldn't Save");
@@ -355,6 +362,7 @@ export function FavoritesPanel({
 
   async function addPodcast(hit: PodcastResult) {
     setBusy(true);
+    const seq = searchSeq.current;
     const saveEnded = startSave();
     setError(null);
     try {
@@ -382,7 +390,7 @@ export function FavoritesPanel({
         setLastSave(countSave());
         const row = saved as FavoritePodcastRow;
         setPodcasts((prev) => (prev.some((p) => p.id === row.id) ? prev : [...prev, row]));
-        resetSearch();
+        endSearch(seq);
       }
     } catch {
       setError("Couldn't Save");
@@ -615,7 +623,7 @@ export function FavoritesPanel({
                     <span className="w-4 shrink-0" />
                   )}
                   <span className="text-[9px] font-mono uppercase tracking-wider text-muted-foreground w-10 shrink-0">
-                    {t.league.toUpperCase()}
+                    {leagueShort(t.league)}
                   </span>
                   <span className="text-[11px] font-mono truncate">{t.teamName}</span>
                   {added && <span className="text-[9px] font-mono text-muted-foreground ml-auto shrink-0">Added</span>}

@@ -15,6 +15,7 @@ import {
   orderQuotes,
   quoteItem,
   splitIndices,
+  withPodcastExtras,
 } from "@/lib/scroll/items";
 import type { SportsTickerItem } from "@/lib/sports-ticker";
 
@@ -157,6 +158,17 @@ test("indices: the four tickers leave the quote list (favorite or not); none pre
   const none = splitIndices(quotes.filter((q) => q.ticker === "MSFT"));
   assert.equal(none.indices, null);
   assert.deepEqual(none.quotes.map((q) => q.ticker), ["MSFT"]);
+});
+
+test("podcasts take their covers and episodes, a favorite keeps its own cover, and other cards pass through", () => {
+  const video = videoItem({ id: "1", video_id: "yt1", title: "V", channel_title: "C", thumbnail_url: null, published_at: "2026-12-09T00:00:00Z", view_count: 1, duration: null });
+  const fav = podcastItem({ showId: "fav", name: "Fav", imageUrl: "own.jpg" }, true);
+  const cur = podcastItem({ showId: "cur", name: "Cur", imageUrl: null }, false);
+  const ep = { id: "e1", title: "E", url: "https://open.spotify.com/episode/e1", releaseDate: null, durationMs: null, description: null };
+  const out = withPodcastExtras([fav, cur, video], { images: { fav: "other.jpg", cur: "cur.jpg" }, episodes: { cur: ep } });
+  assert.deepEqual(out[0], fav);
+  assert.deepEqual(out[1], podcastItem({ showId: "cur", name: "Cur", imageUrl: "cur.jpg" }, false, ep));
+  assert.equal(out[2], video);
 });
 
 test("media: every podcast (favorites first) comes before the videos", () => {

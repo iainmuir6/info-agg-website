@@ -4,10 +4,13 @@ import "server-only";
 // "look up a podcast to favorite" UI. Read-only and user-triggered — not
 // part of the ETL, so it isn't subject to the ETL's rate/perf constraints.
 
+import type { Answer } from "@/lib/complete-only";
 import { shapeEpisode, type PodcastEpisode } from "@/lib/scroll/episodes";
 
 /** How long one Spotify request may take, so a stall becomes a failure the callers already handle. */
 const REQUEST_MS = 5_000;
+/** How long a failed or partial answer stands before Spotify is asked again. */
+export const SPOTIFY_RETRY_MS = 2 * 60_000;
 
 type CachedToken = { token: string; expiresAt: number };
 let cachedToken: CachedToken | null = null;
@@ -78,19 +81,20 @@ export async function searchPodcasts(query: string, limit = 10): Promise<Podcast
  *  card had a generic glyph where every other card shows artwork. Spotify's
  *  /v1/shows endpoint takes up to 50 IDs per request, so the whole list is one
  *  call — wrapped in unstable_cache by the caller so it is not re-fetched on
- *  every render. Returns {} on any failure; callers fall back to the glyph.
+ *  every render. A failure leaves covers out and says the answer is not complete; callers fall back to the glyph.
  */
 export async function getShowImages(
   showIds: string[],
   /** The smallest cover width worth decoding: 64 for the home card's ~24px thumb, more for a full card. */
   minWidth = 64,
-): Promise<Record<string, string>> {
-  if (showIds.length === 0) return {};
+): Promise<Answer<Record<string, string>>> {
+  if (showIds.length === 0) return { value: {}, complete: true };
 
-  const token = await getAccessToken();
-  if (!token) return {};
+  const token = await getAccessToken().catch(() => null);
+  if (!token) return { value: {}, complete: false };
 
   const out: Record<string, string> = {};
+  let complete = true;
   // 50 is Spotify's hard cap on this endpoint.
   for (let i = 0; i < showIds.length; i += 50) {
     const batch = showIds.slice(i, i + 50);
@@ -99,7 +103,10 @@ export async function getShowImages(
         `https://api.spotify.com/v1/shows?ids=${batch.join(",")}&market=US`,
         { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(REQUEST_MS) }
       );
-      if (!res.ok) continue;
+      if (!res.ok) {
+        complete = false;
+        continue;
+      }
       const data = (await res.json()) as {
         shows?: ({ id?: string; images?: { url?: string; width?: number }[] } | null)[];
       };
@@ -115,20 +122,23 @@ export async function getShowImages(
       }
     } catch {
       // Leave this batch out; the glyph fallback covers it.
+      complete = false;
     }
   }
-  return out;
+  return { value: out, complete };
 }
 
 /** Each show's latest episode, keyed by show ID (Iain, 2026-12-09: /scroll's podcast cards show it). Spotify has no
  *  batch endpoint for this, so it is one /v1/shows/{id}/episodes?limit=1 call per show, all in parallel. Failure-soft:
- *  a show whose call fails (or that has no episode) maps to null. The caller caches it (lib/podcast-episodes.ts). */
-export async function getLatestEpisodes(showIds: string[]): Promise<Record<string, PodcastEpisode | null>> {
+ *  a show whose call fails (or that has no episode) maps to null, and a failed call makes the answer incomplete. The
+ *  caller caches it (lib/podcast-episodes.ts). */
+export async function getLatestEpisodes(showIds: string[]): Promise<Answer<Record<string, PodcastEpisode | null>>> {
   const ids = [...new Set(showIds)].filter((id) => /^[A-Za-z0-9]+$/.test(id));
-  if (ids.length === 0) return {};
-  const token = await getAccessToken();
-  if (!token) return {};
+  if (ids.length === 0) return { value: {}, complete: true };
+  const token = await getAccessToken().catch(() => null);
+  if (!token) return { value: {}, complete: false };
 
+  let complete = true;
   const entries = await Promise.all(
     ids.map(async (id): Promise<[string, PodcastEpisode | null]> => {
       try {
@@ -136,12 +146,17 @@ export async function getLatestEpisodes(showIds: string[]): Promise<Record<strin
           headers: { Authorization: `Bearer ${token}` },
           signal: AbortSignal.timeout(REQUEST_MS),
         });
-        if (!res.ok) return [id, null];
+        if (!res.ok) {
+          // A show Spotify does not have is an answer, not a failure.
+          if (res.status !== 404) complete = false;
+          return [id, null];
+        }
         return [id, shapeEpisode(await res.json())];
       } catch {
+        complete = false;
         return [id, null];
       }
     }),
   );
-  return Object.fromEntries(entries);
+  return { value: Object.fromEntries(entries), complete };
 }

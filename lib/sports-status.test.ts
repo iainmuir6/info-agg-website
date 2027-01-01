@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { calledOffLabel, gameLinkLabel, gameState, resultsSlate, scheduleSlate, stillToPlay, wholeDays } from "@/lib/sports-status";
+import { calledOffLabel, gameLinkLabel, gameState, resultsSlate, scheduleSlate, shortTeamName, stillToPlay, wholeDays } from "@/lib/sports-status";
 import { normalizeSportsRows } from "@/lib/sports-ticker";
 
 // The description ESPN sends is what the ETL stores in sports_scores.status.
@@ -120,4 +120,17 @@ test("games that started but are not marked yet keep the schedule in start order
   assert.deepEqual(scheduleSlate(games, "2027-01-01T00:40:00Z").slate.map((x) => x.id), ["1:00", "7:00", "7:30", "8:00"]);
   const late = [g("10:30", "2026-12-31T03:30:00Z"), g("10:00", "2026-12-31T03:00:00Z")];
   assert.deepEqual(scheduleSlate(late, "2026-12-31T06:00:00Z").lastNight.map((x) => x.id), ["10:00", "10:30"]);
+});
+
+test("a team's short name tells it apart: nickname for a pro team, school for a college, the club's own name in soccer", () => {
+  assert.equal(shortTeamName("Dallas Wings", "wnba"), "Wings");
+  assert.equal(shortTeamName("Boston Red Sox", "mlb"), "Red Sox");
+  assert.equal(shortTeamName("LSU Tigers", "college-football"), "LSU");
+  assert.equal(shortTeamName("Duke Blue Devils", "mens-college-basketball"), "Duke");
+  assert.equal(shortTeamName("Miami (OH) RedHawks", "college-football"), "Miami (OH)");
+  const united = ["Manchester United", "Newcastle United", "West Ham United", "Leeds United", "Manchester City"];
+  assert.deepEqual(united.map((t) => shortTeamName(t, "eng.1")), ["Man United", "Newcastle United", "West Ham United", "Leeds United", "Man City"]);
+  assert.equal(shortTeamName("Arsenal", "eng.1"), "Arsenal");
+  for (const empty of ["", null, undefined]) assert.equal(shortTeamName(empty, "nfl"), "");
+  assert.equal(shortTeamName("Navy", "college-football"), "Navy");
 });

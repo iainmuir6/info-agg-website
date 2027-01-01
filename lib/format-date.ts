@@ -189,5 +189,12 @@ export function formatQuoteAsOf(
 export function formatMonthOnly(value: string | null | undefined): string {
   const d = safeDate(value);
   if (!d) return "";
-  return d.toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" });
+  const month = d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
+  return `${month} '${String(d.getUTCFullYear()).slice(-2)}`;
+}
+
+/** How a dated series labels its readings: by month ("Jul '26"), or by day ("Jul 30") when a month holds more than one. */
+export function readingLabel(dates: string[]): (date: string) => string {
+  const months = dates.map((d) => d.slice(0, 7));
+  return months.some((m, i) => i > 0 && m === months[i - 1]) ? formatDateOnly : formatMonthOnly;
 }

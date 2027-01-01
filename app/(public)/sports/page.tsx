@@ -6,7 +6,7 @@ import { calledOffLabel, easternDay, formatDayKey, gameState, resultsSlate, sche
 import { FavoriteStar } from "@/components/favorite-star";
 import { ThumbImage } from "@/components/thumb-image";
 import Link from "next/link";
-import { teamNickname } from "@/lib/sports-status";
+import { shortTeamName } from "@/lib/sports-status";
 import { espnGameUrl } from "@/lib/leagues";
 import { APP_TIME_ZONE, formatWeekdayDateTime, formatDate as formatDateShort } from "@/lib/format-date";
 import { accentText } from "@/lib/contrast";
@@ -315,7 +315,7 @@ export default async function SportsPage() {
                                       // eslint-disable-next-line @next/next/no-img-element
                                       <img src={game.away_logo} alt="" className="w-4 h-4 shrink-0 object-contain" />
                                     )}
-                                    <span className="sm:hidden truncate">{teamNickname(game.away_team)}</span>
+                                    <span className="sm:hidden truncate">{shortTeamName(game.away_team, league.league)}</span>
                                     <span className="hidden sm:inline truncate">{game.away_team}</span>
                                     <FavoriteStar show={isFavTeam(game.away_team)} />
                                   </Link>
@@ -354,7 +354,7 @@ export default async function SportsPage() {
                                     href={`/${league.league}/${(game.home_abbrev ?? game.home_team).toUpperCase()}`}
                                     className="flex items-center gap-1.5 min-w-0 text-muted-foreground truncate hover:text-foreground hover:underline"
                                   >
-                                    <span className="sm:hidden truncate">{teamNickname(game.home_team)}</span>
+                                    <span className="sm:hidden truncate">{shortTeamName(game.home_team, league.league)}</span>
                                     <span className="hidden sm:inline truncate">{game.home_team}</span>
                                     <FavoriteStar show={isFavTeam(game.home_team)} />
                                     {game.home_logo && (
@@ -406,7 +406,7 @@ export default async function SportsPage() {
                                     // eslint-disable-next-line @next/next/no-img-element
                                     <img src={game.away_logo} alt="" className="w-4 h-4 shrink-0 object-contain" />
                                   )}
-                                  <span className="sm:hidden truncate">{teamNickname(game.away_team)}</span>
+                                  <span className="sm:hidden truncate">{shortTeamName(game.away_team, league.league)}</span>
                                   <span className="hidden sm:inline truncate">{game.away_team}</span>
                                   <FavoriteStar show={isFavTeam(game.away_team)} />
                                 </Link>
@@ -415,7 +415,7 @@ export default async function SportsPage() {
                                   href={`/${league.league}/${(game.home_abbrev ?? game.home_team).toUpperCase()}`}
                                   className="flex items-center gap-1 min-w-0 text-muted-foreground truncate hover:text-foreground hover:underline"
                                 >
-                                  <span className="sm:hidden truncate">{teamNickname(game.home_team)}</span>
+                                  <span className="sm:hidden truncate">{shortTeamName(game.home_team, league.league)}</span>
                                   <span className="hidden sm:inline truncate">{game.home_team}</span>
                                   <FavoriteStar show={isFavTeam(game.home_team)} />
                                   {game.home_logo && (

@@ -90,8 +90,8 @@ fetcher or table. Python dependencies: `requirements.txt` at the repo root.
    Forex (Frankfurter), ESPN, Wikipedia, Merriam-Webster and uselessfacts need no key.
 
 3. **Apply DB migrations** in order, once per environment: `supabase/01_schema.sql` through
-   `supabase/13_notifications.sql` (see the root `CLAUDE.md` for what each does; `13` needs the
-   shared `notify` platform from cmf-tracker applied first).
+   `supabase/18_watchlist_stocks_no_update.sql` (see the root `CLAUDE.md` for what each does; `13`
+   needs the shared `notify` platform from cmf-tracker applied first).
 
 ---
 
