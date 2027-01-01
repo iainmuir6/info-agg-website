@@ -689,7 +689,7 @@ function videoLook(item: VideoItem): Look {
             </h2>
             <p className="truncate text-sm text-foreground/75 tabular-nums">
               {item.channel}
-              {views && <span> · {views} Views</span>}
+              {views && <span> · {views} {views === "1" ? "View" : "Views"}</span>}
             </p>
           </div>
         </div>

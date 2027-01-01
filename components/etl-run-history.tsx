@@ -5,6 +5,7 @@ import { EtlRunBreakdown } from "@/components/etl-run-breakdown";
 import { STATUS_COLOR, tierLabel, type EtlRun } from "@/lib/etl-runs";
 import { formatTime } from "@/lib/format-date";
 import { GOLD_TEXT, accentText } from "@/lib/contrast";
+import { counted } from "@/lib/count";
 
 /**
  * Run history where each row expands into the same per-domain breakdown the
@@ -60,7 +61,7 @@ export function EtlRunHistory({ runs }: { runs: EtlRun[] }) {
                 <span
                   className="text-[9px] font-mono tabular-nums shrink-0"
                   style={{ color: GOLD_TEXT }}
-                  title={`${r.errors.length} errors`}
+                  title={counted(r.errors.length, "error")}
                 >
                   {r.errors.length}⚠
                 </span>

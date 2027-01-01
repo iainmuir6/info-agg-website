@@ -114,11 +114,6 @@
   50%       { opacity: 0; }
 }
 
-@keyframes slide-in-right {
-  0%   { opacity: 0; transform: translateX(20px); }
-  100% { opacity: 1; transform: translateX(0); }
-}
-
 .animate-scroll-left {
   animation: scroll-left linear infinite;
 }
@@ -145,10 +140,6 @@
   animation: blink-cursor 1s step-end infinite;
 }
 
-.animate-slide-in-right {
-  animation: slide-in-right 0.3s ease-out both;
-}
-
 /* Pause scroll on hover, while the keyboard is on one of its links, or while one of its charts is open */
 .pause-on-hover:has([data-chart-open]) .animate-ticker,
 .pause-on-hover:has(:focus-visible) .animate-ticker,
@@ -164,6 +155,7 @@
   .animate-scroll-left,
   .animate-scroll-right,
   .animate-pulse-dot,
+  .animate-blink-cursor,
   .animate-nf-scan,
   .animate-nf-glitch,
   .animate-nf-drift,

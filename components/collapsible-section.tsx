@@ -45,7 +45,7 @@ export function CollapsibleSection({
         )}
         <span
           aria-hidden
-          className="ml-auto text-[10px] font-mono text-muted-foreground transition-transform duration-200"
+          className="ml-auto text-[10px] font-mono text-muted-foreground transition-transform duration-200 motion-reduce:transition-none"
           style={{ transform: open ? "rotate(90deg)" : "none" }}
         >
           ▶

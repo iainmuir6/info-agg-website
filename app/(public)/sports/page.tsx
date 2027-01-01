@@ -197,7 +197,7 @@ export default async function SportsPage() {
           </span>
         </div>
         <p className="text-xs font-mono text-muted-foreground mt-1 tracking-wider">
-          ESPN · {leagues.length} LEAGUES TRACKED
+          ESPN · {counted(leagues.length, "LEAGUE", "LEAGUES")} TRACKED
         </p>
       </div>
 
