@@ -338,10 +338,12 @@ export function useSwipe({
       if (e.target !== stage.current || !drag.current?.captured) return;
       end(e, true);
     },
-    /** A drag never opens the card it started on. */
+    /** A drag never opens the card it started on. A key's click (detail 0) is never a drag's: a touch swipe ends with no
+     *  click, which left the next Enter to be swallowed. */
     onClickCapture: (e: React.MouseEvent) => {
       if (!dragged.current) return;
       dragged.current = false;
+      if (e.detail === 0) return;
       e.preventDefault();
       e.stopPropagation();
     },

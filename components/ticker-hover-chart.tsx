@@ -17,9 +17,13 @@ type Cached = {
   pct: number | null;
   name: string | null;
   assetType: string | null;
+  /** When it was read. */
+  at: number;
 };
 
 const cache = new Map<string, Cached>();
+/** Read again on the next hover after this long, the pace the tickers themselves are read at. */
+const FRESH_MS = 60_000;
 
 /** Days the chart draws, one quote each. */
 const CHART_POINTS = 40;
@@ -32,8 +36,8 @@ const CARD_W = 260;
 const EST_H = 190;
 
 /**
- * Wraps a ticker. On hover (or keyboard focus) it fetches recent quote history
- * once, caches it, and shows a small popup chart.
+ * Wraps a ticker. On hover (or keyboard focus) it reads recent quote history,
+ * keeps it for a minute, and shows a small popup chart.
  *
  * The popup renders through a portal with fixed positioning: card bodies use
  * `overflow-hidden` so they can collapse, which would clip an absolutely
@@ -62,8 +66,10 @@ export function TickerHoverChart({
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number; above: boolean } | null>(null);
-  const [data, setData] = useState<Cached | null>(cache.get(ticker) ?? null);
-  const [loading, setLoading] = useState(false);
+  /** The last read, by ticker: a news row can be handed another story, and another ticker, while this stays mounted. */
+  const [read, setRead] = useState<{ ticker: string; state: "done" | "failed" } | null>(null);
+  const failed = read?.ticker === ticker && read.state === "failed";
+  const data = cache.get(ticker) ?? null;
   const anchorRef = useRef<HTMLSpanElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -85,11 +91,8 @@ export function TickerHoverChart({
   }, []);
 
   const load = useCallback(async () => {
-    if (cache.has(ticker)) {
-      setData(cache.get(ticker)!);
-      return;
-    }
-    setLoading(true);
+    const held = cache.get(ticker);
+    if (held && Date.now() - held.at < FRESH_MS) return;
     try {
       const supabase = createClient();
       const { data: row, error } = await supabase
@@ -115,16 +118,23 @@ export function TickerHoverChart({
         pct: quoteNumber(last?.percent_change),
         name: ((row as any)?.name as string | null) ?? null,
         assetType,
+        at: Date.now(),
       };
       /* eslint-enable @typescript-eslint/no-explicit-any */
       cache.set(ticker, payload);
-      setData(payload);
+      setRead({ ticker, state: "done" });
     } catch {
-      // Not remembered: the next hover asks again.
-    } finally {
-      setLoading(false);
+      // Said, and not remembered: an old price is not passed off as now's, and the next hover asks again.
+      cache.delete(ticker);
+      setRead({ ticker, state: "failed" });
     }
   }, [ticker]);
+
+  useEffect(() => {
+    // Sets state only once the read has answered.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (open) void load();
+  }, [open, load]);
 
   function show() {
     if (!hasRealMouse()) return;
@@ -133,7 +143,6 @@ export function TickerHoverChart({
     timer.current = setTimeout(() => {
       place();
       setOpen(true);
-      load();
     }, 160);
   }
 
@@ -199,7 +208,7 @@ export function TickerHoverChart({
           <p className="px-2 pt-1 text-[9px] text-muted-foreground truncate">{data.name}</p>
         )}
         <div className="px-1 pb-1">
-          {loading ? (
+          {!data && !failed ? (
             <div className="h-[130px] animate-pulse bg-secondary" />
           ) : data && data.points.length >= 2 ? (
             <LineChart
@@ -211,7 +220,7 @@ export function TickerHoverChart({
             />
           ) : (
             <p className="text-[10px] font-mono text-muted-foreground py-8 text-center">
-              No Price History Yet
+              {data ? "No Price History Yet" : "Couldn\u2019t Load Prices"}
             </p>
           )}
         </div>
@@ -237,7 +246,6 @@ export function TickerHoverChart({
         if (!hasRealMouse()) return;
         place();
         setOpen(true);
-        load();
       }}
       onBlur={hide}
     >

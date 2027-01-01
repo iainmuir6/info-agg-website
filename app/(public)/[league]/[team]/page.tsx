@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient, createStaticClient } from "@/lib/supabase/server";
-import { rowsOf } from "@/lib/supabase/read";
+import { orValue, rowsOf } from "@/lib/supabase/read";
 import { leagueBySlug, espnGameUrl, espnTeamUrl } from "@/lib/leagues";
 import { calledOffLabel, compactStatus, easternDay, formatGameTime, gameLinkLabel, gameState, stillToPlay } from "@/lib/sports-status";
 import { FavoriteTeamButton } from "@/components/favorite-team-button";
 import { GameResultsChart, type GameResultBar } from "@/components/game-results-chart";
 import { formatDate } from "@/lib/format-date";
-import { UP_TEXT } from "@/lib/contrast";
+import { accentText, UP_TEXT } from "@/lib/contrast";
 import { counted } from "@/lib/count";
 
 type Score = {
@@ -111,13 +111,12 @@ export default async function TeamPage({
 
   const abbrevRows = rowsOf(
     "sports_scores",
-    await byTeam().or(`home_abbrev.eq.${slug},away_abbrev.eq.${slug}`),
+    await byTeam().or(`home_abbrev.eq.${orValue(slug)},away_abbrev.eq.${orValue(slug)}`),
   );
 
   let all = (abbrevRows ?? []) as Score[];
   if (all.length === 0) {
-    // Legacy full-name link: match on team name (two queries — a name with a
-    // comma would break PostgREST's or() value list).
+    // Legacy full-name link: match on team name (two queries, one per side).
     const [homeRes, awayRes] = await Promise.all([
       byTeam().eq("home_team", raw),
       byTeam().eq("away_team", raw),
@@ -313,7 +312,7 @@ export default async function TeamPage({
             <div className="flex items-center gap-3 mt-2 flex-wrap">
               <Link href={`/${meta.slug}`}
                 className="text-xs font-mono font-bold tracking-widest uppercase hover:underline"
-                style={{ color: accent }}>
+                style={{ color: accentText(accent) }}>
                 {leagueRow.display_name}
               </Link>
               <span className="text-[10px] font-mono text-muted-foreground">{teamAbbrev}</span>

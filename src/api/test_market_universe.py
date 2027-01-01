@@ -20,6 +20,7 @@ if _API_DIR not in sys.path:
     sys.path.insert(0, _API_DIR)
 
 import run_etl  # noqa: E402
+from markets import markets_db_helper  # noqa: E402
 import run_quick_refresh  # noqa: E402,F401  (import check: it must use market_universe)
 
 BASKETS = {
@@ -158,23 +159,69 @@ class LoadStockIdsTest(unittest.TestCase):
 
 class SyncCoreMarksTest(unittest.TestCase):
     def _run(self, rows):
+        """The is_core writes, and the stocks whose tracked slot was given back."""
+        stocks, tracked = mock.MagicMock(), mock.MagicMock()
         sb = mock.MagicMock()
-        table = sb.table.return_value
-        table.select.return_value.or_.return_value.execute.return_value = mock.Mock(data=rows)
+        sb.table.side_effect = {'stocks': stocks, 'tracked_stocks': tracked}.__getitem__
+        stocks.select.return_value.or_.return_value.execute.return_value = mock.Mock(data=rows)
         errors = []
         with mock.patch.object(run_etl, 'load_baskets', return_value=BASKETS):
             run_etl.sync_core_marks(sb, errors)
         self.assertEqual(errors, [])
-        writes = [c.args[0]['is_core'] for c in table.update.call_args_list]
-        return list(zip(writes, [c.args[1] for c in table.update.return_value.in_.call_args_list]))
+        writes = [c.args[0]['is_core'] for c in stocks.update.call_args_list]
+        marks = list(zip(writes, [c.args[1] for c in stocks.update.return_value.in_.call_args_list]))
+        return marks, [c.args for c in tracked.delete.return_value.in_.call_args_list]
 
     def test_matching_marks_write_nothing(self):
-        self.assertEqual(self._run([{'ticker': 'SPY', 'is_core': True}]), [])
+        self.assertEqual(self._run([{'id': 'a', 'ticker': 'SPY', 'is_core': True}]), ([], []))
 
     def test_both_directions_change_only_what_differs(self):
-        rows = [{'ticker': 'SPY', 'is_core': True}, {'ticker': 'SPCX', 'is_core': False},
-                {'ticker': 'GONE', 'is_core': True}]
-        self.assertEqual(self._run(rows), [(True, ['SPCX']), (False, ['GONE'])])
+        rows = [{'id': 'a', 'ticker': 'SPY', 'is_core': True}, {'id': 'b', 'ticker': 'SPCX', 'is_core': False},
+                {'id': 'c', 'ticker': 'GONE', 'is_core': True}]
+        marks, _ = self._run(rows)
+        self.assertEqual(marks, [(True, ['SPCX']), (False, ['GONE'])])
+
+    def test_a_stock_joining_a_basket_gives_back_its_tracked_slot(self):
+        rows = [{'id': 'b', 'ticker': 'SPCX', 'is_core': False}, {'id': 'c', 'ticker': 'GONE', 'is_core': True}]
+        self.assertEqual(self._run(rows)[1], [('stock_id', ['b'])])
+
+    def test_a_slot_that_could_not_be_given_back_is_tried_again_next_run(self):
+        sb = mock.MagicMock()
+        stocks, tracked = mock.MagicMock(), mock.MagicMock()
+        sb.table.side_effect = {'stocks': stocks, 'tracked_stocks': tracked}.__getitem__
+        stocks.select.return_value.or_.return_value.execute.return_value = mock.Mock(
+            data=[{'id': 'b', 'ticker': 'SPCX', 'is_core': False}])
+        tracked.delete.return_value.in_.return_value.execute.side_effect = Exception('nope')
+        errors = []
+        with mock.patch.object(run_etl, 'load_baskets', return_value=BASKETS), mock.patch('time.sleep'):
+            run_etl.sync_core_marks(sb, errors)
+        stocks.update.assert_not_called()
+        self.assertEqual(len(errors), 1)
+
+
+class MissingQuoteTest(unittest.TestCase):
+    def _sync(self, asset_type, fetcher, returns):
+        with mock.patch.object(markets_db_helper, fetcher, side_effect=returns), \
+                mock.patch.object(markets_db_helper, 'get_fmp_api_key', return_value='k'), \
+                mock.patch.object(markets_db_helper, 'get_finnhub_api_key', return_value='k'):
+            return markets_db_helper.sync_stock_data(
+                None, 'X', fetch_news=False, fetch_profile=False, asset_type=asset_type,
+                write_quotes=False, stock_id='1')
+
+    def test_empty_quote_names_the_ticker(self):
+        for asset_type, fetcher in (('forex', 'fetch_forex_quote'), ('commodity', 'fetch_fmp_quote'),
+                                    ('stock', 'fetch_stock_quote'), ('crypto', 'fetch_crypto_quote')):
+            stats = self._sync(asset_type, fetcher, lambda *a: None)
+            self.assertEqual(stats['errors'], [f'X: no {asset_type} quote returned'])
+
+    def test_recorded_reason_is_not_repeated(self):
+        stats = self._sync('stock', 'fetch_stock_quote', lambda t, k, errors: errors.append('X: why'))
+        self.assertEqual(stats['errors'], ['X: why'])
+
+    def test_a_quote_adds_no_error(self):
+        stats = self._sync('forex', 'fetch_forex_quote', lambda *a: {'current_price': 1.0})
+        self.assertEqual(stats['errors'], [])
+        self.assertEqual(len(stats['pending_quotes']), 1)
 
 
 class CapParityTest(unittest.TestCase):

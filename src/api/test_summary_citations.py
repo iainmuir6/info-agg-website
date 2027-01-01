@@ -85,6 +85,17 @@ class CrowdedDayTest(unittest.TestCase):
         self.assertEqual(self._leagues(rows, 2, False), ['nba', 'nfl'])
 
 
+class CalledOffTest(unittest.TestCase):
+    def test_postponed_and_canceled_games_are_not_coming_up(self):
+        statuses = ('Scheduled', 'Postponed', 'Canceled', 'STATUS_CANCELLED', 'Delayed', 'Final')
+        rows = [_game(i, 'nba', 20, s) for i, s in enumerate(statuses)]
+        now = datetime(2026, 11, 14, tzinfo=timezone.utc)
+        sb = mock.MagicMock()
+        sb.table().select().gte().lte().order().order().range().execute.return_value = mock.Mock(data=rows)
+        out = h._score_rows(sb, now, now, 10, False, h.SourceRegistry())
+        self.assertEqual([r['game'] for r in out], ['A0 at H0', 'A4 at H4'])
+
+
 class RegistryTest(unittest.TestCase):
     def test_rows_without_url_get_no_id(self):
         reg = h.SourceRegistry()

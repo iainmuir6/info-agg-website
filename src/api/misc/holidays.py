@@ -117,12 +117,14 @@ def fetch_upcoming_holidays(
     country: str = "US",
     limit: int = 5,
     api_key: Optional[str] = None,
+    today: Optional[date] = None,
 ) -> Optional[List[Dict[str, Any]]]:
     """
     Convenience helper: fetch US Christian holidays for today and forward,
-    then return the next N upcoming holidays.
+    then return the next N upcoming holidays. `today` defaults to the
+    machine's own date, which on the ETL runner is UTC.
     """
-    today = date.today()
+    today = today or date.today()
     # Fetch all holidays for the current year, restricted to religious
     # types, then filter to Christian client-side.
     holidays = fetch_holidays(

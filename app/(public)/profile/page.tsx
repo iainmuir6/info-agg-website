@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { rowsOf } from "@/lib/supabase/read";
@@ -28,6 +29,7 @@ import { HomeSectionPrefs } from "@/components/home-section-prefs";
 import { EtlTriggerButton } from "@/components/etl-trigger";
 import { formatDateLong } from "@/lib/format-date";
 import { leagueLabel } from "@/lib/leagues";
+import { parseSaves, SAVES_COOKIE } from "@/lib/save-count";
 import { OwnerMark } from "@/components/owner-mark";
 import { GOLD_TEXT, accentText } from "@/lib/contrast";
 
@@ -71,6 +73,7 @@ export default async function ProfilePage() {
   const email = (claims.email as string | undefined) ?? "";
   const userId = claims.sub as string;
   const admin = await isSuperAdmin();
+  const savesRead = parseSaves((await cookies()).get(SAVES_COOKIE)?.value);
 
   // Account creation date comes from the user record — the JWT's iat is the
   // token issue time (i.e. last sign-in), which is what used to show here.
@@ -212,6 +215,7 @@ export default async function ProfilePage() {
             initialTeams={favoriteTeams}
             initialPodcasts={rowsOf("watchlist_podcasts", watchlistPodcastsRes) ?? []}
             initialTracked={trackedRes.error ? null : (trackedRes.count ?? 0)}
+            savesRead={savesRead}
           />
 
           {/* Account settings — the two single-field forms share a row rather
@@ -305,6 +309,7 @@ export default async function ProfilePage() {
             <HomeSectionPrefs
               initialOrder={homePrefsRes.data?.section_order ?? null}
               initialHidden={homePrefsRes.data?.hidden_sections ?? []}
+              savesRead={savesRead}
             />
           )}
         </SectionCard>

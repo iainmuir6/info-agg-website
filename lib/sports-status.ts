@@ -4,8 +4,8 @@ export type GameState = "final" | "live" | "scheduled" | "postponed" | "canceled
 
 /** A game's state from ESPN's status description, as `sports_scores.status` stores it. Soccer ends as "Full Time" and
  *  never says "final"; a break in play ("Halftime", "End of Period") is still a live game. A postponed or canceled game
- *  is neither played nor coming up. Anything else, a delay included, is still to be played. The AI briefing mirrors the final rule
- *  (`_is_final` in src/api/summary/summary_db_helper.py). */
+ *  is neither played nor coming up. Anything else, a delay included, is still to be played. The AI briefing mirrors these
+ *  (`_is_final` and `_is_called_off` in src/api/summary/summary_db_helper.py). */
 export function gameState(status: string | null | undefined): GameState {
   const s = (status ?? "").toLowerCase();
   if (/postpon/.test(s)) return "postponed";
@@ -156,6 +156,23 @@ export function resultsSlate<T extends { status: string | null; game_date: strin
   const slate = leadingDaySlate(items.filter((g) => !calledOff(g)), (g) => g.game_date, "desc", isFavorite);
   const days = new Set(slate.map((g) => easternDay(g.game_date)));
   return [...slate, ...items.filter((g) => calledOff(g) && days.has(easternDay(g.game_date)))];
+}
+
+/** The schedule side of a league's card: the coming day, and last night's games no sync has marked live or final yet,
+ *  which stand beside it and never in place of it, each soonest first whatever order they were read in. Shared by Home's
+ *  cards and /sports. */
+export function scheduleSlate<T extends { status: string | null; game_date: string | null }>(
+  items: T[],
+  now: string | Date,
+  isFavorite?: (item: T) => boolean,
+): { lastNight: T[]; slate: T[] } {
+  const today = easternDayKey(now);
+  const start = (g: T) => Date.parse(g.game_date ?? "") || 0;
+  const coming = items.filter((g) => stillToPlay(g, now)).sort((a, b) => start(a) - start(b));
+  return {
+    lastNight: coming.filter((g) => easternDay(g.game_date) < today),
+    slate: leadingDaySlate(coming.filter((g) => easternDay(g.game_date) >= today), (g) => g.game_date, "asc", isFavorite),
+  };
 }
 
 /** The first whole days of a date-ordered read, enough to hold `atLeast` games: a day is never cut partway. A read that

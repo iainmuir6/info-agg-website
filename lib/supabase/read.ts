@@ -3,3 +3,6 @@ export function rowsOf<T>(what: string, res: { data: T; error: { message: string
   if (res.error) throw new Error(`${what} read failed: ${res.error.message}`);
   return res.data;
 }
+
+/** A value inside a PostgREST `or()` filter, quoted so a name with a comma, bracket or quote stays one value. */
+export const orValue = (value: string): string => `"${value.replace(/["\\]/g, "\\$&")}"`;

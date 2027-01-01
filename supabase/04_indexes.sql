@@ -112,8 +112,8 @@ CREATE INDEX IF NOT EXISTS idx_news_sentiment_primary_ticker_id
 
 -- ── MARKETS — stock_quotes ──────────────────────────────────
 -- Backs the cleanup_daily() intraday collapse and history cap
--- (01_schema.sql); re-added after being dropped in 05_prune.sql
--- because the intraday refresh cadence grows this table.
+-- (01_schema.sql): the intraday refresh cadence grows this table.
+-- 05_prune.sql runs after this file and must not drop it.
 
 CREATE INDEX IF NOT EXISTS idx_stock_quotes_quote_timestamp
     ON info_agg.stock_quotes (quote_timestamp);

@@ -22,7 +22,7 @@ import {
 import Link from "next/link";
 import { homeSectionOrder, SECTION_DOMAIN, type HomeSectionKey } from "@/lib/home-sections";
 import { TickerHoverChart } from "@/components/ticker-hover-chart";
-import { calledOffLabel, compactStatus, formatGameTime, gameLinkLabel, isGameToday, formatGameDateShort, gameState, leadingDaySlate, resultsSlate } from "@/lib/sports-status";
+import { calledOffLabel, compactStatus, formatGameTime, gameLinkLabel, isGameToday, formatGameDateShort, gameState, resultsSlate, scheduleSlate } from "@/lib/sports-status";
 import { latestSeasonOnly, groupStandings, topNPerGroupWithFavorites, type StandingRow, type StandingsGroup } from "@/lib/standings";
 import { StandingsExpander } from "@/components/standings-expander";
 import {
@@ -673,7 +673,9 @@ async function getLeagueSnapshot(
     supabase
       .from("sports_standings")
       .select(STANDING_COLS)
-      .eq("league_id", leagueRow.id),
+      .eq("league_id", leagueRow.id)
+      // Every season is kept and a read stops at 1000 rows: the current one first.
+      .order("season", { ascending: false, nullsFirst: false }),
   ]);
 
   // A live game has a start time in the past, so it lands in recentGames.
@@ -1289,7 +1291,8 @@ export default async function CommandCenter() {
       </CollapsibleCard>
     )});
   if (!assetsRead) {
-    failedCard("stocks", "Stocks", MARKETS, "/markets");
+    // Favorites added beyond the baskets are a read of their own, with a card of their own below.
+    if (panelStocks.length === 0) failedCard("stocks", "Stocks", MARKETS, "/markets");
     failedCard("etfs", "ETFs", MARKETS, "/markets");
     failedCard("forex", "ForEx", MARKETS, "/markets");
     failedCard("commodities", "Commodities", "hsl(45 93% 47%)", "/markets");
@@ -1458,10 +1461,14 @@ export default async function CommandCenter() {
     // landed past it.
     const MAX_GAMES_PER_SIDE = 20;
     const isFav = (g: ScoreRowType) => gameIsFavorite(favorites, snap.league!.league, g);
+    // A game whose start has passed but that no sync has marked live yet is not a result: it stays with the schedule,
+    // the same split as /sports, and never takes the last real results' place.
+    const allGames = [...snap.recentGames, ...snap.upcomingGames];
+    const { lastNight, slate } = scheduleSlate(allGames, new Date(nowMs), isFav);
     const games = [
       ...capKeepingFavorites(
         byDayThenFavorites(
-          resultsSlate(snap.recentGames, isFav),
+          resultsSlate(allGames.filter((g) => gameState(g.status) !== "scheduled"), isFav),
           (g) => g.game_date,
           isFav,
           "desc",
@@ -1471,12 +1478,7 @@ export default async function CommandCenter() {
       ),
       ...capKeepingFavorites(
         byDayThenFavorites(
-          leadingDaySlate(
-            snap.upcomingGames.filter((g) => !calledOffLabel(gameState(g.status))),
-            (g) => g.game_date,
-            "asc",
-            isFav,
-          ),
+          [...lastNight, ...slate],
           (g) => g.game_date,
           isFav,
           "asc",
@@ -1862,7 +1864,7 @@ export default async function CommandCenter() {
   // Card elements carry their own label, href, accent and row count, so both
   // the height model and the mobile focus toolbar read straight off the props
   // instead of every one of ~19 push sites passing them again.
-  type CardProps = { count?: number; label?: string; href?: string; accent?: string };
+  type CardProps = { count?: number; label?: string; title?: string; href?: string; accent?: string };
   // Placement rules the height-balancer cannot infer, because they are
   // editorial rather than geometric:
   //
@@ -1894,11 +1896,15 @@ export default async function CommandCenter() {
   const cardWeights: number[] = [];
   const cardHints: PackHint[] = [];
   const cardMeta: CardMeta[] = [];
+  // By section and name, never by position: a card appearing above on a refresh must not rebuild the ones after it (a
+  // rebuilt Spotify player stops).
+  const cardKeys: string[] = [];
   for (const c of visibleCards) {
     const el = c.node as React.ReactElement<CardProps>;
     const count = typeof el?.props?.count === "number" ? el.props.count : 6;
     cardWeights.push(estimateCardHeight(c.section, count));
     cardHints.push(CARD_PLACEMENT[c.section] ?? {});
+    cardKeys.push(`${c.section}-${el?.props?.label ?? el?.props?.title ?? ""}`);
     cardMeta.push({
       section: c.section,
       domain: SECTION_DOMAIN[c.section] ?? "misc",
@@ -1924,7 +1930,7 @@ export default async function CommandCenter() {
       ) : (
         <CommandCenterCards meta={cardMeta} weights={cardWeights} hints={cardHints}>
           {visibleCards.map((c, i) => (
-            <Fragment key={`${c.section}-${i}`}>{c.node}</Fragment>
+            <Fragment key={cardKeys[i]}>{c.node}</Fragment>
           ))}
         </CommandCenterCards>
       )}

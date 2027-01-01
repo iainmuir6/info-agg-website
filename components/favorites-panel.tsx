@@ -13,6 +13,8 @@ import {
   type StockSearchResponse,
 } from "@/lib/tracked-stocks-shared";
 import { accentText } from "@/lib/contrast";
+import { countSave } from "@/lib/save-count";
+import { startSave } from "@/lib/saved-change";
 import { changeColor, formatPercent, formatPrice } from "@/lib/price";
 
 export type FavoriteStock = {
@@ -154,12 +156,15 @@ export function FavoritesPanel({
   initialTeams,
   initialPodcasts,
   initialTracked,
+  savesRead,
 }: {
   initialStocks: FavoriteStock[];
   initialTeams: FavoriteTeamRow[];
   initialPodcasts: FavoritePodcastRow[];
   /** User-added stocks across the site (global cap); null when unknown. */
   initialTracked: number | null;
+  /** The saves counted when the page was read (lib/save-count.ts). */
+  savesRead: number;
 }) {
   const [stocks, setStocks] = useState(initialStocks);
   const [teams, setTeams] = useState(initialTeams);
@@ -169,6 +174,23 @@ export function FavoritesPanel({
   const [query, setQuery] = useState("");
   const [stockHits, setStockHits] = useState<StockSearchHit[]>([]);
   const [tracked, setTracked] = useState<number | null>(initialTracked);
+  const [lastSave, setLastSave] = useState(0);
+  // The page is read again when the app is reopened (RefreshOnReturn): its new lists replace the ones on screen, unless
+  // they were read before the latest save here.
+  const [read, setRead] = useState({ initialStocks, initialTeams, initialPodcasts });
+  if (
+    read.initialStocks !== initialStocks ||
+    read.initialTeams !== initialTeams ||
+    read.initialPodcasts !== initialPodcasts
+  ) {
+    setRead({ initialStocks, initialTeams, initialPodcasts });
+    if (savesRead >= lastSave) {
+      setStocks(initialStocks);
+      setTeams(initialTeams);
+      setPodcasts(initialPodcasts);
+      setTracked(initialTracked);
+    }
+  }
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchSeq = useRef(0);
   const [teamHits, setTeamHits] = useState<TeamResult[]>([]);
@@ -261,6 +283,7 @@ export function FavoritesPanel({
    *  tracks-then-favorites an addable one (lib/tracked-stocks.ts). */
   async function addStock(hit: StockSearchHit) {
     setBusy(true);
+    const saveEnded = startSave();
     setError(null);
     try {
       const res = await fetch("/api/stocks/track", {
@@ -276,6 +299,7 @@ export function FavoritesPanel({
         setError((res.status < 500 && reason) || "Couldn't Save");
         return;
       }
+      setLastSave(countSave());
       setTracked(data.tracked);
       setStocks((prev) =>
         prev.some((s) => s.stock_id === data.stock.stock_id) ? prev : [...prev, data.stock],
@@ -284,12 +308,14 @@ export function FavoritesPanel({
     } catch {
       setError("Couldn't Save");
     } finally {
+      saveEnded();
       setBusy(false);
     }
   }
 
   async function addTeam(hit: TeamResult) {
     setBusy(true);
+    const saveEnded = startSave();
     setError(null);
     try {
       const supabase = createClient();
@@ -309,26 +335,27 @@ export function FavoritesPanel({
             : "Couldn't Save",
         );
       } else if (inserted) {
-        setTeams((prev) => [
-          ...prev,
-          {
-            id: inserted.id as string,
-            team_name: hit.teamName,
-            league: hit.league,
-            league_label: leagueLabel(hit.league),
-          },
-        ]);
+        setLastSave(countSave());
+        const row: FavoriteTeamRow = {
+          id: inserted.id as string,
+          team_name: hit.teamName,
+          league: hit.league,
+          league_label: leagueLabel(hit.league),
+        };
+        setTeams((prev) => (prev.some((t) => t.id === row.id) ? prev : [...prev, row]));
         resetSearch();
       }
     } catch {
       setError("Couldn't Save");
     } finally {
+      saveEnded();
       setBusy(false);
     }
   }
 
   async function addPodcast(hit: PodcastResult) {
     setBusy(true);
+    const saveEnded = startSave();
     setError(null);
     try {
       const supabase = createClient();
@@ -352,6 +379,7 @@ export function FavoritesPanel({
       if (saveError) {
         setError("Couldn't Save");
       } else if (saved) {
+        setLastSave(countSave());
         const row = saved as FavoritePodcastRow;
         setPodcasts((prev) => (prev.some((p) => p.id === row.id) ? prev : [...prev, row]));
         resetSearch();
@@ -359,6 +387,7 @@ export function FavoritesPanel({
     } catch {
       setError("Couldn't Save");
     } finally {
+      saveEnded();
       setBusy(false);
     }
   }
@@ -366,16 +395,20 @@ export function FavoritesPanel({
   /** Deletes one favorite's row; false (with the reason shown) when it could not. */
   async function removeRow(table: string, column: string, id: string): Promise<boolean> {
     setError(null);
+    const saveEnded = startSave();
     try {
       const supabase = createClient();
       // Signed out, the delete would match no row and still answer without an error.
       if (!(await signedInUserId(supabase))) return false;
       const { error: e } = await supabase.from(table).delete().eq(column, id);
       if (e) throw e;
+      setLastSave(countSave());
       return true;
     } catch {
       setError("Couldn't Save");
       return false;
+    } finally {
+      saveEnded();
     }
   }
 

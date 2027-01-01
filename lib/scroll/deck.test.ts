@@ -11,6 +11,7 @@ import {
   leaveEmptyTail,
   neighbours,
   prependItem,
+  readToCard,
   sessionFilter,
   shouldPrefetch,
   step,
@@ -166,7 +167,13 @@ test("an empty last page moves a waiting reader on, never back to the card they 
   assert.equal(key(leaveEmptyTail(appendPage(waiting, "news", [], false), seen)), "g1");
   // Everything else seen too: All Caught Up.
   const all: SeenMap = { n1: 1, g1: 1, g2: 1, m1: 1, v1: 1, a1: 1, a2: 1 };
-  assert.equal(leaveEmptyTail(appendPage(waiting, "news", [], false), all).caughtUp, true);
+  const two = at(lists({ news: list("news", ["n1", "n2"], { hasMore: true, status: "loading" }) }), "news", 2);
+  const caught = leaveEmptyTail(appendPage(two, "news", [], false), { ...all, n2: 1 });
+  assert.equal(caught.caughtUp, true);
+  // Up from there shows the last card once, then the one before it.
+  const last = step(caught, "up", { ...all, n2: 1 }).state;
+  assert.equal(key(last), "n2");
+  assert.equal(key(step(last, "up", { ...all, n2: 1 }).state), "n1");
   // A new card lands where the reader waits, more to come keeps them waiting, and another category is untouched.
   assert.equal(key(leaveEmptyTail(appendPage(waiting, "news", [item("news", "n2")], false), seen)), "n2");
   assert.equal(key(leaveEmptyTail(appendPage(waiting, "news", [], true), seen)), "loading");
@@ -255,4 +262,26 @@ test("prependItem: a late card leads its category without moving the reader or b
   // A key it already holds is a no-op; wrap from Markets reaches the new card first.
   assert.equal(prependItem(on, "almanac", local, {}), on);
   assert.equal(key(step(at(away.lists, "markets", 0), "down", {}).state), "weather:local:2026-12-09");
+});
+
+test("a saved card on a later page is read up to, and opens there", async () => {
+  const pages = [["news:3", "news:4"], ["news:4", "news:5", "news:6"], ["news:7"]];
+  let read = 0;
+  const more = async () => ({ items: pages[read].map((k) => item("news", k)), hasMore: ++read < pages.length });
+  const first = list("news", ["news:1", "news:2"], { hasMore: true });
+  const r = await readToCard(first, "news:5", more);
+  assert.deepEqual(r?.list.items.map((it) => it.key), ["news:1", "news:2", "news:3", "news:4", "news:5", "news:6"]);
+  assert.equal(r?.list.hasMore, true);
+  assert.equal(read, 2);
+  assert.equal(key(initDeck(lists({ news: r!.list }), { "news:1": 1 }, { cat: "news", key: r!.key })), "news:5");
+});
+
+test("a card that is gone, or never pages in, is not found; a game is found in its new state", async () => {
+  const more = async () => ({ items: [item("news", "news:2")], hasMore: false });
+  const l = list("news", ["news:1"], { hasMore: true });
+  assert.equal(await readToCard(l, "news:9", more), null);
+  assert.equal(await readToCard(l, "news:9", async () => null), null);
+  assert.equal(await readToCard(l, "quote:SPY:2026-12-30", async () => assert.fail("no read")), null);
+  const games = list("games", ["game:a:live"], { hasMore: true });
+  assert.equal((await readToCard(games, "game:a:pre", async () => assert.fail("no read")))?.key, "game:a:live");
 });

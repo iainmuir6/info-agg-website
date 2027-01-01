@@ -34,7 +34,6 @@ DROP INDEX IF EXISTS info_agg.idx_leagues_is_active;
 -- ── Drop unused filter indexes ───────────────────────────────
 DROP INDEX IF EXISTS info_agg.idx_sports_scores_event_id;
 DROP INDEX IF EXISTS info_agg.idx_sports_scores_status;
-DROP INDEX IF EXISTS info_agg.idx_stock_quotes_quote_timestamp;
 DROP INDEX IF EXISTS info_agg.idx_stocks_exchange;
 DROP INDEX IF EXISTS info_agg.idx_stocks_industry;
 DROP INDEX IF EXISTS info_agg.idx_market_news_category;

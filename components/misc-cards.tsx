@@ -1,3 +1,4 @@
+import { accentText } from "@/lib/contrast";
 import { ThumbImage } from "@/components/thumb-image";
 import { CountryMap } from "@/components/country-map";
 import { easternDayKey, formatMonthDay } from "@/lib/format-date";
@@ -264,10 +265,10 @@ export function WikipediaCard({ pages, id }: { pages: WikipediaPayload[] } & Car
   );
 }
 
-export function OnThisDayCard({ events, id }: { events: OnThisDayEvent[] } & CardId) {
-  const today = formatMonthDay(new Date());
+/** `at`: when the events were fetched, the day they are for. Between midnight and the next sync that is yesterday. */
+export function OnThisDayCard({ events, at, id }: { events: OnThisDayEvent[]; at: string | null } & CardId) {
   return (
-    <CardShell id={id} title="On This Day" meta={today}>
+    <CardShell id={id} title="On This Day" meta={formatMonthDay(at ?? new Date())}>
       <ul className="space-y-1">
         {events.map((e, i) => {
           const body = (
@@ -332,11 +333,11 @@ function Rank({ rank, of }: { rank?: number | null; of?: number | null }) {
   return (
     <span
       className="ml-1.5 text-[9px] font-mono font-bold px-1 py-px rounded-sm align-middle whitespace-nowrap"
-      style={{ background: `color-mix(in srgb, ${color} 15%, transparent)`, color }}
+      style={{ background: `color-mix(in srgb, ${color} 15%, transparent)`, color: accentText(color) }}
       title={of ? `Ranked ${rank} of ${of} countries` : undefined}
     >
       #{rank}
-      {of ? <span className="opacity-55">/{of}</span> : null}
+      {of ? <span className="font-normal">/{of}</span> : null}
     </span>
   );
 }

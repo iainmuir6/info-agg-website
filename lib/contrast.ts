@@ -25,7 +25,7 @@ export const GOLD_TEXT = "hsl(var(--gold-text))";
 /** An accent as small text: the bright green and golds take their text tokens, any other color is itself. */
 export function accentText(accent: string): string {
   if (accent.startsWith("hsl(142 ")) return UP_TEXT;
-  if (accent.startsWith("hsl(45 ")) return GOLD_TEXT;
+  if (/^hsl\(4[05] /.test(accent)) return GOLD_TEXT;
   return accent;
 }
 

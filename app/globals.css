@@ -406,6 +406,13 @@ html { overscroll-behavior: none; }
   .scroll-story-text { font-size: var(--story-fs-short); }
   .scroll-story[data-depth] { max-width: min(56rem, calc(100vw - 2 * env(safe-area-inset-left, 0px))); }
   .scroll-story .scroll-story-body { padding-top: 1rem; padding-bottom: 1rem; }
+  /* A video at full width would push its title out of the window: the picture goes left, the title right. */
+  .scroll-video[data-depth] { max-width: min(56rem, calc(100vw - 2 * env(safe-area-inset-left, 0px))); }
+  .scroll-video .scroll-video-body { padding-top: 1rem; padding-bottom: 1rem; }
+  .scroll-video .scroll-video-row { display: flex; flex: 1 1 0%; min-height: 0; align-items: center; gap: 1.25rem; }
+  .scroll-video .scroll-video-row > :first-child { flex: none; width: 42%; padding: 0; }
+  .scroll-video .scroll-video-row > :last-child { flex: 1 1 0%; min-width: 0; }
+  .scroll-video .scroll-video-row h2 { font-size: 1.35rem; }
 }
 
 /* Scroll depth: the resting look of each card by its slot, matching what use-swipe.ts writes for a card one stage

@@ -4,7 +4,8 @@
 //  - Location: the browser's Geolocation API, asked once per device (coarse, a reading up to 30 min old is fine). The
 //    answer is kept in localStorage: rounded coordinates, so later visits never prompt, or a denial, so a reader who
 //    said no (or has no location) is never asked again and sees the pages exactly as before. A later revoke in the
-//    browser's settings turns into a stored denial on the next visit.
+//    browser's settings turns into a stored denial on the next visit. Inside Assistant a refusal is never stored and a
+//    stored place is still used.
 //  - Data: Open-Meteo and BigDataCloud straight from the browser. The coordinates go to those two only, never to our
 //    server and never into one of our URLs. A reading is reused for 15 minutes (memory, then sessionStorage).
 // Mapping and parsing are pure in lib/weather-local.ts.
@@ -62,7 +63,12 @@ export function readCachedLocalWeather(now = Date.now()): LocalWeather | null {
   return parseCached(store.get("session", CACHE_KEY), key, now);
 }
 
+/** Assistant's frame has no geolocation, so a refusal there is the frame's and not the reader's answer, and storage is
+ *  shared with the site opened on its own. */
+const inAssistant = () => document.documentElement.hasAttribute("data-in-assistant");
+
 function remember(g: Coords | "denied") {
+  if (g === "denied" && inAssistant()) return;
   store.set("local", GEO_KEY, serializeGeo(g));
 }
 
@@ -95,7 +101,7 @@ async function coords(): Promise<Coords | null> {
   }
   if (stored) {
     const state = await permission();
-    if (state === "denied") {
+    if (state === "denied" && !inAssistant()) {
       remember("denied");
       return null;
     }

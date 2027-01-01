@@ -105,6 +105,7 @@ test("almanac items follow /misc's order, one per city, page and fact", () => {
     onThisDay: [{ year: 1900, text: "x" }],
     onThisDayAt: null,
     country: null,
+    countryAt: null,
     word: { title: "quixotic" },
     facts: [{ text: "f1" }, { text: "f2" }],
     fetchedAt: null,
@@ -118,6 +119,13 @@ test("almanac items follow /misc's order, one per city, page and fact", () => {
   assert.equal(items[0].key, "weather:New York,NY:2026-12-09");
   assert.equal(items.at(-1)!.href, "/misc#facts");
   assert.ok(items.every((i) => !i.key.startsWith("summary")));
+  // After midnight and before the next sync, yesterday's cards keep yesterday's keys, so today's still show.
+  const overnight = almanacItems(
+    { ...misc, onThisDayAt: "2026-12-09T12:00:00Z", country: { cca2: "IS" } as MiscContent["country"], countryAt: "2026-12-09T12:00:00Z" },
+    new Date("2026-12-10T06:00:00Z"),
+  ).map((i) => i.key);
+  assert.ok(overnight.includes("onthisday:2026-12-09"));
+  assert.ok(overnight.includes("country:IS:2026-12-09"));
 });
 
 const qrowAt = (ticker: string, asset_type: string, ts: string) => ({ ...qrow(ticker, asset_type), stock_quotes: [{ ...qrow(ticker, asset_type).stock_quotes[0], quote_timestamp: ts }] });

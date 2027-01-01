@@ -3,8 +3,8 @@ import "server-only";
 //  - Signed in: read per request. The cookie client is forbidden inside unstable_cache, and the deck is the reader's own
 //    (favorites lead).
 //  - Signed out (Iain, 2026-12-28): one shared deck with no favorites, cached for a minute, so any number of visitors or
-//    bots cost one set of reads a minute. A deck with a failed category is never cached.
-import { unstable_cache } from "next/cache";
+//    bots cost one set of reads a minute. Never older than five minutes or so, so a return after a while away always gets
+//    a later deck (lib/windowed-cache.ts). A deck with a failed category is never cached.
 import { getFavorites } from "@/lib/favorites";
 import { getMiscContent } from "@/lib/misc-content";
 import { buildPodcastList } from "@/lib/podcast-list";
@@ -43,6 +43,7 @@ import {
   type Pagers,
 } from "@/lib/scroll/queries";
 import { type Category, type CategoryList, type Lists, type QuoteItem, type ScrollItem } from "@/lib/scroll/types";
+import { windowedCache } from "@/lib/windowed-cache";
 
 type ServerClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -179,14 +180,14 @@ export async function loadInitialDeck(supabase: ServerClient, userId: string | n
   return { anchor, lists, pagers, favorites, coreAndFavTickers: markets?.coreAndFavTickers ?? [] };
 }
 
-/** Thrown so unstable_cache keeps nothing; carries the deck so the page still renders what did load. */
+/** Thrown so the cache keeps nothing; carries the deck so the page still renders what did load. */
 class PartialDeck extends Error {
   constructor(readonly deck: InitialDeck) {
     super("a category's first page failed");
   }
 }
 
-const cachedPublicDeck = unstable_cache(
+const cachedPublicDeck = windowedCache(
   async (): Promise<InitialDeck> => {
     const deck = await loadInitialDeck(createStaticClient() as unknown as ServerClient, null);
     if (Object.values(deck.lists).some((l) => l.status === "error")) throw new PartialDeck(deck);

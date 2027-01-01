@@ -30,6 +30,7 @@ test("green and gold text tokens reach 4.5:1 on every surface of their theme", (
     byTheme.forEach((rgb, i) => surfaces[i].forEach((bg) => assert.ok(contrastRatio(rgb, bg) >= 4.5, `${name} ${i}`)));
   }
   assert.equal(accentText("hsl(45 93% 47%)"), "hsl(var(--gold-text))");
+  assert.equal(accentText("hsl(40 90% 50%)"), "hsl(var(--gold-text))");
   assert.equal(accentText("hsl(25 95% 50%)"), "hsl(25 95% 50%)");
 });
 
@@ -38,6 +39,18 @@ test("black or white reads on every shade of the average tile", () => {
     for (let l = 42; l <= 100; l += 1) {
       const bg = hslToRgb(hue, 65, l);
       assert.ok(contrastRatio(hexToRgb(readableText(bg) === "#000" ? "#000000" : "#ffffff"), bg) >= 4.5);
+    }
+  }
+});
+
+test("a green rank badge reads on its own tint in both themes", () => {
+  // Page and card, light then dark (a badge never sits on a hover wash), under 15% of each of the scale's greens (components/misc-cards.tsx).
+  for (const [text, surfaces] of [[27, [98, 100]], [42, [4, 7]]] as const) {
+    for (const green of [hslToRgb(142, 70, 38), hslToRgb(142, 55, 45)]) {
+      for (const l of surfaces) {
+        const tint = blend(green, hslToRgb(0, 0, l), 0.15);
+        assert.ok(contrastRatio(hslToRgb(142, 65, text), tint) >= 4.5, `${text} on ${l}`);
+      }
     }
   }
 });

@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { signedInUserId } from "@/lib/signed-in-user";
+import { useServerState } from "@/components/use-server-state";
+import { startSave } from "@/lib/saved-change";
 import { TAP_Y } from "@/components/tap-area";
 import { GOLD_TEXT } from "@/lib/contrast";
 
@@ -16,7 +18,7 @@ type Props = {
 };
 
 export function FavoriteTeamButton({ leagueId, teamName, initialFavorited, signedIn }: Props) {
-  const [favorited, setFavorited] = useState(initialFavorited);
+  const [favorited, setFavorited] = useServerState(initialFavorited);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
@@ -25,6 +27,7 @@ export function FavoriteTeamButton({ leagueId, teamName, initialFavorited, signe
 
   async function toggle() {
     setBusy(true);
+    const saveEnded = startSave();
     setError(null);
     try {
       const supabase = createClient();
@@ -57,6 +60,7 @@ export function FavoriteTeamButton({ leagueId, teamName, initialFavorited, signe
     } catch {
       setError("Couldn't Save");
     } finally {
+      saveEnded();
       setBusy(false);
     }
   }

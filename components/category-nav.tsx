@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CategoryTabRow, CategoryTabUnderline, categoryTabClass } from "@/components/category-tabs";
 import { useSectionFilter } from "@/components/section-filter";
+import { accentText } from "@/lib/contrast";
 import { leagueBySlug } from "@/lib/leagues";
 import { cn } from "@/lib/utils";
 
@@ -52,7 +53,7 @@ export function CategoryNav({ links }: { links: NavLink[] }) {
             aria-pressed={filtering ? isActive : undefined}
             aria-current={isHere ? "page" : undefined}
             className={categoryTabClass(isActive, cn("group", !isActive && "hover:text-foreground"))}
-            style={isActive ? { color: item.accent } : undefined}
+            style={isActive ? { color: accentText(item.accent) } : undefined}
           >
             {item.label}
             <CategoryTabUnderline accent={item.accent} active={isActive} className={isActive ? undefined : "group-hover:scale-x-100"} />

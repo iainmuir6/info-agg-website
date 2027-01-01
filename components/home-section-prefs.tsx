@@ -3,23 +3,45 @@
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { homeSectionOrder, sectionLabel } from "@/lib/home-sections";
+import { countSave } from "@/lib/save-count";
+import { startSave } from "@/lib/saved-change";
 import { TAP, TAP_Y } from "@/components/tap-area";
 
 type Props = {
   initialOrder: string[] | null;
   initialHidden: string[];
+  /** The saves counted when the page was read (lib/save-count.ts). */
+  savesRead: number;
 };
 
 /** Profile-page editor for the Command Center layout: reorder sections with
  *  up/down arrows and toggle visibility. Persists to user_home_prefs. */
-export function HomeSectionPrefs({ initialOrder, initialHidden }: Props) {
+export function HomeSectionPrefs({ initialOrder, initialHidden, savesRead }: Props) {
   const [order, setOrder] = useState<string[]>(() => homeSectionOrder(initialOrder));
   const [hidden, setHidden] = useState<Set<string>>(new Set(initialHidden));
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
 
+  // The page is read again when the app is reopened (RefreshOnReturn): a layout saved elsewhere replaces the one on
+  // screen, or the next change here would save the old one over it. Not while a save of this one is on its way, and not
+  // one read before the latest save here.
+  const [lastSave, setLastSave] = useState(0);
+  const [read, setRead] = useState({ initialOrder, initialHidden, order, hidden });
+  if (read.initialOrder !== initialOrder || read.initialHidden !== initialHidden) {
+    const fresh = savesRead >= lastSave;
+    const next = fresh ? { order: homeSectionOrder(initialOrder), hidden: new Set(initialHidden) } : read;
+    setRead({ initialOrder, initialHidden, order: next.order, hidden: next.hidden });
+    if (fresh && saveState !== "saving") {
+      setOrder(next.order);
+      setHidden(next.hidden);
+    }
+  }
+
   // What the server last accepted, and which save that was: a failed save puts the list back to it.
   const saved = useRef({ order, hidden, seq: 0 });
   const saveSeq = useRef(0);
+  useEffect(() => {
+    saved.current = { order: read.order, hidden: read.hidden, seq: saved.current.seq };
+  }, [read.order, read.hidden]);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => {
     if (savedTimer.current) clearTimeout(savedTimer.current);
@@ -29,6 +51,7 @@ export function HomeSectionPrefs({ initialOrder, initialHidden }: Props) {
     const seq = ++saveSeq.current;
     if (savedTimer.current) clearTimeout(savedTimer.current);
     setSaveState("saving");
+    const saveEnded = startSave();
     try {
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
@@ -40,6 +63,7 @@ export function HomeSectionPrefs({ initialOrder, initialHidden }: Props) {
         updated_at: new Date().toISOString(),
       });
       if (error) throw error;
+      setLastSave(countSave());
       if (seq > saved.current.seq) saved.current = { order: nextOrder, hidden: nextHidden, seq };
       // Every save carries the whole layout, so only the newest one speaks for the screen.
       if (seq !== saveSeq.current) return;
@@ -50,6 +74,8 @@ export function HomeSectionPrefs({ initialOrder, initialHidden }: Props) {
       setOrder(saved.current.order);
       setHidden(saved.current.hidden);
       setSaveState("error");
+    } finally {
+      saveEnded();
     }
   }
 

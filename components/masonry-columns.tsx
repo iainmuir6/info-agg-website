@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, isValidElement, ReactNode, useSyncExternalStore } from "react";
+import { Children, isValidElement, ReactNode, useState, useSyncExternalStore } from "react";
 import { BOARD_COLUMNS } from "@/components/board-columns";
 
 /** Never let a card get narrower than this — general readability floor for card
@@ -249,6 +249,8 @@ export function MasonryColumns({
 }) {
   const cols = useSyncExternalStore(subscribeToResize, getColCount, () => UNKNOWN);
 
+  const [packed, setPacked] = useState<{ cards: string; columns: number[][] } | null>(null);
+
   const items = Children.toArray(children).filter(Boolean);
 
   // Until the width is known, CSS columns lay the cards out. One column keeps the same elements, so a phone's cards are
@@ -269,7 +271,14 @@ export function MasonryColumns({
     );
   }
 
-  const columns = packColumns(items.length, cols, weights, hints);
+  // Packed once for the same cards at the same column count: a refresh changes the weights, and a card that moved to
+  // another column would be rebuilt (a playing Spotify player stops, a folded card reopens).
+  const cards = JSON.stringify([cols, ...items.map((item, i) => (isValidElement(item) ? item.key : i))]);
+  let columns = packed?.columns;
+  if (!columns || packed?.cards !== cards) {
+    columns = packColumns(items.length, cols, weights, hints);
+    setPacked({ cards, columns });
+  }
 
   return (
     <div className="flex gap-3 items-start">

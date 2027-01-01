@@ -90,7 +90,10 @@ const loadIfTail = (s: DeckState): StepResult => {
 
 /** Past the end of a category: the next category's first unseen item, or All Caught Up once there is nothing left. */
 function wrap(s: DeckState, seen: SeenMap): StepResult {
-  if (isCaughtUp(s, seen)) return { state: { ...s, caughtUp: true } };
+  if (isCaughtUp(s, seen)) {
+    // Off an emptied tail and onto the last card, so up from All Caught Up shows that card once.
+    return { state: withIndex(s, s.cat, clamp(s.lists[s.cat], s.index[s.cat]), true) };
+  }
   const next = adjacent(s.lists, s.cat, 1, true);
   if (!next) return { state: s };
   const l = s.lists[next];
@@ -203,6 +206,32 @@ export function setStatus(s: DeckState, cat: Category, status: CategoryList["sta
  *  page still finds them. */
 export function sessionFilter(items: ScrollItem[], seen: SeenMap, sessionStart: number): ScrollItem[] {
   return items.filter((it) => keepForSession(it.key, seen, sessionStart));
+}
+
+/** Cards that page in after the first page; any other card is either on the first page or gone. */
+const PAGED = /^(news|game|mnews|cnews|video):/;
+/** A game's key carries its state, so a game that went live or final while the reader was away is found by its id. */
+const placeOf = (key: string) => key.replace(/^(game:.+):[a-z]+$/, "$1");
+
+/** Reads on through a category until it holds the saved card, so a deck read again opens where the reader was however
+ *  far in that was. `more` returns the category's next page, already filtered for the session, or null to stop. Gives
+ *  back the category's list and the card's key now, or null when the card is not there to be found. */
+export async function readToCard(
+  list: CategoryList,
+  key: string,
+  more: () => Promise<{ items: ScrollItem[]; hasMore: boolean } | null>,
+): Promise<{ list: CategoryList; key: string } | null> {
+  const find = (items: ScrollItem[]) => items.find((it) => placeOf(it.key) === placeOf(key))?.key;
+  let l = list;
+  let found = find(l.items);
+  while (!found && l.hasMore && l.status === "idle" && PAGED.test(key)) {
+    const page = await more();
+    if (!page) return null;
+    const have = new Set(l.items.map((it) => it.key));
+    l = { ...l, items: [...l.items, ...page.items.filter((it) => !have.has(it.key))], hasMore: page.hasMore };
+    found = find(page.items);
+  }
+  return found ? { list: l, key: found } : null;
 }
 
 /** The opening position: the saved card if it is still loaded, else the saved category at its first unseen card (or its

@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { signedInUserId } from "@/lib/signed-in-user";
+import { useServerState } from "@/components/use-server-state";
+import { startSave } from "@/lib/saved-change";
 import { TAP } from "@/components/tap-area";
 import { cn } from "@/lib/utils";
 
@@ -19,7 +21,7 @@ type Props = {
 /** Compact star toggle for a podcast tile/row. It turns at once and turns back
  *  when the save fails, so it never stays on a favorite that was not saved. */
 export function FavoritePodcastButton({ showId, name, imageUrl, initialFavorited, signedIn, className }: Props) {
-  const [favorited, setFavorited] = useState(initialFavorited);
+  const [favorited, setFavorited] = useServerState(initialFavorited);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const router = useRouter();
@@ -31,6 +33,7 @@ export function FavoritePodcastButton({ showId, name, imageUrl, initialFavorited
     e.stopPropagation();
     const was = favorited;
     setBusy(true);
+    const saveEnded = startSave();
     setFailed(false);
     setFavorited(!was);
     try {
@@ -49,6 +52,7 @@ export function FavoritePodcastButton({ showId, name, imageUrl, initialFavorited
       setFavorited(was);
       setFailed(true);
     } finally {
+      saveEnded();
       setBusy(false);
     }
   }
