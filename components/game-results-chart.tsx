@@ -52,8 +52,8 @@ function easternParts(iso: string | null) {
  */
 export function GameResultsChart({ games }: { games: GameResultBar[] }) {
   const [hover, setHover] = useState<number | null>(null);
-  /** By finger the first tap shows a game and the next, on its bar, opens it: a bar is thinner than a fingertip. With no
-   *  hover the readout opens it too, in its own row above the bars, on the newest game until one is tapped. */
+  /** By finger the first tap shows a game and the next, on its bar, opens it: a bar is thinner than a fingertip. Where a
+   *  finger can be used, a touch laptop too, the readout opens it as well, in its own row above the bars, on the newest game until one is tapped. */
   const firstTap = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
   /** Which ends of the strip have more to scroll to; that end fades. */
@@ -147,7 +147,7 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
           }
         >
         <div
-          className="relative min-w-max [@media(hover:none)]:pt-12"
+          className="relative min-w-max [@media(any-pointer:coarse)]:pt-12"
           onMouseLeave={() => setHover(null)}
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget)) setHover(null);
@@ -158,7 +158,7 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
               // The bars are the links for a keyboard and a screen reader.
               {...(active.url ? { href: active.url, target: "_blank", rel: "noopener noreferrer", tabIndex: -1 } : {})}
               aria-hidden
-              className={`pointer-events-none absolute -top-1 z-20 -translate-x-1/2 border border-border bg-background px-2 py-1 shadow-sm whitespace-nowrap [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:top-0 [@media(hover:none)]:py-2.5 ${picked == null ? "hidden [@media(hover:none)]:block" : ""}`}
+              className={`pointer-events-none absolute -top-1 z-20 -translate-x-1/2 border border-border bg-background px-2 py-1 shadow-sm whitespace-nowrap [@media(any-pointer:coarse)]:pointer-events-auto [@media(any-pointer:coarse)]:top-0 [@media(any-pointer:coarse)]:py-2.5 ${picked == null ? "hidden [@media(any-pointer:coarse)]:block" : ""}`}
               style={{ left: `clamp(3.75rem, ${activeLeft}%, calc(100% - 3.75rem))` }}
             >
               <p className="text-[9px] font-mono text-muted-foreground leading-none">
