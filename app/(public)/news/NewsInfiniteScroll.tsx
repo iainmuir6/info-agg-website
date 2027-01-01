@@ -62,7 +62,12 @@ export default function NewsInfiniteScroll({ lastSync, chips }: { lastSync: stri
   const [failed, setFailed] = useState(false);
   const filters = useSearchParams();
   const section = filters.get("section") ?? ALL;
-  const source = filters.get("source") ?? ALL;
+  const { sections, sources } = known ?? { sections: [ALL], sources: [ALL] };
+  // Sources are offered once there are two to choose from. One in the address counts only when it is offered, so the list is
+  // never filtered by something nobody can see or clear.
+  const offersSources = sources.length > 2;
+  const askedSource = filters.get("source") ?? ALL;
+  const source = offersSources && sources.includes(askedSource) ? askedSource : ALL;
 
   const observerRef = useRef<IntersectionObserver | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -193,7 +198,6 @@ export default function NewsInfiniteScroll({ lastSync, chips }: { lastSync: stri
     }
   };
 
-  const { sections, sources } = known ?? { sections: [ALL], sources: [ALL] };
   // A section in the address that has no stories still shows as a chip, so it can be seen and let go.
   const sectionChips = sections.includes(section) ? sections : [...sections, section];
 
@@ -225,7 +229,7 @@ export default function NewsInfiniteScroll({ lastSync, chips }: { lastSync: stri
             </button>
           ))}
         </div>
-        <div className={`items-center gap-1 max-sm:gap-x-2 ${sources.length > 2 ? "flex" : "hidden"}`}>
+        <div className={`items-center gap-1 max-sm:gap-x-2 ${offersSources ? "flex" : "hidden"}`}>
           <span className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mr-1">
             Source
           </span>
