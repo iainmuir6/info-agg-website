@@ -46,9 +46,16 @@ function setFilter(name: "section" | "source", value: string) {
   window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
 }
 
+type Chips = { sections: string[]; sources: string[] };
+const withChosen = (list: string[] = [ALL], chosen: string) => (list.includes(chosen) ? list : [...list, chosen]);
+
 /** `lastSync`: the newest stored story's time, so a page read again (components/refresh-on-return.tsx) reads the list again.
- *  `sections`, `sources`: the filters, "All" first; they come with the page, so the list doesn't move down when they arrive. */
-export default function NewsInfiniteScroll({ lastSync, sections, sources }: { lastSync: string | null; sections: string[]; sources: string[] }) {
+ *  `chips`: the filters, "All" first; they come with the page, so the list doesn't move down when they arrive. Null when they
+ *  couldn't be read. */
+export default function NewsInfiniteScroll({ lastSync, chips }: { lastSync: string | null; chips: Chips | null }) {
+  // A refresh that couldn't read them leaves the ones on screen.
+  const [known, setKnown] = useState(chips);
+  if (chips && chips !== known) setKnown(chips);
   const [articles, setArticles] = useState<Article[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -187,6 +194,10 @@ export default function NewsInfiniteScroll({ lastSync, sections, sources }: { la
     }
   };
 
+  // The chosen one always shows, so it can be seen and let go.
+  const sections = withChosen(known?.sections, section);
+  const sources = withChosen(known?.sources, source);
+
   return (
     <div>
       {/* Filter bar */}
@@ -215,7 +226,7 @@ export default function NewsInfiniteScroll({ lastSync, sections, sources }: { la
             </button>
           ))}
         </div>
-        <div className={`items-center gap-1 max-sm:gap-x-2 ${sources.length > 2 ? "flex" : "hidden"}`}>
+        <div className={`items-center gap-1 max-sm:gap-x-2 ${sources.length > 2 || source !== ALL ? "flex" : "hidden"}`}>
           <span className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mr-1">
             Source
           </span>
