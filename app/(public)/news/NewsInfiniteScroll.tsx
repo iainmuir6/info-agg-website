@@ -126,18 +126,18 @@ export default function NewsInfiniteScroll({ lastSync, chips }: { lastSync: stri
     [section, source]
   );
 
-  // First load, and a fresh start on a filter change
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchArticles(null);
-  }, [fetchArticles]);
-
   const syncShown = useRef(lastSync);
   useEffect(() => {
     if (syncShown.current === lastSync) return;
     syncShown.current = lastSync;
     fetchArticles(null, articles.length);
   }, [lastSync, fetchArticles, articles.length]);
+
+  // First load, and a fresh start on a filter change. After the read above, so when a refresh brings both this one wins.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    fetchArticles(null);
+  }, [fetchArticles]);
 
   useLayoutEffect(() => {
     if (articles.length === 0 || loading || restoreY.current == null) return;
