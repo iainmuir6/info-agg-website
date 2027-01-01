@@ -16,6 +16,7 @@ import { accentText } from "@/lib/contrast";
 import { countSave } from "@/lib/save-count";
 import { startSave } from "@/lib/saved-change";
 import { changeColor, formatPercent, formatPrice } from "@/lib/price";
+import { counted } from "@/lib/count";
 
 export type FavoriteStock = {
   stock_id: string;
@@ -460,13 +461,13 @@ export function FavoritesPanel({
         <span className="text-[10px] font-mono tracking-widest uppercase font-bold">Favorites</span>
         <div className="flex items-center gap-2.5">
           {([
-            ["stock", stocks.length, "Stocks"],
-            ["team", teams.length, "Teams"],
-            ["podcast", podcasts.length, "Podcasts"],
-          ] as const).map(([kind, count, label]) => (
+            ["stock", stocks.length, "Stock"],
+            ["team", teams.length, "Team"],
+            ["podcast", podcasts.length, "Podcast"],
+          ] as const).map(([kind, count, one]) => (
             <span key={kind} className="flex items-center gap-1 text-[9px] font-mono text-muted-foreground">
               <span className="w-1.5 h-1.5 shrink-0" style={{ backgroundColor: ACCENT[kind] }} />
-              {count} {label}
+              {counted(count, one)}
             </span>
           ))}
           {tracked != null && (

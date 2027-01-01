@@ -51,6 +51,7 @@ import { forexPairName } from "@/lib/currencies";
 import { UP_TEXT, hslToRgb, readableOnDark, readableText } from "@/lib/contrast";
 import { changeColor, formatPercent, formatPrice } from "@/lib/price";
 import { readIndicators, type EconRow } from "@/lib/economy";
+import { counted } from "@/lib/count";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -1337,7 +1338,7 @@ export default async function CommandCenter() {
   if (panelStocks.length > 0) {
     cards.push({ section: "stocks", node: (
       <CollapsibleCard label="Stocks" accent="hsl(142 65% 42%)" href="/markets"
-        count={panelStocks.length} summary={`${panelStocks.length} stocks`}>
+        count={panelStocks.length} summary={counted(panelStocks.length, "stock")}>
         <TickerGrid rows={panelStocks} href="/markets" columns={2} large favoriteTickers={favorites.tickers} />
       </CollapsibleCard>
     )});
@@ -1346,7 +1347,7 @@ export default async function CommandCenter() {
   if (misc && misc.weather.length > 0) {
     cards.push({ section: "weather", node: (
       <CollapsibleCard label="Weather" accent={MISC_ACCENT} href="/misc"
-        count={misc.weather.length} summary={`${misc.weather.length} cities`}>
+        count={misc.weather.length} summary={counted(misc.weather.length, "city", "cities")}>
         <WeatherGridMini cities={misc.weather} />
       </CollapsibleCard>
     )});
@@ -1393,7 +1394,7 @@ export default async function CommandCenter() {
   if (nytDigest.length > 0) {
     cards.push({ section: "nyt", node: (
       <CollapsibleCard label="NYT — Top Stories" accent="hsl(220 90% 52%)" href="/news"
-        count={nytDigest.length} summary={`${nytDigest.length} sections`}>
+        count={nytDigest.length} summary={counted(nytDigest.length, "section")}>
         <div>
           {nytDigest.map(([sectionKey, article]) => (
             <a key={article.id} href={article.url} target="_blank" rel="noopener noreferrer"
@@ -1489,7 +1490,7 @@ export default async function CommandCenter() {
     ];
     const news = snap.news.slice(0, 3);
     const sportsSummary = [
-      games.length > 0 && `${games.length} games`,
+      games.length > 0 && counted(games.length, "game"),
       news.length > 0 && `${news.length} news`,
     ].filter(Boolean).join(" · ");
 
@@ -1538,7 +1539,7 @@ export default async function CommandCenter() {
   if (marketNews.length > 0) {
     cards.push({ section: "market_news", node: (
       <CollapsibleCard label="Market News" accent="hsl(142 65% 42%)" href="/markets"
-        count={marketNews.length} summary={`${marketNews.length} articles`}>
+        count={marketNews.length} summary={counted(marketNews.length, "article")}>
         <div>
           {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
           {marketNews.map((item: any) => (
@@ -1568,7 +1569,7 @@ export default async function CommandCenter() {
     ];
     cards.push({ section: "etfs", node: (
       <CollapsibleCard label="ETFs" accent="hsl(142 65% 42%)" href="/markets"
-        count={assets.etfs.length} summary={`${assets.etfs.length} ETFs`}>
+        count={assets.etfs.length} summary={counted(assets.etfs.length, "ETF")}>
         <div>
           {etfGroupNames.map((group) => {
             const showAvg = group === "Macro/Market" || group === "Sectors";
@@ -1598,7 +1599,7 @@ export default async function CommandCenter() {
     const otherRows = Object.entries(econByGroup).filter(([g]) => g !== "Yield Curve" && g !== "Macro");
     cards.push({ section: "econ", node: (
       <CollapsibleCard label="Economic Indicators" accent="hsl(142 65% 42%)" href="/economy"
-        count={econIndicators.length} summary={`${econIndicators.length} indicators`}>
+        count={econIndicators.length} summary={counted(econIndicators.length, "indicator")}>
         <div>
           {yieldRows.length > 0 && (
             <div>
@@ -1673,7 +1674,7 @@ export default async function CommandCenter() {
   if (companyNews.length > 0) {
     cards.push({ section: "stock_news", node: (
       <CollapsibleCard label="Stock News" accent="hsl(142 65% 42%)" href="/markets"
-        count={companyNews.length} summary={`${companyNews.length} articles`}>
+        count={companyNews.length} summary={counted(companyNews.length, "article")}>
         <div>
           {companyNews.map((item) => (
             // The row is a div with a stretched headline link, not one big <a>: the ticker chips are
@@ -1711,7 +1712,7 @@ export default async function CommandCenter() {
     cards.push({ section: "crypto", node: (
       <CollapsibleCard label="Crypto" accent="hsl(45 93% 47%)" href="/markets"
         count={hasCryptoQuotes ? assets.crypto.length : undefined}
-        summary={`${assets.crypto.length} coins · ${cryptoHeadlines.length} headlines`}>
+        summary={`${counted(assets.crypto.length, "coin")} · ${counted(cryptoHeadlines.length, "headline")}`}>
         <div>
           {hasCryptoQuotes && (
             <div className="border-b border-border">
@@ -1740,7 +1741,7 @@ export default async function CommandCenter() {
   if (assets.forex.length > 0) {
     cards.push({ section: "forex", node: (
       <CollapsibleCard label="ForEx" accent="hsl(142 65% 42%)" href="/markets"
-        count={Math.min(assets.forex.length, 9)} summary={`${assets.forex.length} pairs`}>
+        count={Math.min(assets.forex.length, 9)} summary={counted(assets.forex.length, "pair")}>
         {/* Nine fills the 3-wide grid exactly; the tenth is on /markets. */}
         <TickerGrid rows={assets.forex.slice(0, 9)} href="/markets" favoriteTickers={favorites.tickers} />
       </CollapsibleCard>
@@ -1750,7 +1751,7 @@ export default async function CommandCenter() {
   if (assets.commodities.length > 0) {
     cards.push({ section: "commodities", node: (
       <CollapsibleCard label="Commodities" accent="hsl(45 93% 47%)" href="/markets"
-        count={assets.commodities.length} summary={`${assets.commodities.length} commodities`}>
+        count={assets.commodities.length} summary={counted(assets.commodities.length, "commodity", "commodities")}>
         <TickerGrid rows={assets.commodities} href="/markets" favoriteTickers={favorites.tickers} />
       </CollapsibleCard>
     )});

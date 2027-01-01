@@ -22,7 +22,7 @@ export function CategoryTabUnderline({ accent, active, className }: { accent: st
   return (
     <span
       aria-hidden
-      className={cn("absolute bottom-0 left-0 right-0 h-0.5 transition-transform origin-left", active ? "scale-x-100" : "scale-x-0", className)}
+      className={cn("absolute bottom-0 left-0 right-0 h-0.5 transition-transform motion-reduce:transition-none origin-left", active ? "scale-x-100" : "scale-x-0", className)}
       style={{ backgroundColor: accent }}
     />
   );

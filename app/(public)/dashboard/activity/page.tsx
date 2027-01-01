@@ -19,6 +19,7 @@ import {
   type Totals,
 } from "@/lib/web-analytics";
 import { UP_TEXT } from "@/lib/contrast";
+import { counted } from "@/lib/count";
 
 export const metadata: Metadata = { title: "Activity" };
 
@@ -406,7 +407,7 @@ function Report({
               ["Top page", topPage ? `${topPage.key} · ${topPage.pageviews.toLocaleString()}` : "—"],
               ["Top referrer", topReferrer ? `${topReferrer.key} · ${topReferrer.pageviews.toLocaleString()}` : "Direct only"],
               ["Countries", breakdownCount(breakdowns.country)],
-              ["Previous period", `${previous.pageviews.toLocaleString()} views · ${previous.visitors.toLocaleString()} visitors`],
+              ["Previous period", `${counted(previous.pageviews, "view")} · ${counted(previous.visitors, "visitor")}`],
             ].map(([k, v]) => (
               <div key={k} className="min-w-0">
                 <dt className="text-[8px] font-mono tracking-widest uppercase text-muted-foreground">{k}</dt>

@@ -129,7 +129,7 @@ export function EtlRunBreakdown({
             <span className="text-foreground font-bold tabular-nums">
               {run.cleanupTotal.toLocaleString()}
             </span>{" "}
-            rows
+            {run.cleanupTotal === 1 ? "row" : "rows"}
           </span>
         )}
       </div>

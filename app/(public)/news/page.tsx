@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { rowsOf } from "@/lib/supabase/read";
 import NewsInfiniteScroll from "./NewsInfiniteScroll";
 import { formatDateTime } from "@/lib/format-date";
+import { counted } from "@/lib/count";
 
 export const metadata: Metadata = { title: "News" };
 
@@ -56,7 +57,7 @@ export default async function NewsPage() {
             <span style={{ color: "hsl(220 90% 52%)" }}>◈</span> NEWS FEED
           </h1>
           <span className="text-xs font-mono text-muted-foreground">
-            {stats.total.toLocaleString()} articles
+            {counted(stats.total, "article")}
           </span>
         </div>
 

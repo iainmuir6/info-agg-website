@@ -140,7 +140,7 @@ export default async function MediaPage() {
                         </p>
                         <p className="text-[10px] font-mono text-muted-foreground mt-1.5 truncate">
                           {v.channel_title}
-                          {views && <span> · {views} views</span>}
+                          {views && <span> · {views} {views === "1" ? "view" : "views"}</span>}
                         </p>
                       </div>
                     </a>
@@ -191,7 +191,7 @@ export default async function MediaPage() {
           <CollapsibleSection
             title="♫ Spotify — Playlists"
             accent="hsl(340 78% 50%)"
-            meta={`${SPOTIFY_HOME_PLAYLISTS.length} playlists`}
+            meta={counted(SPOTIFY_HOME_PLAYLISTS.length, "playlist")}
             defaultOpen={false}
           >
             <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
