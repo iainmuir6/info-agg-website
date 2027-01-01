@@ -52,8 +52,8 @@ function easternParts(iso: string | null) {
  */
 export function GameResultsChart({ games }: { games: GameResultBar[] }) {
   const [hover, setHover] = useState<number | null>(null);
-  /** By finger the first tap shows a game and the next, on its bar or on the readout, opens it: a bar is thinner than a fingertip. */
-  const [byTouch, setByTouch] = useState(false);
+  /** By finger the first tap shows a game and the next, on its bar or on the readout, opens it: a bar is thinner than a
+   *  fingertip. With no hover the readout has its own row above the bars, on the newest game until one is tapped. */
   const firstTap = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
   /** Which ends of the strip have more to scroll to; that end fades. */
@@ -103,12 +103,13 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
     else groups.push({ monthKey, monthLabel, items: [{ g, i }] });
   });
 
-  const active = hover != null ? games[hover] : null;
-  const Readout = byTouch && active?.url ? "a" : "div";
-  const activeMargin = active ? active.own - active.opp : 0;
-  const activeParts = active ? easternParts(active.date) : null;
+  const shown = hover ?? games.length - 1;
+  const active = games[shown];
+  const Readout = active.url ? "a" : "div";
+  const activeMargin = active.own - active.opp;
+  const activeParts = easternParts(active.date);
   // Clamped so the readout can't overhang either end of the strip.
-  const activeLeft = hover != null ? ((hover + 0.5) / games.length) * 100 : 0;
+  const activeLeft = ((shown + 0.5) / games.length) * 100;
 
   const record = margins.reduce(
     (acc, m) => (m > 0 ? { ...acc, w: acc.w + 1 } : m < 0 ? { ...acc, l: acc.l + 1 } : { ...acc, t: acc.t + 1 }),
@@ -144,19 +145,18 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
           }
         >
         <div
-          className="relative min-w-max"
+          className="relative min-w-max [@media(hover:none)]:pt-12"
           onMouseLeave={() => setHover(null)}
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget)) setHover(null);
           }}
         >
-          {/* Floating readout for the hovered bar */}
-          {active && (
-            <Readout
+          {/* Readout for the hovered or tapped bar; over the bars it takes no pointer. */}
+          <Readout
               // The bars are the links for a keyboard and a screen reader.
-              {...(byTouch && active.url ? { href: active.url, target: "_blank", rel: "noopener noreferrer", tabIndex: -1 } : {})}
+              {...(active.url ? { href: active.url, target: "_blank", rel: "noopener noreferrer", tabIndex: -1 } : {})}
               aria-hidden
-              className={`absolute -top-1 z-20 -translate-x-1/2 border border-border bg-background px-2 shadow-sm whitespace-nowrap ${byTouch && active.url ? "py-2.5" : "pointer-events-none py-1"}`}
+              className={`pointer-events-none absolute -top-1 z-20 -translate-x-1/2 border border-border bg-background px-2 py-1 shadow-sm whitespace-nowrap [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:top-0 [@media(hover:none)]:py-2.5 ${hover == null ? "hidden [@media(hover:none)]:block" : ""}`}
               style={{ left: `clamp(3.75rem, ${activeLeft}%, calc(100% - 3.75rem))` }}
             >
               <p className="text-[9px] font-mono text-muted-foreground leading-none">
@@ -171,8 +171,9 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
                   {activeMargin !== 0 ? ` (${activeMargin > 0 ? "+" : "−"}${Math.abs(activeMargin)})` : ""}
                 </span>
               </p>
-            </Readout>
-          )}
+          </Readout>
+
+          <div className="relative">
 
           {/* Zero line, drawn once across every month group so all bars share
               one baseline regardless of grouping */}
@@ -213,9 +214,7 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
                       className: "flex flex-col min-w-2 sm:min-w-1 flex-1 basis-0",
                       onMouseEnter: () => setHover(i),
                       onFocus: () => setHover(i),
-                      onPointerEnter: (e: React.PointerEvent) => setByTouch(e.pointerType === "touch"),
                       onPointerDown: (e: React.PointerEvent) => {
-                        setByTouch(e.pointerType === "touch");
                         firstTap.current = e.pointerType === "touch" && hover !== i;
                       },
                     };
@@ -254,6 +253,7 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
                 </div>
               </div>
             ))}
+          </div>
           </div>
         </div>
         </div>
