@@ -285,9 +285,16 @@ export function FavoritesPanel({
     }, SEARCH_DEBOUNCE_MS);
   }
 
+  /** A result picked by keyboard is switched off and then gone, so the box takes the focus. Not after a tap: that raises a phone's keyboard. */
+  function keepFocus() {
+    const on = document.activeElement;
+    if (on?.closest("[data-results]") && on.matches(":focus-visible")) searchInput.current?.focus();
+  }
+
   /** One path for every stock: the route favorites a quoted ticker and
    *  tracks-then-favorites an addable one (lib/tracked-stocks.ts). */
   async function addStock(hit: StockSearchHit) {
+    keepFocus();
     setBusy(true);
     const seq = searchSeq.current;
     const saveEnded = startSave();
@@ -321,6 +328,7 @@ export function FavoritesPanel({
   }
 
   async function addTeam(hit: TeamResult) {
+    keepFocus();
     setBusy(true);
     const seq = searchSeq.current;
     const saveEnded = startSave();
@@ -362,6 +370,7 @@ export function FavoritesPanel({
   }
 
   async function addPodcast(hit: PodcastResult) {
+    keepFocus();
     setBusy(true);
     const seq = searchSeq.current;
     const saveEnded = startSave();
@@ -544,7 +553,7 @@ export function FavoritesPanel({
         onKeyDown={(e) => {
           if (e.key !== "Escape") return;
           // A result that had the focus goes with the list; the box opens it on focus, so it is closed after.
-          searchInput.current?.focus();
+          if ((e.target as Element).closest("[data-results]")) searchInput.current?.focus();
           setOpen(false);
         }}
       >
@@ -582,7 +591,7 @@ export function FavoritesPanel({
         {noResults && !searching && <p className="text-[10px] font-mono text-muted-foreground mt-1">No Results</p>}
 
         {open && mode === "stock" && stockHits.length > 0 && (
-          <div className="absolute left-3 right-3 top-full z-10 border border-border bg-background divide-y divide-border shadow-sm max-h-64 overflow-y-auto">
+          <div data-results className="absolute left-3 right-3 top-full z-10 border border-border bg-background divide-y divide-border shadow-sm max-h-64 overflow-y-auto">
             {stockHits.map((s) => {
               const added = s.status === "favorite" || (!!s.stockId && addedStockIds.has(s.stockId));
               const addable = !added && s.status === "addable";
@@ -612,7 +621,7 @@ export function FavoritesPanel({
         )}
 
         {open && mode === "team" && teamHits.length > 0 && (
-          <div className="absolute left-3 right-3 top-full z-10 border border-border bg-background divide-y divide-border shadow-sm max-h-64 overflow-y-auto">
+          <div data-results className="absolute left-3 right-3 top-full z-10 border border-border bg-background divide-y divide-border shadow-sm max-h-64 overflow-y-auto">
             {teamHits.map((t) => {
               const added = addedTeamKeys.has(`${t.league}:${t.teamName}`);
               return (
@@ -640,7 +649,7 @@ export function FavoritesPanel({
         )}
 
         {open && mode === "podcast" && podcastHits.length > 0 && (
-          <div className="absolute left-3 right-3 top-full z-10 border border-border bg-background divide-y divide-border shadow-sm max-h-64 overflow-y-auto">
+          <div data-results className="absolute left-3 right-3 top-full z-10 border border-border bg-background divide-y divide-border shadow-sm max-h-64 overflow-y-auto">
             {podcastHits.map((s) => {
               const added = addedShowIds.has(s.showId);
               return (
