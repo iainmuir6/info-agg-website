@@ -52,8 +52,8 @@ function easternParts(iso: string | null) {
  */
 export function GameResultsChart({ games }: { games: GameResultBar[] }) {
   const [hover, setHover] = useState<number | null>(null);
-  /** By finger the first tap shows a game and the next, on its bar or on the readout, opens it: a bar is thinner than a
-   *  fingertip. With no hover the readout has its own row above the bars, on the newest game until one is tapped. */
+  /** By finger the first tap shows a game and the next, on its bar, opens it: a bar is thinner than a fingertip. With no
+   *  hover the readout opens it too, in its own row above the bars, on the newest game until one is tapped. */
   const firstTap = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
   /** Which ends of the strip have more to scroll to; that end fades. */
@@ -103,7 +103,9 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
     else groups.push({ monthKey, monthLabel, items: [{ g, i }] });
   });
 
-  const shown = hover ?? games.length - 1;
+  // A refresh can bring a shorter list, a new season's, while a bar is still picked.
+  const picked = hover != null && hover < games.length ? hover : null;
+  const shown = picked ?? games.length - 1;
   const active = games[shown];
   const Readout = active.url ? "a" : "div";
   const activeMargin = active.own - active.opp;
@@ -156,7 +158,7 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
               // The bars are the links for a keyboard and a screen reader.
               {...(active.url ? { href: active.url, target: "_blank", rel: "noopener noreferrer", tabIndex: -1 } : {})}
               aria-hidden
-              className={`pointer-events-none absolute -top-1 z-20 -translate-x-1/2 border border-border bg-background px-2 py-1 shadow-sm whitespace-nowrap [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:top-0 [@media(hover:none)]:py-2.5 ${hover == null ? "hidden [@media(hover:none)]:block" : ""}`}
+              className={`pointer-events-none absolute -top-1 z-20 -translate-x-1/2 border border-border bg-background px-2 py-1 shadow-sm whitespace-nowrap [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:top-0 [@media(hover:none)]:py-2.5 ${picked == null ? "hidden [@media(hover:none)]:block" : ""}`}
               style={{ left: `clamp(3.75rem, ${activeLeft}%, calc(100% - 3.75rem))` }}
             >
               <p className="text-[9px] font-mono text-muted-foreground leading-none">
@@ -199,12 +201,12 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
                       <>
                         <div style={{ height: UP_H }} className="flex items-end">
                           {margin >= 0 && (
-                            <div className="w-full transition-opacity" style={{ height: h, backgroundColor: color, opacity: hover == null || hover === i ? 1 : 0.55 }} />
+                            <div className="w-full transition-opacity" style={{ height: h, backgroundColor: color, opacity: picked == null || picked === i ? 1 : 0.55 }} />
                           )}
                         </div>
                         <div style={{ height: DOWN_H }} className="flex items-start">
                           {margin < 0 && (
-                            <div className="w-full transition-opacity" style={{ height: h, backgroundColor: color, opacity: hover == null || hover === i ? 1 : 0.55 }} />
+                            <div className="w-full transition-opacity" style={{ height: h, backgroundColor: color, opacity: picked == null || picked === i ? 1 : 0.55 }} />
                           )}
                         </div>
                       </>
