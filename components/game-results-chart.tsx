@@ -213,6 +213,7 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
                       className: "flex flex-col min-w-2 sm:min-w-1 flex-1 basis-0",
                       onMouseEnter: () => setHover(i),
                       onFocus: () => setHover(i),
+                      onPointerEnter: (e: React.PointerEvent) => setByTouch(e.pointerType === "touch"),
                       onPointerDown: (e: React.PointerEvent) => {
                         setByTouch(e.pointerType === "touch");
                         firstTap.current = e.pointerType === "touch" && hover !== i;
@@ -227,8 +228,10 @@ export function GameResultsChart({ games }: { games: GameResultBar[] }) {
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => {
-                          if (!firstTap.current) return;
+                          const shows = firstTap.current;
                           firstTap.current = false;
+                          // A key's click (detail 0) opens it, even after a touch that became a scroll.
+                          if (!shows || e.detail === 0) return;
                           e.preventDefault();
                           setHover(i);
                         }}
