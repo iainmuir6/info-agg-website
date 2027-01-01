@@ -47,7 +47,6 @@ function setFilter(name: "section" | "source", value: string) {
 }
 
 type Chips = { sections: string[]; sources: string[] };
-const withChosen = (list: string[] = [ALL], chosen: string) => (list.includes(chosen) ? list : [...list, chosen]);
 
 /** `lastSync`: the newest stored story's time, so a page read again (components/refresh-on-return.tsx) reads the list again.
  *  `chips`: the filters, "All" first; they come with the page, so the list doesn't move down when they arrive. Null when they
@@ -194,9 +193,9 @@ export default function NewsInfiniteScroll({ lastSync, chips }: { lastSync: stri
     }
   };
 
-  // The chosen one always shows, so it can be seen and let go.
-  const sections = withChosen(known?.sections, section);
-  const sources = withChosen(known?.sources, source);
+  const { sections, sources } = known ?? { sections: [ALL], sources: [ALL] };
+  // A section in the address that has no stories still shows as a chip, so it can be seen and let go.
+  const sectionChips = sections.includes(section) ? sections : [...sections, section];
 
   return (
     <div>
@@ -206,7 +205,7 @@ export default function NewsInfiniteScroll({ lastSync, chips }: { lastSync: stri
           <span className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mr-1">
             Section
           </span>
-          {sections.map((s) => (
+          {sectionChips.map((s) => (
             <button
               key={s}
               onClick={() => setFilter("section", s)}
@@ -226,7 +225,7 @@ export default function NewsInfiniteScroll({ lastSync, chips }: { lastSync: stri
             </button>
           ))}
         </div>
-        <div className={`items-center gap-1 max-sm:gap-x-2 ${sources.length > 2 || source !== ALL ? "flex" : "hidden"}`}>
+        <div className={`items-center gap-1 max-sm:gap-x-2 ${sources.length > 2 ? "flex" : "hidden"}`}>
           <span className="text-[10px] font-mono tracking-widest text-muted-foreground uppercase mr-1">
             Source
           </span>
